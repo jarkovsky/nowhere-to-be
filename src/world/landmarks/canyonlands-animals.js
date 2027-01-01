@@ -33,7 +33,6 @@ const placed = ([x, z]) => [x + middle.x, z + middle.z];
 function grazers(group, obstacles, { name, at, reach, count, young = 0, plain = 0, size = 1, shy = 13, ...manner }) {
   const { walk = 0.8, trot = 2.6, hurry = 5.5, horns = false, sits = 0, clear = 5, seed = 1 } = manner;
   const kit = animalKit(name, horns ? { spare: ['horns'] } : {});
-  if (!kit) return { update() {} };
   const random = createRandom(seed);
   const flock = createFlock(group, kit, count, { seed });
   const [mx, mz] = placed(at);
@@ -178,7 +177,6 @@ export const buildJackrabbits = (group, obstacles) =>
 const RUNS = { from: 380, to: 520, side: 5.6, top: 11.5 };
 export function buildRoadrunner(group) {
   const kit = animalKit('roadrunner');
-  if (!kit) return { update() {} };
   const flock = createFlock(group, kit, 1, { seed: 7711 });
   const { path } = CANYONLANDS.ways.find(({ id }) => id === 'canyonlands-loop');
   const bird = { s: (RUNS.from + RUNS.to) / 2, speed: 0, out: RUNS.side, heading: null, way: 1, tired: 0, nod: 0 };
@@ -257,7 +255,6 @@ export const ROUND = createPath(
 );
 export function buildCoyote(group) {
   const kit = animalKit('coyote');
-  if (!kit) return { update() {} };
   const flock = createFlock(group, kit, 1, { seed: 7713 });
   const one = { s: 40, speed: 0, look: 0, nod: 0, sit: 0, heading: 0, out: false };
   let time = 0;
@@ -304,7 +301,6 @@ const CRAWLS = createPath(
 );
 export function buildTortoise(group) {
   const kit = animalKit('tortoise');
-  if (!kit) return { update() {} };
   const flock = createFlock(group, kit, 1, { seed: 7715 });
   const one = { s: 0, speed: 0, nod: 0 };
   let time = 0;

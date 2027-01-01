@@ -21,18 +21,17 @@
     "src/world/arrivals.js": 2,
     "src/world/cargo.js": 11,
     "src/world/chainferry.js": 18,
-    "src/world/chickens.js": 11,
-    "src/world/critterparts.js": 204,
-    "src/world/critters.js": 41,
+    "src/world/critterparts.js": 154,
+    "src/world/critters.js": 30,
     "src/world/fences.js": 1,
     "src/world/fencewood.js": 3,
     "src/world/ferry.js": 38,
-    "src/world/forestcritters.js": 65,
-    "src/world/gorgecritters.js": 91,
+    "src/world/forestcritters.js": 62,
+    "src/world/gorgecritters.js": 68,
     "src/world/icebreaker.js": 80,
     "src/world/islandferry.js": 42,
     "src/world/landmarks/alpinehut.js": 144,
-    "src/world/landmarks/alpinewild.js": 28,
+    "src/world/landmarks/alpinewild.js": 18,
     "src/world/landmarks/arcticwild.js": 27,
     "src/world/landmarks/baseanswer.js": 2,
     "src/world/landmarks/beachcamp.js": 90,
@@ -45,16 +44,16 @@
     "src/world/landmarks/campkit.js": 1,
     "src/world/landmarks/chairlift.js": 64,
     "src/world/landmarks/containers.js": 26,
-    "src/world/landmarks/footchateau.js": 102,
+    "src/world/landmarks/footchateau.js": 101,
     "src/world/landmarks/footfarm.js": 80,
-    "src/world/landmarks/footflock.js": 4,
-    "src/world/landmarks/footfolk.js": 28,
+    "src/world/landmarks/footflock.js": 3,
+    "src/world/landmarks/footfolk.js": 17,
     "src/world/landmarks/footgarage.js": 58,
     "src/world/landmarks/foothouses.js": 136,
     "src/world/landmarks/footkit.js": 9,
     "src/world/landmarks/footlookout.js": 28,
     "src/world/landmarks/footrails.js": 1,
-    "src/world/landmarks/footsquare.js": 95,
+    "src/world/landmarks/footsquare.js": 87,
     "src/world/landmarks/footstation.js": 70,
     "src/world/landmarks/forestkit.js": 3,
     "src/world/landmarks/forestsites.js": 122,
@@ -68,10 +67,11 @@
     "src/world/landmarks/lofoten.js": 4,
     "src/world/landmarks/logging.js": 71,
     "src/world/landmarks/mine.js": 73,
-    "src/world/landmarks/newtownhouses.js": 120,
+    "src/world/landmarks/newtownhouses.js": 111,
     "src/world/landmarks/newtownsites.js": 122,
     "src/world/landmarks/newtownstation.js": 43,
     "src/world/landmarks/newtownwalls.js": 11,
+    "src/world/landmarks/northwoods-animals.js": 1,
     "src/world/landmarks/northwoods-bus.js": 62,
     "src/world/landmarks/northwoods-places.js": 133,
     "src/world/landmarks/parkedcars.js": 4,
@@ -106,13 +106,12 @@
     "src/world/landmarks/yardships.js": 62,
     "src/world/later.js": 6,
     "src/world/loader.js": 1,
-    "src/world/orcas.js": 10,
+    "src/world/orcas.js": 1,
     "src/world/roadclosed.js": 3,
     "src/world/secrets.js": 16,
     "src/world/ships.js": 5,
     "src/world/trailers.js": 104,
-    "src/world/wildlife.js": 72,
-    "src/world/wolves.js": 14
+    "src/world/wildlife.js": 22
   },
   "mixed": {
     "src/world/breakdown.js": {
@@ -185,7 +184,7 @@
       "shapes": 9,
       "why": "the water, the rock and the waterfalls are land; the village is things"
     },
-    "src/world/landmarks/footdam.js": { "shapes": 66, "why": "the water is land; the dam is a thing" },
+    "src/world/landmarks/footdam.js": { "shapes": 61, "why": "the water is land; the dam is a thing" },
     "src/world/landmarks/footfields.js": { "shapes": 14, "why": "the crops are land; the machines are things" },
     "src/world/landmarks/footline.js": {
       "shapes": 45,
@@ -360,23 +359,11 @@
     "src/world/wayside.js": { "shapes": 2, "why": "the strip of gravel is land; the fence is a thing" },
     "src/world/winch.js": { "shapes": 16, "why": "the rope is land; the hook, the straps and the rings are things" }
   },
-  "fallback": {
-    "src/world/herds.js": { "shapes": 188, "why": "the herds, every animal of which has a model" },
-    "src/world/landmarks/northwoods-animals.js": {
-      "shapes": 65,
-      "why": "the northwoods' animals, every one of which has a model"
-    }
-  },
+  "fallback": {},
   "fallbackIn": {
     "src/vehicles/helicopter.js": { "plainHelicopter": "the helicopters (airambulance, mountainheli)" },
     "src/vehicles/steamtrain.js": { "builtTrain": "the steam train (steamengine, branchcoach, brakevan)" },
     "src/vehicles/train.js": { "builtRailbus": "the local train (railbus)" },
-    "src/world/critterparts.js": {
-      "swan": "the swans (swan, cygnet)",
-      "beaverSwimming": "the beaver (beaver)",
-      "lynxSitting": "the lynx on its rock (lynxsitting)",
-      "lynxWalking": "the lynx walking (lynx)"
-    },
     "src/world/landmarks/airfield.js": {
       "plainHangar": "the hangar (hangar)",
       "plainTower": "the control tower (controltower)"
@@ -412,15 +399,7 @@
     "src/world/landmarks/signs.js": { "mapBoardInCode": "the map board (mapboard)" },
     "src/world/landmarks/village.js": { "hallInCode": "the fire station (firestation)" },
     "src/world/landmarks/wayside.js": { "barnInCode": "the hay barn (haybarn)" },
-    "src/world/landmarks/windmill.js": { "millInCode": "the windmill (windmill)" },
-    "src/world/wildlife.js": {
-      "deer": "the deer (deer)",
-      "duck": "the ducks (duck)",
-      "sheep": "the sheep (sheep)",
-      "rabbit": "the rabbit (rabbit)",
-      "cow": "the cows (cow)",
-      "fox": "the foxes (fox)"
-    }
+    "src/world/landmarks/windmill.js": { "millInCode": "the windmill (windmill)" }
   },
   "until": "the game no longer has to start without the models (world/models.js builds everything in code when their file cannot be fetched), and the tests that build the thing in code (useModels(false)) are gone or changed",
   "land": {
