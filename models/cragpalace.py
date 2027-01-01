@@ -12,7 +12,7 @@
 #   - towards the water the wall is plaster over a rubble foot, with few and small windows, high up
 #
 # Its places are those of src/world/landmarks/gorgecastle.js: the castle's middle is 17.5 m out along +Z, over the
-# courtyard; Y up from the courtyard; +X towards the keep, whose wall it runs into.
+# courtyard; Y up from the courtyard; +X towards the keep, whose wall its front runs into.
 import math
 import os
 import sys
@@ -33,11 +33,11 @@ from kit.works.base import bake_shade  # noqa: E402
 BUDGET = 4560
 SHINGLES = ['#74483b', '#6a4237', '#7d5042', '#704639']
 #: How far the castle's middle is, the wing's two faces from it, and how far each length is turned from the middle of both.
-MIDDLE, INNER, OUTER, BEND = 17.5, 15.5, 19.7, 0.25
+MIDDLE, INNER, OUTER, BEND = 17.5, 15.5, 19.25, 0.25
 BOTTOM, RUBBLE_TOP, FLOOR, EAVE, RIDGE = -5.0, 3.3, 4.05, 8.25, 12.0
 #: Where the lengths meet, along the front and along the back of each, and where each ends.
 FRONT, BACK = INNER * math.tan(BEND), OUTER * math.tan(BEND)
-LEFT, RIGHT = -4.745, 6.6
+LEFT, RIGHT = -4.745, 5.1
 #: The middles of the arcade's bays along each length.
 BAYS = {-1: (-3.15, -0.3, 2.55), 1: (-2.55, 0.3, 3.1)}
 SHADED, INSIDE = toned(PLASTER, 0.86), toned(PLASTER, 0.64)
@@ -136,13 +136,13 @@ shell(house)
 ridge = roof(house, 9, (4, 4, 1, 5, 5, 2))
 ridge_line = [Vector((x, RIDGE + 0.02, z)) for x, z in ridge[:3]]
 house.pipe(ridge_line, 0.1, SHINGLES[1], 5)
-for side, u, r, top in ((-1, 0.9, 18.4, 13.3), (1, 1.6, 18.5, 13.0)):
+for side, u, r, top in ((-1, 0.9, 18.1, 13.3), (1, 1.6, 18.2, 13.0)):
     x, z = plan(u, side, r)
     house.chimney(x, z, 9.0, top, 0.9, 0.7, PLASTER, GRANITE[1])
 
 for side in (-1, 1):
     at = length(side, INNER)
-    edge = (LEFT, FRONT) if side < 0 else (-FRONT, 5.2)
+    edge = (LEFT, FRONT) if side < 0 else (-FRONT, RIGHT - 0.01)
     # The course at the gallery's floor and the plinth between the arches below.
     house.box((edge[0] - 0.02, FLOOR, -0.06), (edge[1], FLOOR + 0.14, 0.09), GRANITE[0], at)
     for k, u in enumerate(BAYS[side]):
@@ -194,12 +194,12 @@ weather(body, lambda p: (p.x, p.y), lambda u: EAVE + 20, DAMP, foot=-0.2, reach=
 # --- From far off: the walls with their arches set in them, and the roof -----------------------------------------------
 shell(house, plain=True)
 roof(house, 3, 1)
-for side, u, r, top in ((-1, 0.9, 18.4, 13.3), (1, 1.6, 18.5, 13.0)):
+for side, u, r, top in ((-1, 0.9, 18.1, 13.3), (1, 1.6, 18.2, 13.0)):
     x, z = plan(u, side, r)
     house.box((x - 0.5, 9.0, z - 0.4), (x + 0.5, top, z + 0.4), PLASTER)
 for side in (-1, 1):
     at = length(side, INNER)
-    house.box((LEFT if side < 0 else -FRONT, FLOOR, -0.06), (FRONT if side < 0 else 5.2, FLOOR + 0.2, 0.09), GRANITE[0], at)
+    house.box((LEFT if side < 0 else -FRONT, FLOOR, -0.06), (FRONT if side < 0 else RIGHT - 0.01, FLOOR + 0.2, 0.09), GRANITE[0], at)
     bays = BAYS[side]
     for p in [(a + b) / 2 for a, b in zip(bays, bays[1:])] + [bays[0] - 1.4 if side < 0 else bays[-1] + 1.4]:
         house.box((p - 0.22, -0.5, -0.05), (p + 0.22, FLOOR, 0.1), GRANITE[1], at)

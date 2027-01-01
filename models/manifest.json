@@ -1206,10 +1206,10 @@
     },
     "cragpalace": {
       "kind": "landmark",
-      "source": "b2aeff9ba8d39968",
-      "file": "598763c31bf3ca5f",
+      "source": "734b3552771490d3",
+      "file": "3cd04bc8852353ec",
       "blender": "5.2.1",
-      "bytes": 348440,
+      "bytes": 348252,
       "triangles": 4550,
       "far": 970,
       "nodes": [

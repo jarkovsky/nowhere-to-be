@@ -35,7 +35,7 @@
   "cottageyard/woodpile": { "apart": 0.209, "outline": 0.209 },
   "craggate": { "apart": 0.723, "outline": 0.289 },
   "cragkeep": { "apart": 0.449, "outline": 0.225 },
-  "cragpalace": { "apart": 0.44, "outline": 0.147 },
+  "cragpalace": { "apart": 0.419, "outline": 0.14 },
   "cragwall/a": { "apart": 0.241, "outline": 0.08 },
   "cragwall/b": { "apart": 0.241, "outline": 0.08 },
   "crate": { "apart": 0.072, "outline": 0.04 },
