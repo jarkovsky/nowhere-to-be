@@ -1263,14 +1263,14 @@
     },
     "damhouse": {
       "kind": "landmark",
-      "source": "eae6ba489b847ba6",
-      "file": "f8e9136aba2bc233",
+      "source": "57acf131f5ddfb8e",
+      "file": "2166f74a596c2d81",
       "blender": "5.2.1",
-      "bytes": 253060,
-      "triangles": 3516,
+      "bytes": 262060,
+      "triangles": 3666,
       "far": 556,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 3516 },
+        { "name": "body", "parent": null, "triangles": 3666 },
         { "name": "far", "parent": null, "triangles": 556 },
         { "name": "smoke", "parent": null, "triangles": 0 }
       ]
@@ -2833,7 +2833,7 @@
     },
     "hoisthouse": {
       "kind": "prop",
-      "source": "05066184eb8d7d6a",
+      "source": "87bdfa08c90624e4",
       "file": "b74a451627ff323d",
       "blender": "5.2.1",
       "bytes": 41740,

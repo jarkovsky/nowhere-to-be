@@ -141,13 +141,15 @@ if not PLAIN:
                 xs, zs = sorted((x * (W + 0.03), x * (W - long))), sorted((z * (D + 0.03), z * (D - short)))
                 house.box((xs[0], low, zs[0]), (xs[1], low + 0.54, zs[1]), toned(QUOIN, 0.95 + 0.1 * chance(k, x, z)))
     # The stones that show among the rest.
-    for name, half, count in (('front', W, 16), ('back', W, 18), ('left', D, 22), ('right', D, 22)):
+    for name, half, count in (('front', W, 34), ('back', W, 18), ('left', D, 22), ('right', D, 22)):
         place = on[name]
 
         def clear(a, b, low, high, name=name, half=half):
             return -half + 0.55 < a and b < half - 0.55 and not any(a < u1 and b > u0 and low < v1 and high > v0 for u0, v0, u1, v1 in holes[name])
 
-        spots = scatter(-half, half, 0.12, BELT - 0.3, clear, rise=(0.32, 0.46), block=(0.42, 0.8), salt=len(name))[:count]
+        # Smaller ones before, where the windows and the door leave them less room.
+        rise, block = ((0.2, 0.32), (0.22, 0.42)) if name == 'front' else ((0.32, 0.46), (0.42, 0.8))
+        spots = scatter(-half, half, 0.12, BELT - 0.3, clear, rise=rise, block=block, salt=len(name))[:count]
         stones(house, lambda u, y, side, sunk=0.0, place=place: place(u, y, -sunk), 1, spots, STONES, salt=len(name) * 7, proud=0.028)
 
     # --- The timber of the gables ------------------------------------------------------------------------------------
