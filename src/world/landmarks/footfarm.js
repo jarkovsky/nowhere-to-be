@@ -201,9 +201,9 @@ export function* footFarmSlices(group, obstacles) {
   obstacles.push({ ...yard.local(-14.2, 7.9), radius: 1.7 });
   const pump = building('handpump');
   if (pump) {
-    const well = yard.local(11.5, 1);
-    pump.add(parts, { ...well, y: yard.ground(11.5, 1), ry: rotation - Math.PI / 2 });
-    obstacles.push({ ...well, radius: 0.5 });
+    const well = yard.local(11.66, 1);
+    pump.add(parts, { ...well, y: yard.ground(11.66, 1), ry: rotation - Math.PI / 2 });
+    obstacles.push({ ...well, radius: 0.64 });
   }
   const trailer = turned(yard, -15.2, -4.7, rotation + 0.1);
   yield 'farm';
