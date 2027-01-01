@@ -1,6 +1,6 @@
 """What the small places of the valley are made with, on top of the kit for houses: sawn posts and the braces
-that hold them, fences of upright boards, flights of open steps, round piles, rope, boards cut to a curve. In
-that kit's frame: X to the right, Y up, Z out of the front.
+that hold them, fences of upright boards, walls of them, flights of open steps, round piles, rope, boards cut to
+a curve. In that kit's frame: X to the right, Y up, Z out of the front.
 """
 import math
 
@@ -9,7 +9,8 @@ from mathutils import Vector
 from ..forms import _curve
 from ..house import chance, toned
 
-__all__ = ['battens', 'board', 'brace', 'coil', 'curve', 'flight', 'hoop', 'logs', 'pickets', 'pile', 'rope', 'squared', 'upright']
+__all__ = ['battens', 'board', 'brace', 'coil', 'curve', 'edges', 'flight', 'hoop', 'logs', 'pickets', 'pile', 'planked', 'rope', 'squared',
+           'upright']
 
 
 def curve(places, values):
@@ -151,15 +152,16 @@ def flight(house, top, foot, wide, steps, string, tread, thick=0.045, rail=None)
     return along, side
 
 
-def logs(house, at, along, across, rows, length, radius, barks, end, salt=0, sides=6):
+def logs(house, at, along, across, rows, length, radius, barks, end, salt=0, sides=6, swell=1.0):
     """Split firewood stacked on the ground from `at`, the left end of its foot: `rows` gives how many lie in each
-    layer from the ground up. They lie `along`, their pale ends showing, side by side `across`."""
+    layer from the ground up. They lie `along`, their pale ends showing, side by side `across`. With `swell` over 1
+    they are that much thicker than the room each has, and lie pressed into one another."""
     at, along, across = Vector(at), Vector(along).normalized(), Vector(across).normalized()
     lift = Vector((0, 1, 0))
     for row, count in enumerate(rows):
         for k in range(count):
             # None thicker than the room it has, so that no two run into each other.
-            r = radius * (0.8 + 0.2 * chance(k, row, salt))
+            r = radius * (0.8 + 0.2 * chance(k, row, salt)) * swell
             shift = (rows[0] - count) * radius + radius * 0.25 * (chance(k, row, salt, 5.0) - 0.5)
             middle = at + across * (shift + radius * (2 * k + 1)) + lift * (radius * (0.95 + row * 1.74))
             back = 0.06 * (chance(k, row, salt, 9.0) - 0.5)
@@ -235,3 +237,61 @@ def coil(house, at, radius, thick, tone, turns=3, sides=10):
                 m = (n + 1) % 4
                 faces.append(([one[n], one[m], two[m], two[n]], tone))
         house.solid(faces, 80)
+
+
+def edges(start, end, about, salt=0, at=()):
+    """Where the edges of boards about `about` wide come between `start` and `end`, no two boards quite as wide
+    as each other, with an edge at each place of `at` that lies between."""
+    marks = [start] + sorted(u for u in at if start + 0.05 < u < end - 0.05) + [end]
+    out = [start]
+    for a, b in zip(marks, marks[1:]):
+        count = max(1, round((b - a) / about))
+        shares = [0.8 + 0.4 * chance(k, salt, a) for k in range(count)]
+        whole, u = sum(shares), a
+        for share in shares[:-1]:
+            u += (b - a) * share / whole
+            out.append(u)
+        out.append(b)
+    return out
+
+
+def planked(house, place, marks, low, top, tones, thick=0.03, proud=0.014, salt=0, back=None, heads=None):
+    """A wall of upright boards on `place`, as one solid: `marks` are the edges of the boards along it, `low` the
+    height of their feet and `top(u)` that of their heads, straight from one edge to the next. Every other board
+    stands `proud` of its neighbours, so that each joint is a step, and each is of a tone of its own. `back` is
+    the colour of the side away from `place`, and `heads` that of the heads and feet."""
+    count = len(marks) - 1
+    deep = [thick + (k % 2) * proud + 0.004 * chance(k, salt, 2.6) for k in range(count)]
+    tone = [toned(tones[int(chance(k, salt, 7.1) * len(tones))], 0.94 + 0.12 * chance(k, salt, 4.4)) for k in range(count)]
+    high = [top(u) for u in marks]
+    ends = heads or toned(tones[0], 0.8)
+    faces = []
+    for k in range(count):
+        a, b = marks[k], marks[k + 1]
+        faces.append(([place(a, low, deep[k]), place(b, low, deep[k]), place(b, high[k + 1], deep[k]), place(a, high[k], deep[k])], tone[k]))
+        if k + 1 < count:
+            # The joint: the side of whichever of the two boards stands out.
+            side = toned(tone[k] if deep[k] > deep[k + 1] else tone[k + 1], 0.72)
+            faces.append(([place(b, low, deep[k]), place(b, low, deep[k + 1]), place(b, high[k + 1], deep[k + 1]), place(b, high[k + 1], deep[k])], side))
+    faces.append(([place(marks[0], low, 0), place(marks[0], low, deep[0]), place(marks[0], high[0], deep[0]), place(marks[0], high[0], 0)], toned(tone[0], 0.8)))
+    faces.append(([place(marks[-1], low, 0), place(marks[-1], low, deep[-1]), place(marks[-1], high[-1], deep[-1]), place(marks[-1], high[-1], 0)],
+                  toned(tone[-1], 0.8)))
+
+    def profile(height, first, last):
+        """The outline of the boards `first` to `last` seen from above, at the heights `height(k)` of their edges."""
+        ring = [place(marks[first], height(first), 0), place(marks[last + 1], height(last + 1), 0)]
+        for k in range(last, first - 1, -1):
+            ring += [place(marks[k + 1], height(k + 1), deep[k]), place(marks[k], height(k), deep[k])]
+        return ring
+
+    faces.append((profile(lambda k: low, 0, count - 1), ends))
+    # The heads: one face for each run of boards whose heads are in one line.
+    bends = [0]
+    for k in range(1, count):
+        if abs((high[k + 1] - high[k]) / (marks[k + 1] - marks[k]) - (high[k] - high[k - 1]) / (marks[k] - marks[k - 1])) > 1e-4:
+            bends.append(k)
+    bends.append(count)
+    for first, last in zip(bends, bends[1:]):
+        faces.append((profile(lambda i: high[i], first, last - 1), ends))
+    faces.append(([place(marks[0], low, 0), place(marks[-1], low, 0)] + [place(marks[k], high[k], 0) for k in reversed(bends)], back or ends))
+    return house.solid(faces)

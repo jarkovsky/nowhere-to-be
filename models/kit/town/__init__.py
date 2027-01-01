@@ -9,10 +9,11 @@ import math
 
 from mathutils import Vector
 
+from ..far import far_node, seen_as
 from ..house import Opening, Place, rect, toned
 from ..house import walls as walls_of
-from ..village import EDGE, PLASTER, TILES, UNDER, House, shell
-from ..works.base import bake_shade
+from ..surface import SHADE
+from ..village import EDGE, FAR_TILES, PLASTER, UNDER, House, shell
 
 
 def arched(width, low, high, steps=6, u=0.0):
@@ -54,9 +55,9 @@ def leaf(home, place, holes, u, low, high, width, colour, glass, band=None, deep
 def scrolls(half, high, plain=False):
     """The outline of a gable of scrolls, `half` to either side at its foot and `high` in all: out at the foot, drawn
     in by a hollow to the shoulders, a smaller one over them and a round head."""
-    right = [(1.0, 0.0), (1.0, 0.19), (0.94, 0.28), (0.74, 0.34), (0.6, 0.48), (0.58, 0.7), (0.68, 0.72), (0.67, 0.77), (0.46, 0.81), (0.36, 0.93), (0.19, 0.985), (0.0, 1.0)]
+    right = [(1.0, 0.0), (1.0, 0.19), (0.93, 0.28), (0.66, 0.38), (0.58, 0.7), (0.68, 0.72), (0.66, 0.77), (0.44, 0.82), (0.3, 0.95), (0.0, 1.0)]
     if plain:
-        right = [right[k] for k in (0, 1, 4, 5, 9, 11)]
+        right = [right[k] for k in (0, 1, 3, 4, 8, 9)]
     line = [(u * half, v * high) for u, v in right]
     return [(-line[0][0], 0.0)] + line + [(-u, v) for u, v in line[-2:0:-1]]
 
@@ -140,26 +141,29 @@ def gutters(home, roof, zinc, x, foot=0.6):
         home.body.pipe([(px, roof.low + 0.02, z + side * 0.04), (px, roof.low - 0.35, wall), (px, foot, wall)], 0.05, zinc, 4)
 
 
-def far_town(width, depth, base, eave, ridge, hip, roof, doors, plinth, trim, extras=(), plaster=()):
-    """The house from far away: `far.walls`, `far.roof` and `far`. `doors` are what of the front and the back is not
-    plaster, as (the name of the wall, left, low, right, high, colour); each of `extras` adds to the one of its own colours."""
+def far_town(near, width, depth, base, eave, ridge, hip, roof, doors, plinth, extras=(), plaster=(), behind=(), levels=()):
+    """The house from far away: `far.walls`, `far.roof` and `far`, coloured after the nodes `near`. `doors` are what of the front and the back is not
+    plaster, as (the name of the wall, left, low, right, high, colour); each of `extras` adds to the one of its own colours,
+    `plaster` to the walls and `behind` to the roof."""
     walls, tiles, rest = House(), House(), House()
     profile = [(base, depth / 2), (eave, depth / 2)] + ([] if hip else [(ridge, 0)])
-    shell(walls, width, depth, profile, PLASTER, {}, axis='x')
+    shell(walls, width, depth, profile, PLASTER, {}, levels, axis='x')
     for more in plaster:
         more(walls)
-    roof.lay(tiles, [TILES[1]], 1, 1, plain=True)
+    roof.lay(tiles, [FAR_TILES], 1, 1, plain=True)
+    for more in behind:
+        more(tiles)
     rest.box((-width / 2 - 0.06, -1.0, -depth / 2 - 0.06), (width / 2 + 0.06, base, depth / 2 + 0.06), plinth)
-    for side in (-1, 1):
-        z0, z1 = sorted((side * (depth / 2 - 0.05), side * (depth / 2 + 0.16)))
-        rest.box((-width / 2 - 0.05, eave - 0.4, z0), (width / 2 + 0.05, eave - 0.1, z1), trim)
     on = walls_of(width, depth)
     for name, left, low, right, high, colour in doors:
         rest.box((left, low, -0.05), (right, high, 0.02), colour, on[name])
     for extra in extras:
         extra(rest)
-    made = [walls.node('far.walls'), tiles.node('far.roof'), rest.node('far')]
-    bake_shade(made, reach=1.0, darkest=0.6)
+    made = [far_node(walls, 'far.walls'), far_node(tiles, 'far.roof'), far_node(rest, 'far')]
+    seen_as(made, near, painted=made[:2])
+    for node in made:
+        for corner in node.data.attributes[SHADE].data:
+            corner.value = max(corner.value, 0.35)
     return made
 
 

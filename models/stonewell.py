@@ -109,9 +109,11 @@ body = house.node('body')
 bake_shade([body], reach=0.5, darkest=0.6)
 darken_low(body, 0.0, 0.35, 0.14)
 
-# From far off: the ring with its lid as a drum, and the pump as a post on it.
+# From far off: the footing, the ring and its lid as three drums, and the pump as a post on it.
 simple = House()
-simple.lathe((0, 0, 0), [(LID, -0.2), (LID, COURSES[-1] + THICK), (0.0, COURSES[-1] + THICK)], '#9d8a76', sides=8)
+simple.lathe((0, 0, 0), [(0.8, -SUNK), (0.8, FOOTING), (0.0, FOOTING)], OLD, sides=8)
+simple.lathe((0, 0, 0), [(RING, FOOTING - 0.01), (RING, COURSES[-1])], '#9d8a76', sides=8)
+simple.lathe((0, 0, 0), [(LID, COURSES[-1] - 0.005), (LID, COURSES[-1] + THICK), (0.0, COURSES[-1] + THICK)], CONCRETE, sides=8)
 simple.box((px - 0.05, py, pz - 0.05), (px + 0.05, py + 0.5, pz + 0.05), IRON)
 bake_shade([simple.node('far')], reach=0.5, darkest=0.7)
 export('prop', __file__)

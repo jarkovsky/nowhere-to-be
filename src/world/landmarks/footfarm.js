@@ -118,8 +118,8 @@ function hayTrailer(parts, frame) {
       timber(
         parts,
         frame,
-        [-1.08, y, end * 2.0],
-        [1.08, y, end * 2.0],
+        [-1.05, y, end * 2.0],
+        [1.05, y, end * 2.0],
         [0.05, 0.21],
         k === 1 ? '#527d4c' : '#4a7446',
         k + end,
@@ -127,7 +127,7 @@ function hayTrailer(parts, frame) {
   }
   for (const side of [-1, 1])
     for (const z of [-1.95, -0.65, 0.65, 1.95])
-      timber(parts, frame, [side * 1.14, 0.78, z], [side * 1.14, 1.68, z], [0.07, 0.09], '#33502f', z);
+      timber(parts, frame, [side * 1.13, 0.78, z], [side * 1.13, 1.68, z], [0.07, 0.09], '#33502f', z);
   parts.add(heaped(11, STRAW, 2), null, at(0, 1.42, 0.15, { sx: 0.98, sy: 0.62, sz: 1.75 }));
   for (const x of [-1.24, 1.24]) {
     parts.add(
@@ -201,8 +201,8 @@ export function* footFarmSlices(group, obstacles) {
   obstacles.push({ ...yard.local(-14.2, 7.9), radius: 1.7 });
   const pump = building('handpump');
   if (pump) {
-    const well = yard.local(12.5, 1);
-    pump.add(parts, { ...well, y: yard.ground(12.5, 1), ry: rotation - Math.PI / 2 });
+    const well = yard.local(11.5, 1);
+    pump.add(parts, { ...well, y: yard.ground(11.5, 1), ry: rotation - Math.PI / 2 });
     obstacles.push({ ...well, radius: 0.5 });
   }
   const trailer = turned(yard, -15.2, -4.7, rotation + 0.1);
@@ -215,7 +215,7 @@ export function* footFarmSlices(group, obstacles) {
   const farmer = yard.local(-1.1, -11.7);
   place(
     parts,
-    person({ jacket: '#6b8e4e', hat: '#5b4636' }).box(0.3, 0.3, 0.3, '#8e9ea0', { x: 0.5, y: 0.45, z: 0.2 }).geometry(),
+    person({ jacket: '#6b8e4e', hat: '#5b4636' }).box(0.3, 0.3, 0.3, '#8e9ea0', { x: 0.4, y: 0.45, z: 0.2 }).geometry(),
     {
       ...farmer,
       y: yard.ground(-1.1, -11.7),

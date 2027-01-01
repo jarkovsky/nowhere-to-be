@@ -2,7 +2,8 @@
 // checks every landmark, model and place in the object viewer whose id contains one of the
 // words (a place, like fjord.church, only near it). Each fault is marked new, or known with the
 // reason the baseline gives. Exits with 1 if anything new turns up. With no words, it checks
-// everything and lists only the new faults.
+// everything and lists only the new faults. A place whose landmark src/dev/landmarks.js does not
+// have cannot be built here: it is named as not checked, and if nothing new turned up the exit is 2.
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import '../tests/dom.js';
@@ -20,9 +21,14 @@ const entries = [
   ...MODELS.map(model => ({ id: `model.${model.id}`, name: model.name, check: () => checkModel(model) })),
 ];
 // A place is part of a landmark: its faults are those of the landmark that lie near it.
+const unbuilt = [];
 if (words.length) {
   for (const place of PLACES) {
     if (!wanted(`place.${place.id}`) || entries.some(entry => entry.id === `landmark.${place.id}`)) continue;
+    if (typeof LANDMARKS[place.landmark] !== 'function') {
+      unbuilt.push(place);
+      continue;
+    }
     entries.push({
       id: `landmark.${place.landmark}`,
       name: place.name,
@@ -59,10 +65,20 @@ for (const entry of entries) {
   );
   for (const line of lines) console.log(line.text);
 }
-if (!shown) console.log(words.length ? `Nothing matches ${words.join(', ')}.` : 'No new faults.');
+for (const place of unbuilt) {
+  console.log(
+    `place.${place.id} (${place.name}): not checked. Its landmark, ${place.landmark}, is missing from src/dev/landmarks.js.`,
+  );
+}
+if (!shown && !unbuilt.length) console.log(words.length ? `Nothing matches ${words.join(', ')}.` : 'No new faults.');
 if (fresh) {
   console.log(
     `\n${fresh} new fault(s). Look at them in the object viewer (npm run dev, then /viewer.html); once fixed, or if they really are fine, npm run geometry records the new list.`,
   );
 }
-process.exit(fresh ? 1 : 0);
+if (unbuilt.length) {
+  console.log(
+    `\n${unbuilt.length} place(s) not checked: these checks build a landmark from src/dev/landmarks.js, so add what is missing there. Until then the object viewer shows their faults (npm run dev, then /viewer.html).`,
+  );
+}
+process.exit(fresh ? 1 : unbuilt.length ? 2 : 0);

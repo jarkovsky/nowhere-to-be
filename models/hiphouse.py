@@ -1,7 +1,7 @@
 # A tall house of the foothill villages with its gable to the road: plaster walls on a high plinth of stone, white
 # bands up its corners, round its windows and along the edge of its gable, a roof that breaks to a gentler fall
 # half way up and is clipped to a small hip over each gable, with a half-round window under it. Along one side a
-# verandah of dark timber under a roof of its own, geraniums on its rail and firewood stacked beneath it; at the
+# verandah of dark timber under a roof of its own, geraniums on its rail; at the
 # back of the other a low wing with the door, a lantern beside it.
 #
 # Traced from house No. 69 at Dobřany in the Orlické hory (Rychnov nad Kněžnou District), from two photographs on
@@ -32,7 +32,7 @@ from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
 from kit.house import walls as walls_of  # noqa: E402
-from kit.village import (DARK, EDGE, PANES, PLASTER, TILES, UNDER, Home, Place, cascade, cowl, far_shape, firewood, grown, planked, rect,  # noqa: E402
+from kit.village import (DARK, EDGE, FAR_TILES, PANES, PLASTER, TILES, UNDER, Home, Place, cascade, cowl, far_shape, grown, planked, rect,  # noqa: E402
                          said, shell, toned, verge)
 
 W, D, BASE, EAVE = 9.0, 12.0, 0.7, 4.1
@@ -76,11 +76,10 @@ lunette = [(-0.3, LOW), (0.3, LOW)] + [(0.3 * math.cos(math.pi * k / 4), LOW + 0
 home.light(FRONT, holes['front'], 0, 0, 0, 0, DARK, FRAME, band=(0.13, WHITE, 0.03), bars=(0, 0), outline=lunette, arch=True)
 # The side of the verandah: a window onto it, and two behind it.
 for u, glass in ((2.6, PANES[1]), (-3.0, DARK), (-4.7, PANES[3])):
-    window('left', u, glass)
+    window('left', u, glass, bars=(1 if u > 0 else 0, 0))
 for u, glass in ((-3.6, PANES[2]), (-0.6, DARK)):
-    window('right', u, glass)
+    window('right', u, glass, bars=(0, 0))
 window('back', 1.95, PANES[1], bars=(0, 0))
-window('back', 0.0, PANES[0], v=EAVE + 1.93, width=0.84, height=1.25, bars=(0, 0))
 shell(home.walls, W, D, PROFILE, PLASTER, holes)
 
 # --- The plinth and the white of it: bands at the foot, up the corners, under the eaves, along the edge of the gables --
@@ -152,7 +151,7 @@ for k in range(4):
     u = U0 + 0.08 + (U1 - U0 - 0.16) * k / 3
     body.box((u - 0.07, -1.0, DEEP - 0.19), (u + 0.07, beam - 0.14, DEEP - 0.05), TIMBER, LEFT)
 body.box((U0 - 0.1, beam - 0.14, DEEP - 0.2), (U1 + 0.1, beam, DEEP - 0.04), TIMBER, LEFT)
-planked(body, LEFT.moved(d=DEEP), U0, U1, BASE + 0.02, RAIL, 0.05, BOARDS, 13)
+planked(body, LEFT.moved(d=DEEP), U0, U1, BASE + 0.02, RAIL, 0.05, BOARDS, 9)
 body.box((U0, RAIL, DEEP - 0.1), (U1, RAIL + 0.06, DEEP + 0.03), toned(TIMBER, 1.2), LEFT)
 # Its end to the road is boarded up to the roof; the other has the rail.
 planked(body, Place((-w - DEEP / 2, 0, U1 + 0.02), (1, 0, 0)), -DEEP / 2 - 0.02, DEEP / 2, 0.48, lambda u: under(DEEP / 2 - u) - 0.01, 0.06, BOARDS, 4)
@@ -163,7 +162,6 @@ x = -w - DEEP - 0.32
 body.gutter((x, under(DEEP + 0.3) + 0.05, U0 - 0.17), (x, under(DEEP + 0.3) + 0.05, U1 + 0.07), (-1, 0, 0), GUTTER)
 for u in (U0 + 1.25, (U0 + U1) / 2, U1 - 1.25):
     cascade(body, LEFT.moved(d=DEEP + 0.03), u, RAIL + 0.06, 1.3, drop=0.7)
-firewood(body, LEFT.moved(d=DEEP - 0.62), U0 + 0.25, U1 - 0.25, -0.35, 0.5, 0.45, across=8, up=2)
 
 # --- The wing at the back of the right side: plaster like the house, its door to the road ----------------------------
 WX, WZ, FOOT, HIGH, LOWEST = 3.2, 4.5, 0.3, 3.35, 2.55
@@ -194,16 +192,36 @@ made = home.nodes([(BASE, 0.82), (BASE + 1.915 - 0.685 - 0.188, 1), (BASE + 1.91
 
 
 def plain(house):
+    tone = [FAR_TILES]
     for k, side in enumerate((-1, 1)):
-        house.slope(Vector((side * KNEE, BREAK, -L)), along, steep[k], 2 * L, (w + OVER - KNEE) / math.cos(LOWER), [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
-        house.slope(Vector((0, RIDGE, -L)), along, gentle[k], 2 * L, upper + 0.05, [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
+        house.slope(Vector((side * KNEE, BREAK, -L)), along, steep[k], 2 * L, (w + OVER - KNEE) / math.cos(LOWER), tone, 1, 1, 0.14, 0.0, UNDER, EDGE)
+        house.slope(Vector((0, RIDGE, -L)), along, gentle[k], 2 * L, clip, [toned(FAR_TILES, 0.94 if k == 0 else 1.0)], 1, 1, 0.14, 0.0, UNDER, EDGE, trim=lambda s: SET * (1 - s / clip))
+        house.slope(Vector((side * CLIP, HIPS, -L)), along, gentle[k], 2 * L, upper - clip + 0.05, tone, 1, 1, 0.14, 0.0, UNDER, EDGE)
+    for end in (-1, 1):
+        house.slope(Vector((-CLIP, RIDGE, end * (L - SET))), Vector((1, 0, 0)), Vector((0, -math.sin(HIP), end * math.cos(HIP))), 2 * CLIP, SET / math.cos(HIP), tone,
+                    1, 1, 0.14, 0.0, UNDER, EDGE, trim=lambda s: CLIP * (1 - s * math.cos(HIP) / SET))
+    # The roofs of the verandah and of the wing.
+    house.slope(LEFT(U0 - 0.2, under(0.03), 0.03), along, Vector((-math.cos(FALL), -math.sin(FALL), 0)), U1 - U0 + 0.3, (DEEP + 0.27) / math.cos(FALL), tone, 1, 1, 0.11, 0.0, UNDER, EDGE)
+    house.slope(Vector((w, HIGH + 0.005, z0 - 0.15)), along, fall, WZ + 0.45, (WX + 0.3) / math.cos(slant), tone, 1, 1, 0.11, 0.0, UNDER, EDGE)
 
 
-def outbuildings(house):
-    house.box((U0, 0.5, 0.0), (U1, under(DEEP), DEEP), TIMBER, LEFT)
+def wing(walls):
+    walls.loft([[Vector((a, y, z)) for a, y in ((x0, FOOT), (x1, FOOT), (x1, LOWEST), (x0, HIGH))] for z in (z0, z1)], PLASTER)
 
 
-far = far_shape(W, D, [(BASE, w), (EAVE, w), (BREAK - 0.02, KNEE), (RIDGE - 0.03, 0.0)], 'z', plain, STONE, extras=[outbuildings],
-                plaster=[lambda house: house.box((x0, -0.5, z0), (x1, LOWEST, z1), PLASTER)])
+def beside(house):
+    """What is not plaster: the chimney, the verandah with its flowers, the wing's footing, step and door."""
+    house.box((-0.6 - 0.41, RIDGE - 1.3, -0.9 - 0.33), (-0.6 + 0.41, RIDGE + 1.0, -0.9 + 0.33), STACK)
+    house.box((-w - 0.03, EAVE - 0.3, -d - 0.03), (w + 0.03, EAVE, d + 0.03), WHITE)
+    house.box((U0, 0.5, 0.0), (U1, RAIL, DEEP + 0.03), TIMBER, LEFT)
+    house.box((U1 - 0.04, 0.48, 0.0), (U1 + 0.04, under(DEEP / 2), DEEP + 0.02), TIMBER, LEFT)
+    for u in (U0 + 1.25, (U0 + U1) / 2, U1 - 1.25):
+        house.box((u - 0.62, RAIL - 0.5, DEEP - 0.05), (u + 0.62, RAIL + 0.2, DEEP + 0.26), '#c8382f', LEFT)
+    house.box((w, -1.0, z0 - 0.05), (x1 + 0.05, FOOT + 0.02, z1 + 0.05), STONE)
+    house.box((0.5, -1.0, 0.0), (2.1, FOOT - 0.12, 0.7), STONE, face)
+    house.box((0.85, FOOT, -0.1), (1.75, FOOT + 2.0, 0.03), DOOR, face)
+
+
+far = far_shape(made, W, D, PROFILE, 'z', plain, STONE, extras=[beside], plaster=[wing])
 said(made + far)
 export('prop', __file__)

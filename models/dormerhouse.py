@@ -29,7 +29,7 @@ from mathutils import Vector  # noqa: E402
 from kit import export, start  # noqa: E402
 from kit.house import walls as walls_of  # noqa: E402
 from kit.town import Roof, arched, far_town, gutters, hood, leaf, moulding, ridged, shopfront, stack  # noqa: E402
-from kit.village import DARK, PANES, PLASTER, TILES, Home, said, shell, toned  # noqa: E402
+from kit.village import DARK, FAR_TILES, PANES, PLASTER, TILES, Home, said, shell, toned  # noqa: E402
 
 W, D, BASE, FLOOR, EAVE, RIDGE = 8.2, 8.8, 0.3, 3.7, 8.1, 12.0
 TRIM, STONE, SAND = '#ecebe2', '#a39d92', '#b7a382'
@@ -74,12 +74,19 @@ moulding(home, on['back'], W / 2 + 0.02, EAVE - 0.36, EAVE - 0.06, 0.2, TRIM)
 moulding(home, FRONT, W / 2 + 0.02, FLOOR - 0.02, FLOOR + 0.22, 0.13, TRIM)
 
 # --- The roof, the little gable, obelisks and chimneys -------------------------------------------------------------------
-roof.lay(home.roof, TILES, 8, 3)
+roof.lay(home.roof, TILES[1:], 8, 3)
 gutters(home, roof, ZINC, W / 2 - 0.25)
-for side in (-1, 1):
-    for face in (-1, 1):
-        x = side * (roof.half + 0.02)
-        body.beam((x, roof.at(roof.out - 0.05) + 0.03, face * (roof.out - 0.05)), (x, roof.at(0) + 0.06, 0), 0.2, 0.16, COPING)
+
+
+def coping(made):
+    """The sheet over the head of each fire wall."""
+    for side in (-1, 1):
+        for face in (-1, 1):
+            x = side * (roof.half + 0.02)
+            made.beam((x, roof.at(roof.out - 0.05) + 0.03, face * (roof.out - 0.05)), (x, roof.at(0) + 0.06, 0), 0.2, 0.16, COPING)
+
+
+coping(body)
 FOOT = EAVE - 0.06
 FACE = FRONT.moved(d=0.3)
 SIDE = [(1.35, 0.0), (1.35, 0.16), (1.2, 0.5), (0.98, 0.66), (0.78, 0.98), (0.74, 1.6)]
@@ -116,6 +123,13 @@ made = home.nodes([(0.05, 0.84), (1.1, 1), (FLOOR - 0.3, 1), (FLOOR + 0.25, 0.9)
 
 
 def crown(rest):
+    for u in (-3.65, 3.65):
+        rest.loft([[FACE(u + a * w, v, -0.05 + b * w) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for v, w in ((FOOT, 0.22), (FOOT + 1.5, 0.1))], TRIM)
+    for u0, u1 in ((-W / 2 - 0.04, -3.35), (-1.75, -1.0), (3.3, W / 2 + 0.04)):
+        rest.box((u0, BASE, -0.05), (u1, 3.0, 0.045), SAND, FRONT)
+    for u in (-3.6, 3.6):
+        rest.box((u - 0.3, FLOOR + 0.2, -0.05), (u + 0.3, EAVE - 0.4, 0.06), TRIM, FRONT)
+    rest.box((-3.5, -1.0, 0.0), (-1.6, BASE - 0.13, 0.55), STONE, FRONT)
     small_gable(rest, walls_far)
     for x, z, top in CHIMNEYS:
         stack(rest, x, z, RIDGE - 1.6, top, 0.65, 0.65, BRICK, BRICK, plain=True)
@@ -130,7 +144,8 @@ def keep(walls):
     walls_far = walls
 
 
-doors = [('front', -3.2, BASE, -1.9, 3.0, DOOR), ('front', -0.85, 3.05, 3.15, 3.5, DOOR), ('back', -1.7, BASE, -0.7, 2.6, DOOR)]
-far = far_town(W, D, BASE, EAVE, RIDGE, False, roof, doors, STONE, TRIM, extras=[crown], plaster=[keep])
+doors = [('front', -3.2, BASE, -1.9, 2.45, DOOR), ('front', -0.85, 3.05, 3.15, 3.5, DOOR), ('back', -1.7, BASE, -0.7, 2.05, DOOR)]
+far = far_town(made, W, D, BASE, EAVE, RIDGE, False, roof, doors, STONE, extras=[crown, coping], plaster=[keep],
+               behind=[lambda tiles: ridged(tiles, FACE, 0, FOOT + 1.45, 0.72, 0.5, 2.5, FAR_TILES, FOOT - 0.1, out=-0.3)])
 said(made + far)
 export('prop', __file__)

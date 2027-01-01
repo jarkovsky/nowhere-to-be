@@ -17,6 +17,7 @@ import math
 
 from mathutils import Vector
 
+from ..far import far_node, seen_as
 from ..house import DARK, PANES, House, Opening, Place, chance, even_walls, grown, rect, toned, walls as walls_of
 from ..surface import SHADE
 from ..works.base import bake_shade
@@ -25,6 +26,8 @@ from ..works.base import bake_shade
 PLASTER = '#ffffff'
 #: A roof's tiles: the colour it is given, and that a little darker here and there.
 TILES = [toned('#ffffff', amount) for amount in (1.0, 0.9, 0.82, 0.94)]
+#: The one colour of a roof from far away, between the lightest and the darkest of them.
+FAR_TILES = '#e0e0e0'
 #: The underside of a roof and the edge of its eaves, in its own colour and darker.
 UNDER, EDGE = toned('#ffffff', 0.42), toned('#ffffff', 0.6)
 
@@ -273,11 +276,12 @@ def planked(house, place, u0, u1, low, high, thick, tones, count):
     house.solid(faces)
 
 
-def far_shape(width, depth, profile, axis, roof, plinth, low=-0.5, extras=(), plaster=()):
-    """The house from far away: `far.walls`, `far.roof` and `far`, shaded. `roof(house)` lays the roof on the House given, plain;
-    each of `extras` adds what else is seen from afar to the one of its own colours, each of `plaster` to the walls."""
+def far_shape(near, width, depth, profile, axis, roof, plinth, low=-1.0, extras=(), plaster=(), levels=()):
+    """The house from far away: `far.walls`, `far.roof` and `far`, coloured after the nodes `near`. `roof(house)` lays the roof on the House given, plain;
+    each of `extras` adds what else is seen from afar to the one of its own colours, each of `plaster` to the walls.
+    `levels` are the heights the walls are cut at, to grow darker under the eaves and at the foot."""
     walls, tiles, rest = House(), House(), House()
-    shell(walls, width, depth, profile, PLASTER, {}, axis=axis)
+    shell(walls, width, depth, profile, PLASTER, {}, levels, axis=axis)
     for more in plaster:
         more(walls)
     roof(tiles)
@@ -285,9 +289,20 @@ def far_shape(width, depth, profile, axis, roof, plinth, low=-0.5, extras=(), pl
     rest.box((-width / 2 - 0.05, low, -depth / 2 - 0.05), (width / 2 + 0.05, base + 0.02, depth / 2 + 0.05), plinth)
     for extra in extras:
         extra(rest)
-    made = [walls.node('far.walls'), tiles.node('far.roof'), rest.node('far')]
-    bake_shade(made, reach=1.0, darkest=0.6)
+    made = [far_node(walls, 'far.walls'), far_node(tiles, 'far.roof'), far_node(rest, 'far')]
+    seen_as(made, near, painted=made[:2])
+    for node in made:
+        for corner in node.data.attributes[SHADE].data:
+            corner.value = max(corner.value, 0.35)
     return made
+
+
+def folded(house, place, line, lift, a, b, tone, under):
+    """A roof from far away, as one solid: `line` is its underside as (across, height) on `place` from eave to eave, `lift`
+    how much higher its top is, and it runs from `a` to `b` out of that place."""
+    ring = [*line, *[(u, v + lift) for u, v in line[::-1]]]
+    sides = [under] * (len(line) - 1) + [EDGE] + [tone] * (len(line) - 1) + [EDGE]
+    house.loft([[place(u, v, d) for u, v in ring] for d in (a, b)], sides, ends=EDGE)
 
 
 def said(nodes):
@@ -296,5 +311,5 @@ def said(nodes):
         print('NOTE', node.name, sum(len(face.vertices) - 2 for face in node.data.polygons))
 
 
-__all__ = ['DARK', 'EDGE', 'PANES', 'PLASTER', 'TILES', 'UNDER', 'Home', 'Opening', 'Pit', 'Place', 'cascade', 'cowl', 'far_shape', 'firewood', 'flowers',
-           'grown', 'planked', 'rect', 'ringed', 'said', 'shell', 'toned', 'verge']
+__all__ = ['DARK', 'EDGE', 'FAR_TILES', 'PANES', 'PLASTER', 'TILES', 'UNDER', 'Home', 'Opening', 'Pit', 'Place', 'cascade', 'cowl', 'far_shape', 'firewood', 'flowers',
+           'folded', 'grown', 'planked', 'rect', 'ringed', 'said', 'shell', 'toned', 'verge']

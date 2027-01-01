@@ -13,7 +13,8 @@
 #   - the gable of scrolls 2.9 m wide and 3.4 m high with a round-headed window; the dormers 1.2 m wide
 #   - the roof's left end is hipped. The right one meets its neighbour's fire wall; here it is made as the left
 #   - the arch under the balcony is a shop's door today, 1.55 m wide. It is made the gateway it stands in the place
-#     of, 2.3 m wide, which is an assumption; the back is not seen, and has plain windows
+#     of, 2.3 m wide, which is an assumption; the back is not seen, and has plain windows,
+#     and the ends have none, as walls that other houses stood against
 #
 #   walls, roof   white: the game gives each house its colours (see kit/village)
 #   body          the rest
@@ -31,7 +32,7 @@ from mathutils import Vector  # noqa: E402
 from kit import export, start  # noqa: E402
 from kit.house import walls as walls_of  # noqa: E402
 from kit.town import Roof, arched, far_town, gutters, hood, leaf, moulding, ridged, scroll_gable, scrolls, shopfront, stack  # noqa: E402
-from kit.village import DARK, PANES, PLASTER, TILES, Home, said, shell, toned  # noqa: E402
+from kit.village import DARK, FAR_TILES, PANES, PLASTER, TILES, Home, said, shell, toned  # noqa: E402
 
 W, D, BASE, FLOOR, EAVE, RIDGE = 11.6, 8.8, 0.45, 3.9, 8.3, 12.7
 TRIM, STONE = '#efe9da', '#a39d92'
@@ -56,8 +57,7 @@ for u in (-2.55, 2.55):
 gate = arched(2.3, 0.12, 3.2)
 home.light(FRONT, holes['front'], 0, 0, 0, 0, GATE, toned(GATE, 1.2), deep=0.25, border=0.09, bars=(0, 0), outline=gate, foot=False, arch=True)
 body.box((-0.04, 0.14, -0.27), (0.04, 3.0, -0.2), toned(GATE, 0.75), FRONT, soft=True)
-for v in (0.75, 2.0):
-    body.box((-1.02, v, -0.27), (1.02, v + 0.16, -0.215), toned(GATE, 0.8), FRONT, soft=True)
+body.box((-1.02, 1.9, -0.27), (1.02, 2.06, -0.215), toned(GATE, 0.8), FRONT, soft=True)
 for u, glass in zip(AXES, (PANES[1], DARK, PANES[3], PANES[0])):
     home.light(FRONT, holes['front'], u, UP, 1.0, 1.75, glass, FRAME, band=BAND, bars=(1, 0))
     hood(home, FRONT, u, UP + 1.08, 1.5, TRIM, 'gable')
@@ -66,13 +66,11 @@ hood(home, FRONT, 0, UP + 1.14, 1.9, TRIM, 'gable', out=0.26)
 for u in (-1.15, 1.15):
     body.box((u - 0.16, FLOOR + 0.3, -0.02), (u + 0.16, EAVE - 0.4, 0.06), TRIM, FRONT)
 
-# --- The back and the ends ----------------------------------------------------------------------------------------------
-for u, v, glass in ((-3.4, UP, DARK), (3.4, UP, PANES[3]), (-3.4, 2.0, PANES[0])):
+# --- The back; the ends are bare, as walls are that houses stand against ----------------------------------------------------------------------------------------------
+for u, v, glass in ((-3.4, UP, DARK), (3.4, UP, PANES[3])):
     home.light(on['back'], holes['back'], u, v, 1.0, 1.5, glass, FRAME, band=BAND, bars=(1, 0))
 leaf(home, on['back'], holes['back'], 0.0, BASE, 2.75, 1.1, DOOR, DARK)
 body.box((-0.8, -1.0, 0.0), (0.8, BASE - 0.15, 0.6), STONE, on['back'])
-for name, u in (('left', 1.6), ('right', -1.6)):
-    home.light(on[name], holes[name], u, UP, 0.95, 1.5, PANES[2], FRAME, band=BAND, bars=(1, 0))
 shell(home.walls, W, D, [(0.05, D / 2), (EAVE, D / 2)], PLASTER, holes, axis='x')
 
 # --- Plinth, mouldings, corners ------------------------------------------------------------------------------------------
@@ -96,22 +94,22 @@ for u in (-1.15, 1.15):
 top = FLOOR + 1.15
 for v in (FLOOR + 0.3, top):
     body.box((-1.42, v, Z - 0.06), (1.42, v + 0.05, Z - 0.02), IRON, FRONT, soft=True)
-for k in range(8):
-    u = -1.36 + 2.72 * k / 7
+for k in range(6):
+    u = -1.36 + 2.72 * k / 5
     body.box((u - 0.014, FLOOR + 0.2, Z - 0.055), (u + 0.014, top + 0.01, Z - 0.027), IRON, FRONT, soft=True)
 for u in (-1.4, 1.4):
     body.box((u - 0.02, top, 0.0), (u + 0.02, top + 0.05, Z - 0.02), IRON, FRONT, soft=True)
     body.box((u - 0.014, FLOOR + 0.2, 0.43), (u + 0.014, top + 0.01, 0.458), IRON, FRONT, soft=True)
 
 # --- The roof and what stands on it ------------------------------------------------------------------------------------------
-roof.lay(home.roof, TILES, 6, 2)
+roof.lay(home.roof, TILES[1:], 6, 2)
 gutters(home, roof, ZINC, W / 2 - 0.2)
 # Of the gutter in front only the two ends are seen: the gable of scrolls stands before the rest of it.
 HALF, HIGH, FOOT = 1.35, 3.4, EAVE - 0.1
 FACE = FRONT.moved(d=0.42)
 scroll_gable(home, FACE, 0, FOOT, HALF, HIGH, home.walls, TRIM, thick=0.45)
 ridged(home.roof, FACE, 0, FOOT + 1.75, 0.72, 0.65, 2.9, TILES[1], FOOT - 0.1, out=-0.3)
-window = arched(0.72, FOOT + 0.75, FOOT + 2.05)
+window = arched(0.72, FOOT + 0.75, FOOT + 2.05, steps=4)
 body.plate(FACE, window, 0.05, 0.125, FRAME, face=PANES[1])
 body.box((-0.02, FOOT + 0.77, 0.1), (0.02, FOOT + 2.02, 0.145), TRIM, FACE, soft=True)
 
@@ -121,7 +119,7 @@ def dormer(made, u, plain=False):
     z = D / 2 - 0.55
     low = roof.at(z) - 0.25
     face = walls_of(0, 2 * z)['front']
-    ring = arched(1.25, low, low + 2.0, steps=4, u=u)
+    ring = arched(1.25, low, low + 2.0, steps=3 if plain else 4, u=u)
     made.loft([[face(a, b, d) for a, b in ring] for d in (0.0, -1.75)], COPPER, 50, ends=COPPER)
     if plain:
         return
@@ -139,8 +137,10 @@ made = home.nodes([(BASE, 0.84), (1.1, 1), (FLOOR - 0.3, 1), (FLOOR + 0.25, 0.9)
 
 
 def crown(rest):
-    line = scrolls(HALF, HIGH, plain=True)
-    rest.plate(FACE, [(a, FOOT + b) for a, b in line], -0.45, 0.06, TRIM)
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * (W / 2 + 0.03), sx * (W / 2 - 0.42)))
+        rest.box((x0, FLOOR + 0.2, D / 2 - 0.42), (x1, EAVE - 0.4, D / 2 + 0.03), TRIM)
+    rest.box((-3.3, -1.0, 0.0), (3.3, BASE - 0.18, 0.5), STONE, FRONT)
     for at in (-3.35, 3.35):
         dormer(rest, at, plain=True)
     for x, z in CHIMNEYS:
@@ -149,11 +149,11 @@ def crown(rest):
 
 
 def face(walls):
-    middle = HIGH * 0.45
-    walls.plate(FACE, [(a * 0.86, FOOT + middle + (b - middle) * 0.9) for a, b in scrolls(HALF, HIGH, plain=True)], -0.05, 0.085, PLASTER)
+    walls.plate(FACE, [(a, FOOT + b) for a, b in scrolls(HALF, HIGH, plain=True)], -0.45, 0.06, PLASTER, crease=62)
 
 
-doors = [('front', -1.15, 0.1, 1.15, 3.0, GATE)] + [('front', u - 0.52, BASE, u + 0.52, 2.95, DOOR) for u in (-2.55, 2.55)] + [('back', -0.55, BASE, 0.55, 2.75, DOOR)]
-far = far_town(W, D, BASE, EAVE, RIDGE, True, roof, doors, STONE, TRIM, extras=[crown], plaster=[face])
+doors = [('front', -1.15, 0.1, 1.15, 3.0, GATE)] + [('front', u - 0.52, BASE, u + 0.52, 2.4, DOOR) for u in (-2.55, 2.55)] + [('back', -0.55, BASE, 0.55, 2.2, DOOR)]
+far = far_town(made, W, D, BASE, EAVE, RIDGE, True, roof, doors, STONE, extras=[crown], plaster=[face],
+               behind=[lambda tiles: ridged(tiles, FACE, 0, FOOT + 1.75, 0.72, 0.65, 2.9, FAR_TILES, FOOT - 0.1, out=-0.3)])
 said(made + far)
 export('prop', __file__)

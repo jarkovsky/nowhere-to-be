@@ -86,7 +86,7 @@ for u in (-HALF + 0.05, HALF - 0.05):
     body.pipe([FRONT(u, LOW - 0.65, 0.02), FRONT(u, LOW - 0.35, 0.3), FRONT(u, LOW - 0.06, OUT - 0.1)], 0.03, IRON, 3)
 
 # --- The roof ------------------------------------------------------------------------------------------------------------
-roof.lay(home.roof, TILES, 7, 2)
+roof.lay(home.roof, TILES[1:], 7, 2)
 gutters(home, roof, ZINC, W / 2 - 0.2)
 normal = Vector((0, roof.run, RIDGE - EAVE)).normalized()
 down = Vector((0, -(RIDGE - EAVE), roof.run)).normalized()
@@ -101,12 +101,14 @@ made = home.nodes([(0.05, 0.84), (1.1, 1), (FLOOR - 0.3, 1), (FLOOR + 0.25, 0.9)
 
 
 def crown(rest):
+    rest.box((-1.2, -1.0, 0.0), (1.2, BASE - 0.25, 1.1), STONE, FRONT)
+    rest.box((-0.8, -1.0, 0.0), (0.8, BASE - 0.16, 0.6), STONE, on['back'])
     for x, z in CHIMNEYS:
         stack(rest, x, z, RIDGE - 1.2, RIDGE + 0.6, 0.9, 0.6, BRICK, BRICK, plain=True)
     rest.loft(glass, '#7c9490')
 
 
-doors = [('front', -0.6, BASE, 0.6, 2.85, DOOR), ('back', -0.55, BASE, 0.55, 2.7, DOOR)]
-far = far_town(W, D, BASE, EAVE, RIDGE, True, roof, doors, STONE, TRIM, extras=[crown])
+doors = [('front', -0.6, BASE, 0.6, 2.3, DOOR), ('back', -0.55, BASE, 0.55, 2.15, DOOR)]
+far = far_town(made, W, D, BASE, EAVE, RIDGE, True, roof, doors, STONE, extras=[crown])
 said(made + far)
 export('prop', __file__)

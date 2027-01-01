@@ -92,9 +92,13 @@ export const ROUTES = {
     { path: L.SAVANNA.road, from: L.SAVANNA.entry - 250, to: L.SAVANNA.road.length - 4, side: 2 },
     { path: L.SAVANNA.ways[1].path, from: 4, to: 900, side: 1 },
   ],
+  // Over the snowy shoulder, behind the waterfall, through the river and along the lagoon.
   highlands: L => [
     { path: L.HIGHLANDS.road, from: L.HIGHLANDS.entry - 250, to: L.HIGHLANDS.road.length - 4, side: 2 },
-    { path: L.HIGHLANDS.ways[1].path, from: 4, to: 900, side: 1 },
+    { path: L.HIGHLANDS.ways[1].path, from: 4, to: 246, side: 0 },
+    { path: L.HIGHLANDS.ways[3].path, from: 6, to: L.HIGHLANDS.ways[3].path.length - 6, side: 0 },
+    { path: L.HIGHLANDS.ways[1].path, from: 362, to: 934, side: 0 },
+    { path: L.HIGHLANDS.ways[5].path, from: 6, to: L.HIGHLANDS.ways[5].path.length - 6, side: 0 },
   ],
   // On the way to each far land: from before any of it is built, and to the northwoods from before its pack is sent
   // for as well, to where all of it is there.

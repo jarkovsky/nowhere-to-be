@@ -76,9 +76,10 @@ import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial, vertexColorMaterial } 
 import { foliageMaterial } from '../world/detail.js';
 import { everyLandPack } from '../world/landpacks.js';
 import { model, modelNames } from '../world/models.js';
+import { placePacks } from '../world/placepacks.js';
 
-// The far lands' own models are shown with the rest.
-await everyLandPack();
+// The far lands' own models are shown with the rest, and those of the places built after the start.
+await Promise.all([everyLandPack(), placePacks.all()]);
 
 const NAMES = {
   offroader: 'Off-roader',

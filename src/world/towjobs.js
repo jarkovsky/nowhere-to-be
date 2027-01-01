@@ -37,6 +37,7 @@ import { nearestWay } from './arrival.js';
 import { addBonnet, buildBayMarks, openBonnet } from './breakdown.js';
 import { baseColorAt, paintBaseAt } from './build.js';
 import { tipper } from './landmarks/crew.js';
+import { onceHere } from './latecomers.js';
 import { createRope } from './mudhole.js';
 import { createPath } from './path.js';
 import { SCRAPYARD, TOW_JOBS, TOW_WORKSHOPS } from './towspots.js';
@@ -186,12 +187,26 @@ function sizeOf(vehicle, heavy) {
  * down. `marks` are the places for the maps, one for each vehicle, which this keeps up to date.
  */
 export function createTowJobs(scene, { onToot, onDown, marks = [], random = createRandom(4417) } = {}) {
-  const vehicles = TOW_JOBS.map(buildVehicle);
-  const specs = TOW_JOBS.map((spec, index) => ({ ...spec, size: sizeOf(vehicles[index], spec.heavy) }));
-  const set = createJobs(specs, { random, standing: STANDING });
-  vehicles.forEach(vehicle => {
-    vehicle.root.visible = false;
-    scene.add(vehicle.root);
+  // The cars are made as their models come (see latecomers.js), and none stands about until they all are: which
+  // of them stand where is drawn by lot among the lot of them. Until then there are no jobs.
+  let vehicles = [];
+  let set = createJobs([], { random, standing: STANDING });
+  const made = [];
+  TOW_JOBS.forEach((spec, index) => {
+    onceHere(
+      () => buildVehicle(spec),
+      vehicle => {
+        made[index] = vehicle;
+        if (Object.keys(made).length < TOW_JOBS.length) return;
+        vehicles = made;
+        const specs = TOW_JOBS.map((job, at) => ({ ...job, size: sizeOf(vehicles[at], job.heavy) }));
+        set = createJobs(specs, { random, standing: STANDING });
+        for (const each of vehicles) {
+          each.root.visible = false;
+          scene.add(each.root);
+        }
+      },
+    );
   });
   const rope = createRope(scene);
   const bay = buildBayMarks(RING);
@@ -276,7 +291,10 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
   }
 
   return {
-    set,
+    /** The jobs as they stand (see core/wheellift.js): none until every car has been made. */
+    get set() {
+      return set;
+    },
     /** Circles round the cars that stand about near the player, for collisions. */
     colliders,
     /** The car on the lift or driving off, as points, for the traffic and the train to keep clear of. */

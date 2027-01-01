@@ -260,9 +260,10 @@ export function createArrivals({
       const far = driving ? car.speed * LOOKING_AHEAD : 0;
       const ahead = { x: car.x - Math.sin(car.heading) * far, z: car.z - Math.cos(car.heading) * far };
       const speed = driving ? Math.abs(car.speed) : 0;
+      // A place whose models have not come yet can't be gone on with (see placepacks.js): only those that are ready count.
+      const anyPlace = !settling && later.count() > 0 && later.buildable(car.x, car.z);
       const building =
-        !settling &&
-        (later.count() > 0 || farLands.waiting(car.x, car.z) || (driving && farLands.waiting(ahead.x, ahead.z)));
+        !settling && (anyPlace || farLands.waiting(car.x, car.z) || (driving && farLands.waiting(ahead.x, ahead.z)));
       if (!building && !jobs.length) return;
       /** Of `places`, how far the car may go without the one it is wanted soonest from, and from where. */
       const soonest = places => {
@@ -291,7 +292,7 @@ export function createArrivals({
       unbuilt = 0;
       const budget = driving ? shareOf(room, speed, spent, interval) : clamp(26 - spent, 4, 16);
       if (showing) goOn(budget, enough);
-      else if (land.room < place.room || !later.count()) farLands.step(land.at.x, land.at.z, budget);
+      else if (land.room < place.room || !anyPlace) farLands.step(land.at.x, land.at.z, budget);
       else later.step(place.at.x, place.at.z, budget, clock);
     },
 

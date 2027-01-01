@@ -27,6 +27,30 @@ test('every geometry fault in the world is one recorded in the baseline, and eve
   assert.deepEqual(gone, [], 'faults in the baseline that are no longer there: record the list again');
 });
 
+test('every place in the object viewer has a landmark the checks can build, and a builder that puts nothing up is refused', async () => {
+  const { checkLandmark } = await import('../src/dev/checks.js');
+  const { LANDMARKS } = await import('../src/dev/landmarks.js');
+  const { PLACES } = await import('../src/dev/places.js');
+  assert.ok(PLACES.length > 200, `${PLACES.length} places`);
+  assert.deepEqual(
+    PLACES.filter(place => typeof LANDMARKS[place.landmark] !== 'function').map(
+      place => `${place.id}: ${place.landmark}`,
+    ),
+    [],
+    'places whose landmark has no builder in src/dev/landmarks.js, so that `npm run check` cannot build them',
+  );
+  // A landmark the game builds a slice at a time is to be built at once there: handed back unrun, it is empty.
+  try {
+    LANDMARKS['a-test-in-slices'] = function* () {};
+    LANDMARKS['a-test-of-nothing'] = () => {};
+    assert.throws(() => checkLandmark('a-test-in-slices'), /slices that are never run/);
+    assert.throws(() => checkLandmark('a-test-of-nothing'), /puts nothing up/);
+  } finally {
+    delete LANDMARKS['a-test-in-slices'];
+    delete LANDMARKS['a-test-of-nothing'];
+  }
+});
+
 test('every model has an id of its own', async () => {
   const { MODELS } = await import('../src/dev/models.js');
   const ids = MODELS.map(model => model.id);

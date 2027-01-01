@@ -1,12 +1,12 @@
-"""What the timber outbuildings of a farm share: the byre, the sty, the barn. Walls of hewn logs (kit/lakeland) on a
+"""What the timber outbuildings of a farm share: the byre, the sty, the barn. Walls of hewn logs, each a shape of its own, on a
 footing of stone, the roof space boarded upright at its ends, and a roof of split shingles gone grey.
 
 A building here is two nodes, `body` and `roof`, and `far` for far away; nothing of it is painted by the game.
 """
 from mathutils import Vector
 
-from ..house import House, Opening, rect
-from ..lakeland import attic, log_wall, storey
+from ..house import House, Opening, chance, rect, walls
+from ..lakeland import attic
 from ..village import planked
 from ..works.base import bake_shade, darken_low
 
@@ -15,6 +15,56 @@ SHINGLES = ['#6f665d', '#625a52', '#7a7066', '#6a6058']
 UNDER, EDGE = '#55463a', '#4a423b'
 #: The inside of a building seen through its open door.
 DARKNESS = '#1f1b18'
+
+
+def bounds(opening):
+    """The box round all of an Opening, its casing included: (left, bottom, right, top) on its wall."""
+    us, vs = zip(*opening.outer)
+    return min(us), min(vs), max(us), max(vs)
+
+
+def storey(house, width, depth, base, top, colour, openings, levels=()):
+    """Four walls `width` by `depth` about the middle from `base` to `top`, closed over and under, with the
+    openings of each wall by its name. Returns the Place of each wall."""
+    faces = []
+    w, d = width / 2, depth / 2
+    places = walls(width, depth)
+    for name, on in places.items():
+        half = w if name in ('front', 'back') else d
+        house.surface(faces, on, [(base, -half, half), (top, -half, half)], openings.get(name, []), colour, levels)
+    for y in (base, top):
+        faces.append(([(-w, y, -d), (w, y, -d), (w, y, d), (-w, y, d)], colour))
+    house.solid([([Vector(p) for p in corners], tone) for corners, tone in faces])
+    return places
+
+
+def log(house, place, u0, u1, v0, v1, tone, proud=0.055, thick=0.22, round_by=0.045, grain=None):
+    """One hewn log on a wall from `u0` to `u1`, between the heights `v0` and `v1`: its face `proud` of the
+    chinking and rounded over at its top and bottom edge. With `grain` it is one whose sawn ends show, in that
+    colour, and it is `thick` through; without, only what stands out of the wall is made of it."""
+    if grain:
+        back = proud - thick
+        section = [(back, v0), (proud - round_by, v0), (proud, v0 + round_by), (proud, v1 - round_by), (proud - round_by, v1), (back, v1)]
+    else:
+        section = [(-0.02, v0), (proud, v0 + round_by), (proud, v1 - round_by), (-0.02, v1)]
+    return house.loft([[place(u, v, d) for d, v in section] for u in (u0, u1)], tone, 60, ends=grain)
+
+
+def log_wall(house, place, half, courses, holes, tones, past=0.2, proud=0.055, thick=0.22, grain=None, salt=0):
+    """The logs of one wall, `half` to either side of the middle of its Place: one to each of `courses`, (bottom,
+    top), running `past` the corner of the house at both ends and broken where an Opening of `holes` is let in."""
+    taken = [bounds(hole) for hole in holes]
+    reach = half + proud + past
+    for k, (v0, v1) in enumerate(courses):
+        tone = tones[int(chance(k, salt, 3.1) * len(tones))]
+        cuts = sorted((a, c) for a, b, c, d in taken if b < v1 - 1e-4 and d > v0 + 1e-4)
+        u = -reach
+        for a, c in cuts + [(reach, reach)]:
+            if a - u > 0.05:
+                # Only a length that runs out past a corner shows a sawn end.
+                log(house, place, u, a, v0, v1, tone, proud, thick, grain=grain if u == -reach or a == reach else None)
+            u = max(u, c)
+    return house
 
 
 def log_walls(house, length, depth, sill, pitch, log, count, tones, chink, grain, openings, past=0.13, proud=0.05, salt=0):

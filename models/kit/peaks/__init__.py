@@ -14,7 +14,7 @@ from ..house import TO_MODEL, Opening, chance, rect, toned
 from ..scene import _link
 from ..wayside import squared
 
-__all__ = ['banded', 'boxed', 'cased', 'panel_roof', 'rubble', 'seat', 'sheets', 'stairs', 'stand', 'swell', 'welded']
+__all__ = ['banded', 'boxed', 'cased', 'logstack', 'masonry', 'panel_roof', 'rubble', 'seat', 'sheets', 'stairs', 'stand', 'swell', 'welded']
 
 
 # --- Sheet metal ----------------------------------------------------------------------------------------------
@@ -234,6 +234,140 @@ def rubble(house, outline, low, high, tones, rows=3, pitch=0.8, ledge=0.02, top=
     faces.append(([(x, low, z) for x, z in rings[0]], tones[0]))
     faces.append(([(x, high, z) for x, z in rings[-1]], top or tones[0]))
     return house.solid(faces)
+
+
+def masonry(house, outline, levels, tones, pitch=0.6, batter=0.0, top=None, salt=0, plain=(), proud=0.0, out=0.035, footing=2.2):
+    """A wall of rubble stone round `outline` (see kit/grand): a course between each two of `levels`, of stones about
+    `pitch` long (one length, or one for each side) in one or other of `tones`, no joint over one in the course below,
+    the lowest course (the footing, mostly in the ground) of stones `footing` times as long. The wall leans in by
+    `batter` from its foot to its top. A share `proud` of the stones of every other course from the third up stand
+    `out` of its face, never two together (lower down, the ledge under one is taken for the foot of the wall, hanging
+    over the ground). `top` colours what lies on it. The sides numbered in `plain` are against something, and are left
+    as one stone to a course."""
+    count = len(outline)
+    low, high = levels[0], levels[-1]
+    rings = [offset(outline, batter * (high - y) / (high - low)) for y in levels]
+    wider = offset(outline, 1.0)
+    faces = []
+    below = [[] for _ in outline]
+    for k, (y0, y1) in enumerate(zip(levels, levels[1:])):
+        for i in range(count):
+            j = (i + 1) % count
+            a0, b0, a1, b1 = Vector(rings[k][i]), Vector(rings[k][j]), Vector(rings[k + 1][i]), Vector(rings[k + 1][j])
+            away = (Vector(wider[i]) + Vector(wider[j]) - Vector(outline[i]) - Vector(outline[j])).normalized()
+            long = (pitch[i] if isinstance(pitch, (list, tuple)) else pitch) * (footing if k == 0 else 0.85 + 0.3 * chance(k, salt, 9.1))
+            n = 1 if i in plain else max(1, round((b0 - a0).length / long))
+            shift = 0.5 if k % 2 else 0.0
+            joints = [0.0]
+            near = 0.06 / (b0 - a0).length
+            for m in range(0 if shift else 1, n):
+                at = (m + shift + 0.5 * (chance(i, m, k + salt) - 0.5)) / n
+                # No joint over one in the course below, nor within a hand's breadth of it.
+                while any(abs(at - other) < near for other in below[i]):
+                    at += near * 1.5
+                if joints[-1] + near < at < 1.0 - near:
+                    joints.append(at)
+            joints.append(1.0)
+            below[i] = joints[1:-1]
+            stood = False
+            for m, (t0, t1) in enumerate(zip(joints, joints[1:])):
+                flat = [(a0.lerp(b0, t0), y0), (a0.lerp(b0, t1), y0), (a1.lerp(b1, t1), y1), (a1.lerp(b1, t0), y1)]
+                corners = [Vector((at.x, y, at.y)) for at, y in flat]
+                tone = tones[int(chance(i * 5 + k, m, salt + 1.7) * len(tones))]
+                inner = 0 < m < len(joints) - 2 and k >= 2 and k % 2 == 0 and k + 2 < len(levels) and i not in plain
+                if inner and not stood and chance(i + 3.3, m + k * 7.7, salt + 0.4) < proud:
+                    push = Vector((away.x, 0.0, away.y)) * out * (0.7 + 0.6 * chance(m, k, i, salt))
+                    front = [corner + push for corner in corners]
+                    faces.append((front, toned(tone, 1.07)))
+                    faces += [([corners[e], corners[(e + 1) % 4], front[(e + 1) % 4], front[e]], toned(tone, 0.88)) for e in range(4)]
+                    stood = True
+                else:
+                    faces.append((corners, tone))
+                    stood = False
+    faces.append(([(x, low, z) for x, z in rings[0]], tones[0]))
+    faces.append(([(x, high, z) for x, z in rings[-1]], top or tones[0]))
+    return house.solid(faces)
+
+
+def logstack(house, place, across, rows, tones, bark, width=0.3, deep=0.6, top=(), proud=(), out=0.05, salt=0):
+    """Firewood stacked against a wall and seen from its sawn ends. On `place`: u along the wall from the left end of the
+    stack, v up from its foot, d out of the wall. `rows` rows of `across` logs, each `width` thick and lying in the
+    hollow between two of the row below, their ends in one or other of the three `tones`, no two that touch alike;
+    `top` lists more logs lying on those (row, which), and `proud` those (row, which) whose ends stand `out` of the
+    stack. Its top follows the round of the logs, and is `bark`."""
+    radius = width / math.sqrt(3)
+    wide = across * width
+
+    def middle(row, which):
+        return (which * width if row % 2 else width / 2 + which * width, radius / 2 + row * 1.5 * radius)
+
+    cells = [(row, which) for row in range(rows) for which in range(across + row % 2)] + list(top)
+    shapes = {}
+    for row, which in cells:
+        u, v = middle(row, which)
+        piece = [(u + radius * math.cos(math.radians(30 + 60 * k)), v + radius * math.sin(math.radians(30 + 60 * k))) for k in range(6)]
+        # Cut off at the ends of the stack, and at the ground.
+        for flat in (((0.0, 0.0), (1.0, 0.0)), ((wide, 0.0), (-1.0, 0.0)), ((0.0, 0.0), (0.0, 1.0))):
+            piece = _cut(piece, *flat)
+        if len(piece) > 2:
+            shapes[(row, which)] = piece
+
+    def key(at):
+        return (round(at[0] * 2000), round(at[1] * 2000))
+
+    # The outline of them all: the edges that only one log has, joined end to end.
+    taken = {}
+    for piece in shapes.values():
+        for a, b in zip(piece, piece[1:] + piece[:1]):
+            if key(a) != key(b):
+                taken[(key(a), key(b))] = (a, b)
+    onward = {a: (pa, pb) for (a, b), (pa, pb) in taken.items() if (b, a) not in taken}
+    first = min(onward)
+    loop, at = [], first
+    while True:
+        pa, pb = onward[at]
+        loop.append(pa)
+        at = key(pb)
+        if at == first:
+            break
+    # Along the ground and up the ends it is one straight face.
+    straight = []
+    for i, at in enumerate(loop):
+        before, after = loop[i - 1], loop[(i + 1) % len(loop)]
+        turn = (at[0] - before[0]) * (after[1] - at[1]) - (at[1] - before[1]) * (after[0] - at[0])
+        if abs(turn) > 1e-7:
+            straight.append(at)
+    faces = []
+    for cell, piece in shapes.items():
+        row, which = cell
+        tone = toned(tones[(which - (row + 1) // 2 - row) % 3], 0.95 + 0.1 * chance(row, which, salt))
+        if cell in proud and len(piece) == 6:
+            front = [place(u, v, deep + out) for u, v in piece]
+            back = [place(u, v, deep) for u, v in piece]
+            faces.append((front, tone))
+            faces += [([back[e], back[(e + 1) % 6], front[(e + 1) % 6], front[e]], bark) for e in range(6)]
+        else:
+            faces.append(([place(u, v, deep) for u, v in piece], tone))
+    for a, b in zip(straight, straight[1:] + straight[:1]):
+        faces.append(([place(a[0], a[1], deep), place(a[0], a[1], 0.0), place(b[0], b[1], 0.0), place(b[0], b[1], deep)], bark))
+    faces.append(([place(u, v, 0.0) for u, v in straight], bark))
+    return house.solid(faces, 70)
+
+
+def _cut(piece, on, inside):
+    """What is left of a flat `piece` on the side of the line through `on` that `inside` points to."""
+    def depth(at):
+        return (at[0] - on[0]) * inside[0] + (at[1] - on[1]) * inside[1]
+
+    out = []
+    for a, b in zip(piece, piece[1:] + piece[:1]):
+        da, db = depth(a), depth(b)
+        if da >= -1e-9:
+            out.append(a)
+        if (da < -1e-9) != (db < -1e-9) and abs(da - db) > 1e-12:
+            t = da / (da - db)
+            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    return out
 
 
 def stairs(house, place, wide, steps, going, rise, tone, top=None, foot=0.4):

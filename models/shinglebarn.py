@@ -31,9 +31,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
-from kit.farmyard import DARKNESS, EDGE, SHINGLES, UNDER, footing, gable_boards, log_walls, said  # noqa: E402
+from kit.farmyard import DARKNESS, EDGE, SHINGLES, UNDER, footing, gable_boards, log_walls, said, storey  # noqa: E402
 from kit.house import House, Place, toned  # noqa: E402
-from kit.lakeland import storey  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
 LENGTH, DEPTH = 11.0, 8.6

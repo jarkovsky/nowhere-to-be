@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import DARK, PANES, House, Opening, even_walls, rect, toned, walls, window
 from kit.works.base import bake_shade
 
@@ -117,4 +118,34 @@ house.lathe((0, HIGH, 0), [(1.16, -0.06, METAL[2]), (1.2, 0.02), (0.66, 0.36, ME
 body = house.node('body')
 bake_shade([body], reach=1.2, darkest=0.55)
 even_walls(body, RED, [(BASE, 0.78), (1.2, 1), (EAVE - 0.7, 1), (EAVE, 0.66)])
+
+
+# --- From far off: the walls with their doors, hatches and white corners flush in them, the roof as one shape, the cupola -----
+def flush(u0, v0, u1, v1, colour):
+    return Opening(rect(u0, v0, u1, v1), [(0, 0, colour)], colour)
+
+
+simple = House()
+inset = WIDTH / 2 - 0.03
+plain = {'left': [], 'right': []}
+for name in ('front', 'back'):
+    panels = [flush(u0, a, u1, b, LEAF) for a, b in ((BASE + 0.07, 1.86), (2.06, 3.52)) for u0, u1 in ((-1.94, -0.2), (0.2, 1.94))]
+    plain[name] = [Opening(rect(-2.3, BASE + 0.05, 2.3, 3.95), [(0, 0, WHITE)], (WHITE, panels, ())), flush(-0.8, 4.95, 0.8, 6.55, LEAF)]
+simple.gabled(WIDTH + 0.1, DEPTH + 0.1, BASE - 0.02, EAVE, RIDGE - 0.02, RED, plain, levels=(1.2, EAVE - 0.7))
+simple.box((-WIDTH / 2 - 0.1, 0, -DEPTH / 2 - 0.1), (WIDTH / 2 + 0.1, BASE + 0.03, DEPTH / 2 + 0.1), '#98948a')
+fall = (RIDGE - EAVE) / (WIDTH / 2)
+half = WIDTH / 2 + 0.45
+line = [(-half, EAVE - 0.45 * fall), (0, RIDGE), (half, EAVE - 0.45 * fall)]
+ring = line + [(u, v + 0.2) for u, v in line[::-1]]
+edges = ['#6d5a48', '#6d5a48', WHITE, METAL[1], METAL[1], WHITE]
+simple.loft([[Vector((u, v, z)) for u, v in ring] for z in (-DEPTH / 2 - 0.55, DEPTH / 2 + 0.55)], edges, ends=WHITE)
+for down in roof['down']:
+    corners = [tip - roof['along'] * 0.1, tip + roof['along'] * 1.15, tip - roof['along'] * 0.1 + down * 1.9]
+    simple.loft([[at + Vector((0, by, 0)) for at in corners] for by in (0.0, 0.17)], METAL[1])
+simple.box((-C - 0.05, LOW, -C - 0.05), (C + 0.05, 8.75, C + 0.05), WHITE)
+simple.box((-C, 8.74, -C), (C, HIGH, C), WHITE)
+for a, b in ((C + 0.02, C - 0.16), (C - 0.16, C + 0.02)):
+    simple.box((-a, 8.88, -b), (a, 9.4, b), '#4a443c')
+simple.lathe((0, HIGH, 0), [(1.18, -0.06), (0.66, 0.36), (0.0, 0.95)], METAL[1], 4, crease=10, phase=0.785398)
+seen_as([far_node(simple, 'far')], [body])
 export('prop', __file__)

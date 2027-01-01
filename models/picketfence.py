@@ -25,7 +25,7 @@
 #   short    half a bay, 1.2 m, to make up a length
 #   gate     the leaf, in a gap of 1.2 m; `latch` is its ironwork
 #   post     a post, at the left end of a bay or the right end of the last
-#   far      a bay from far off
+# None has a far shape: a fence is seen through from any distance, and its palings are as cheap as they can be.
 # In the file they stand as a run: a bay, the gate, a short bay, and the post at the start.
 #
 # Seen from the road: X to the right, Y up, Z out towards the road (see kit/house).
@@ -152,9 +152,4 @@ stake.solid([
 post = stake.node('post')
 bake_shade([post], reach=0.35, darkest=0.72)
 darken_low(post, 0.0, 0.25, 0.14)
-
-# From far off: a bay as one board, as dark as palings and the gaps between them are together.
-simple = House()
-simple.box((0.0, FOOT, -0.02), (BAY, HEAD - 0.03, 0.02), toned(WHITE, 0.62))
-bake_shade([simple.node('far')], reach=0.35, darkest=0.8)
 export('prop', __file__)

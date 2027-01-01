@@ -73,7 +73,7 @@ darken_low(body, 0.0, TOP + 0.1, 0.1)
 
 # From far off: the slab and the stand as a post.
 simple = House()
-simple.lathe((0, 0, 0), [(SLAB, -0.2), (SLAB, TOP), (0.0, TOP)], CONCRETE, sides=8)
+simple.lathe((0, 0, 0), [(SLAB, -SUNK), (SLAB, TOP), (0.0, TOP)], CONCRETE, sides=8)
 simple.box((-0.05, TOP, -0.05), (0.05, TOP + 1.15, 0.05), toned(GREEN, 0.9))
 bake_shade([simple.node('far')], reach=0.5, darkest=0.7)
 export('prop', __file__)

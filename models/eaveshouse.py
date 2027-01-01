@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
 from kit.house import walls as walls_of  # noqa: E402
-from kit.village import DARK, EDGE, PANES, PLASTER, TILES, UNDER, Home, Opening, cowl, far_shape, firewood, flowers, rect, said, shell, toned  # noqa: E402
+from kit.village import DARK, EDGE, FAR_TILES, PANES, PLASTER, TILES, UNDER, Home, Opening, cowl, far_shape, firewood, flowers, folded, rect, said, shell, toned  # noqa: E402
 
 W, D, BASE, EAVE = 15.0, 7.0, 0.35, 3.2
 RIDGE = EAVE + D / 2 * math.tan(math.radians(46))
@@ -105,8 +105,26 @@ firewood(body, on['back'], 1.2, 3.4, 0.0, 1.2, 0.4)
 
 # The plaster is shaded by its height: the rows of its corners are the feet and the heads of the windows' bands.
 made = home.nodes([(BASE, 0.82), (1.95 - 0.7 - 0.168, 1), (1.95 + 0.7 + 0.168, 1), (EAVE, 0.7)], axis='x')
-far = far_shape(W, D, PROFILE, 'x',
-                lambda house: house.gable_roof(D, W, EAVE, RIDGE, [TILES[1]], 1, over=0.45, ends=0.32, axis='x', pieces=1, thick=0.14, step=0.0, under=UNDER),
-                PLINTH, extras=[lambda house: house.box((-0.18, RIDGE - 0.6, -0.31), (0.78, RIDGE + 1.1, 0.31), BRICK)])
+PITCH = (RIDGE - EAVE) / (D / 2)
+
+
+def plain(house):
+    out = D / 2 + 0.45
+    folded(house, on['left'], [(-out, EAVE - 0.45 * PITCH), (0, RIDGE), (out, EAVE - 0.45 * PITCH)], 0.19, -W - 0.32, 0.32, FAR_TILES, UNDER)
+
+
+def beside(house):
+    """What stands out of the walls: the chimney, the white corners, the door and its steps, the firewood."""
+    house.box((-0.18, RIDGE - 0.6, -0.31), (0.78, RIDGE + 1.1, 0.31), BRICK)
+    for x in (-W / 2, W / 2):
+        for z in (-D / 2, D / 2):
+            (x0, x1), (z0, z1) = (sorted((a * 1.006, a - math.copysign(0.62, a))) for a in (x, z))
+            house.box((x0, BASE, z0), (x1, EAVE - 0.2, z1), WHITE)
+    house.box((DOOR_AT - 0.52, BASE, -0.1), (DOOR_AT + 0.52, BASE + 1.66, 0.03), DOOR, on['front'])
+    house.box((DOOR_AT - 1.1, -1.0, 0.0), (DOOR_AT + 1.1, BASE - 0.1, 0.9), STONE, on['front'])
+    house.box((1.2, -0.02, 0.0), (3.4, 1.2, 0.42), '#c2a070', on['back'])
+
+
+far = far_shape(made, W, D, PROFILE, 'x', plain, PLINTH, extras=[beside])
 said(made + far)
 export('prop', __file__)

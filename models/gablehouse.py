@@ -27,7 +27,7 @@ from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
 from kit.house import walls as walls_of, window  # noqa: E402
-from kit.village import DARK, EDGE, PANES, PLASTER, TILES, UNDER, Home, Opening, far_shape, firewood, rect, said, shell, toned, verge  # noqa: E402
+from kit.village import DARK, EDGE, FAR_TILES, PANES, PLASTER, TILES, UNDER, Home, Opening, far_shape, firewood, folded, rect, said, shell, toned, verge  # noqa: E402
 
 W, D, BASE, EAVE = 7.6, 11.0, 0.45, 3.05
 PITCH = math.tan(math.radians(52))
@@ -133,20 +133,20 @@ firewood(body, LEFT, 0.35, 2.75, 0.1, 1.3, 0.4, across=8, up=4)
 made = home.nodes([(BASE, 0.82), (SILL - 0.078, 1), (HEAD + 0.078, 1), (EAVE, 0.7)])
 
 
-def gables(house):
+def beside(house):
+    """What is not plaster: the gables of boards, the chimney, the walk with its firewood, the door."""
     for name in ('front', 'back'):
         house.plate(on[name], [(-W / 2, EAVE - 0.1), (W / 2, EAVE - 0.1), (0, RIDGE - 0.04)], -0.3, 0.08, BOARDS)
-    house.box((-0.31, RIDGE - 0.7, -1.31), (0.31, RIDGE + 0.95, -0.69), STACK)
-    house.box((-D / 2, -0.5, 0.0), (D / 2, 0.12, FLARE - 0.05), STONE, LEFT)
+    house.box((-0.33, RIDGE - 0.7, -1.33), (0.33, RIDGE + 0.95, -0.67), STACK)
+    house.box((-D / 2, -1.0, 0.0), (D / 2, 0.12, FLARE - 0.05), STONE, LEFT)
+    house.box((0.35, 0.1, 0.0), (2.75, 1.42, 0.42), '#c2a070', LEFT)
+    house.box((DOOR_AT - 0.5, 0.1, -0.1), (DOOR_AT + 0.5, BASE + 1.15, 0.03), DOOR, LEFT)
 
 
 def plain(house):
-    # Each slope in one piece, as near to: two pieces of one slope would lie in each other where they meet.
-    house.slope(middle, along, ways[0], length, slant * (run + 0.12) / run, [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
-    house.slope(middle, along, ways[1], length, slant * (run + OVER) / run, [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
-    house.slope(Vector((-run, EAVE - 0.03, -D / 2 - ENDS)), along, Vector((-1, -FALL, 0)), length, FLARE * math.hypot(1, FALL), [TILES[1]], 1, 1, 0.14, 0.0, UNDER)
+    folded(house, on['front'], edge, (THICK + STEP) * slant / run, -D - ENDS, ENDS, FAR_TILES, UNDER)
 
 
-far = far_shape(W, D, [(BASE, W / 2), (EAVE, W / 2)], 'z', plain, CLINKER, extras=[gables])
+far = far_shape(made, W, D, [(BASE, W / 2), (EAVE, W / 2)], 'z', plain, CLINKER, extras=[beside])
 said(made + far)
 export('prop', __file__)
