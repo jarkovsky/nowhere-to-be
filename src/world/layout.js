@@ -5067,7 +5067,7 @@ export const LOFOTEN = (() => {
     /** The cabins on stilts at the water's edge, wooden racks for drying fish, boats, the church, jetty and lighthouse. */
     cabins: [
       ...[20, 27, 34, 41, -18, -24, -40, -46].map((bearing, i) =>
-        shore(bearing, 160, { paint: i % 2 ? '#d8a43f' : '#a5382b', long: 6.2 + (i % 3) * 0.6 }),
+        shore(bearing, 160, { paint: i % 2 ? '#d8a43f' : '#a5382b' }),
       ),
     ],
     houses: [
@@ -7621,8 +7621,8 @@ export const ROCKCAMP = (() => {
   const kitchenTo = round(278, 22);
   const camp = {
     tents: [
-      [128, 22, '#d2603a'],
-      [162, 22, '#3d7fb0'],
+      [128, 19, '#d2603a'],
+      [213, 22.5, '#3d7fb0'],
       [196, 22.5, '#d8b43a'],
       [258, 30, '#5d9a5c'],
     ].map(tent),

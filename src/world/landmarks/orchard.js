@@ -95,12 +95,13 @@ function windfalls(parts) {
 
 /**
  * A crate at (lx, lz) in a frame, its foot `y` up, turned by `turn`, and `full` of fruit of the colour given or
- * empty.
+ * empty. A full one is the whole model, and so is drawn by its far shape from far off; an empty one is the
+ * crate without the fruit.
  */
 function crate(parts, model, { at, rotation }, lx, y, lz, { full = null, turn = 0 } = {}) {
-  model?.add(parts, at(lx, y, lz, { ry: rotation + turn }), full ? ['crate', 'fruit'] : ['crate'], false, {
-    fruit: full,
-  });
+  const place = at(lx, y, lz, { ry: rotation + turn });
+  if (full) model?.add(parts, place, null, false, { fruit: full });
+  else model?.add(parts, place, ['crate']);
 }
 
 /** The fruit stall: a tray of boards between two posts under an iron roof, with crates of fruit on it. */

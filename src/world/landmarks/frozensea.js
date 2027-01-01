@@ -447,6 +447,10 @@ export function* iceShoreSlices(group, obstacles) {
   ];
   yield* quayEdgesSlices(parts, obstacles, edges, { top: quay });
   rampKerbs(parts, obstacles, north.quay, { top: quay });
+  // The quay ends a few metres past the block beside the ramp's hinge. The wall's coping between that block and the corner
+  // is solid too, so that the two are one thing with no way in between them.
+  const block = north.quayX + north.quay.width / 2 + 0.69;
+  obstacles.push({ ax: block, az: z1, bx: x1 - 0.4, bz: z1, radius: 0.3 });
   const lamps = framer({ x: north.quayX, z: z1 - 10, rotation: 0 }, quay);
   for (const lx of [-10.6, 11.1]) lamp(parts, glow, obstacles, lamps, lx, 0);
   yield 'quay';

@@ -82,8 +82,12 @@ export function* addCampfire(scene, parts, x, z) {
 const TENT = { at: [-7.5, -2.9], turned: 0.9, halfX: 1.8, halfZ: 2.2 };
 /** The fire, and how far the ground round it is kept clear. */
 const FIRE = { at: [-4.5, -9], clear: 1.6 };
-/** The firewood behind the tent (see logpile.py), the ends of its logs towards the fire, and half its length and depth. */
-const WOOD = { at: [-11.8, -0.6], turned: 2.3, halfX: 0.95, halfZ: 0.33 };
+/**
+ * The firewood behind the tent (see logpile.py), the ends of its logs towards the fire, and half its length and
+ * depth. It stands well over a car's width clear of the caravan's bay beside the camp, so that nobody drives
+ * in between the two.
+ */
+const WOOD = { at: [-13.4, -2.8], turned: 2.2, halfX: 0.95, halfZ: 0.33 };
 /** The lantern's post by the way in (see lamppost.py), its arm out to the right, and how thick it is to a car. */
 const LANTERN = { at: [-4, 1.5], thick: 0.2 };
 /** A table to eat at between the tent and the lake (see picnictable.py), and half its length and width over the benches. */

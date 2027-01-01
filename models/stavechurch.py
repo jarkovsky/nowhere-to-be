@@ -17,6 +17,7 @@
 #   church           all of it. Its front is the west door; the south door, the one most seen, is on its right
 #
 # X to the right as you stand in front of the west door, Y up, Z out of the front (see kit/house).
+import math
 import os
 import sys
 
@@ -24,7 +25,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
-from kit.coast import arc, clad, cross, moved, planks, rise, skirt, stone_foot  # noqa: E402
+from kit.coast import arc, banded, blend, clad, cross, far_node, moved, planks, rise, seen_as, skirt, stone_foot  # noqa: E402
 from kit.grand import block, disc, edges_of  # noqa: E402
 from kit.house import PANES, House, Opening, Place, rect, toned  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
@@ -109,7 +110,7 @@ for i in (0, 1, 2, 14):
     house.beam((eaves[i][0], E1 + 0.1, eaves[i][1]), (AISLES[i][0], H1 + 0.08, AISLES[i][1]), 0.16, 0.09, TRIM)
 higher = moved(MIDDLE, [1.55, AISLE - NAVE + 0.4, 1.55, ROUND - CHOIR + 0.1, 0.06, ROUND - CHOIR + 0.1, 1.55, AISLE - NAVE + 0.4])
 skirt(house, higher, MIDDLE, rise(E2, H2, 6), SHINGLES, [2, 2, 1, 1, 1, 1, 1, 2], step=0.045, under=UNDER, edge=toned(SHINGLES[2], 0.8),
-      salt=2)
+      salt=2, crease=33)
 for i in (0, 1, 2, 7):
     house.beam((higher[i][0], E2 + 0.1, higher[i][1]), (MIDDLE[i][0], H2 + 0.08, MIDDLE[i][1]), 0.16, 0.09, TRIM)
 
@@ -258,25 +259,48 @@ cross(house, tuple(peak(0, 5.65 + upper['top'], 0.14)), 0.6, 0.2, TRIM, across=p
 church = house.node('church')
 bake_shade([church], reach=1.2, darkest=0.56)
 darken_low(church, 0.2, 2.4, 0.1)
-print('NOTE', church.name, sum(len(f.vertices) - 2 for f in church.data.polygons))
 
-# --- From far away: the same roofs and walls, plain ----------------------------------------------------------------
+# --- From far away: the same walls and roofs, plain, each surface in the colour the church shows there ---------------
+# Its roofs go round the apse in half as many sides, and every gabled part is one solid, roof and all.
 simple = House()
-block(simple, GALLERY, 0, PLATE + 0.3, BOARDS[0])
-skirt(simple, eaves, AISLES, rise(E1, H1, 1), SHINGLES[:1], step=0, under=UNDER, flat=True)
-skirt(simple, higher, MIDDLE, rise(E2, H2, 1), SHINGLES[:1], step=0, under=UNDER, flat=True)
-simple.gabled(NAVE * 2, LONG * 2, H1, WALL, RIDGE, WORN[0], {})
-simple.gable_roof(NAVE * 2, LONG * 2, WALL, RIDGE, SHINGLES[:1], 1, over=0.4, ends=0.32, pieces=1, thick=0.1, step=0, under=UNDER)
-simple.gabled(CHOIR * 2, 3.95, H1, CHOIR_WALL, CHOIR_RIDGE, WORN[0], {}, z=CHOIR_END + 1.975)
-simple.gable_roof(CHOIR * 2, 3.95, CHOIR_WALL, CHOIR_RIDGE, SHINGLES[:1], 1, z=CHOIR_END + 1.975, over=0.35, ends=0.3, front=0, pieces=1,
-                  thick=0.09, step=0, under=UNDER)
-simple.lathe((0, 0, APSE), [(ROUND + 0.12, E2), (1.1, 6.0), (1.1, 6.85), (1.27, 6.85), (0.0, 8.1)], SHINGLES[0], 6, 38)
-simple.box((-0.67, 9.3, -0.89), (0.67, 11.17, 0.89), WORN[0])
-simple.gable_roof(1.4, 1.84, 11.15, 12.7, SHINGLES[:1], 1, over=0.3, ends=0.3, pieces=1, thick=0.07, step=0, under=UNDER)
-simple.box((-0.31, 11.8, -0.31), (0.31, 13.25, 0.31), WORN[1])
-skirt(simple, square(0.74), square(0.28), rise(13.2, 14.75, 1), SHINGLES[:1], step=0, flat=True, under=UNDER)
-skirt(simple, square(0.47), square(0.05), rise(14.7, 17.4, 1), SHINGLES[:1], step=0, flat=True, under=UNDER)
-for way in (-1, 1):
-    simple.beam((0, CREST - 0.2, way * 2.9), (0, CREST + 1.5, way * 3.75), 0.09, 0.3, TRIM, up=(0, 0, 1), soft=False)
-bake_shade([simple.node('far')], among=[church], reach=1.2, darkest=0.5)
+STONES, SHINGLE, WALLS, PLANKS = blend(FIELD), blend(SHINGLES), blend(WORN), blend(BOARDS)
+plan = ([(-AISLE, FRONT), (AISLE, FRONT), (AISLE, -FRONT), (ROUND, -FRONT)] + arc((0, APSE), ROUND, 0, -180, 4)
+        + [(-ROUND, -FRONT), (-AISLE, -FRONT)])
+east, bent = range(3, 9), range(4, 8)
+gallery = moved(plan, [1.2 if i in east else 1.0 for i in range(11)])
+# The footing and the gallery on it: stones over their dark core, boards, and the dark of the arcade up to the eaves;
+# round the apse, boards all the way up.
+banded(simple, gallery, [-1.4, -0.2, FLOOR, POSTS, E1], [toned(FIELD[5], 0.6), STONES, PLANKS, lambda i: PLANKS if i in bent else TAR])
+skirt(simple, moved(plan, [1.75 if i in east else 1.45 for i in range(11)]), plan, rise(E1, H1 + 0.1, 1), [SHINGLE], step=0, thick=0,
+      under=UNDER, flat=True)
+skirt(simple, higher, MIDDLE, rise(E2, H2, 1), [SHINGLE], step=0, thick=0, under=UNDER, flat=True)
+simple.gabled(NAVE * 2, LONG * 2, H2 - 0.3, WALL, RIDGE, WALLS, {}, levels=(WALL - 0.5,))
+simple.gabled(CHOIR * 2, 3.95, H2 - 0.3, CHOIR_WALL, CHOIR_RIDGE, WALLS, {}, z=CHOIR_END + 1.975)
+simple.lathe((0, 0, APSE), [(ROUND + 0.12, E2 - 0.12), (1.12, 6.0), (1.08, 6.8), (1.27, 6.82), (0.08, 8.1)], SHINGLE, 6, 40)
+# The turret, and its spire in two steps as one solid.
+simple.gabled(1.34, 1.78, 9.75, 11.14, 12.68, WORN[0], {}, levels=(10.4,))
+simple.lathe((0, 0, 0), [(0.44, 12.5), (0.44, 13.2), (1.047, 13.2), (0.424, 14.3), (0.35, 14.7), (0.665, 14.7), (0.1, 15.9)], SHINGLE, 4, 40,
+             phase=math.pi / 4)
+
+
+def far_porch(x, z, axis):
+    """What a porch is from far off: its steps, the dark under its roof, that roof, and the gable above it in the roof
+    over the aisles."""
+    out = (0, 0, 1) if axis == 'z' else (1, 0, 0)
+    front = Place((x + out[0] * 0.6, 0, z + out[2] * 0.6), (1, 0, 0) if axis == 'z' else (0, 0, -1))
+    half = 1.05 if axis == 'z' else 0.95
+    simple.box((-half - 0.2, -1.37, -0.7), (half + 0.2, FLOOR - 0.012, 0.5), FIELD[0], front, top=FIELD[1])
+    # The doorway in the gallery shows the door deep inside it, which is lit from straight before it and dark from either
+    # side: half way between the two. The porch before it is open, and only its roof is here.
+    box = [(at.x, at.z) for at in (front(u, 0, d) for u, d in ((-half, -0.55), (half, -0.55), (half, -1.6), (-half, -1.6)))]
+    banded(simple, box, [FLOOR - 0.05, 2.1], [lambda i: toned(DOOR, 0.5) if i == 0 else UNDER])
+    simple.plate(front, [(-half, 2.1), (half, 2.1), (0, 3.6)], -1.6, 0.2, TAR)
+    peak = Place((x - out[0] * 0.66, 0, z - out[2] * 0.66), front.right)
+    simple.plate(peak, [(-0.85, 3.9), (0.85, 3.9), (0.85, 4.42), (0, 5.65), (-0.85, 4.42)], -1.4, 0.0, TAR)
+
+
+far_porch(WEST, FRONT + 1.0, 'z')
+far_porch(AISLE + 1.0, SOUTH, 'x')
+plain = far_node(simple, 'far')
+seen_as([plain], [church], reach=1.3)
 export('landmark', __file__)

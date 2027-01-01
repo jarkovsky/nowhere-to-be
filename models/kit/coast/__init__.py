@@ -8,7 +8,9 @@ import math
 
 from mathutils import Vector
 
-from ..house import Place, chance, rect, toned
+from ..house import DARK, LAMP, PANES, Place, chance, rect, toned
+from ..surface import BASE, SHADE, linear
+from ..works.base import model_matrix
 
 
 def turning(outline):
@@ -237,13 +239,14 @@ def stone(house, place, u0, u1, v0, v1, tone, out=0.08, back=0.14, salt=0):
     return house.loft([[place(u, v, -back) for u, v in rect(u0, v0, u1, v1)], front], tone, crease=180)
 
 
-def fieldstones(house, place, u0, u1, top, bands, tones, size=0.55, out=0.08, back=0.14, joint=0.007, salt=0, pairs=0.5, clear=()):
+def fieldstones(house, place, u0, u1, top, bands, tones, size=0.55, out=0.08, back=0.14, joint=0.007, salt=0, pairs=0.5, clear=(),
+                laid=None):
     """A footing of field stones laid dry along the foot of a wall drawn on `place`, from `u0` to `u1` and down from
     `top`: each of `bands` is how high one course is, from the top one down, and the stones grow with the course they are
     in. The top course mixes stones as high as itself with two smaller ones, one on the other (`pairs` is how often).
     Every stone has its own size and tone, and one in six stands proud of the rest. They want something dark behind
     them, which is what shows in the joints. None is laid within any of `clear`, each (x, z, how far round it): where
-    a step stands against the wall."""
+    a step stands against the wall. `laid`, a list, is given where each stone lies: (its course, from, to) along the wall."""
     high = top
     for course, band in enumerate(bands):
         length = size * (1 + 0.6 * course)
@@ -266,16 +269,19 @@ def fieldstones(house, place, u0, u1, top, bands, tones, size=0.55, out=0.08, ba
                 foot = high - band * (1 - a) + (joint if a else -0.05 * chance(mark, 6))
                 head = high - band * (1 - b) - joint - (0.03 * chance(mark, 9) if b == 1.0 else 0)
                 stone(house, place, at + joint, at + wide - joint, foot, head, tone, out * proud, back, mark)
+            if laid is not None and split:
+                laid.append((course, at, at + wide))
             at += wide
             k += 1
         high -= band
     return house
 
 
-def stone_foot(house, outline, top, bands, tones, salt=0, out=0.08, **how):
+def stone_foot(house, outline, top, bands, tones, salt=0, out=0.08, laid=None, **how):
     """Field stones all round the foot of an `outline`: see fieldstones. `bands` can be a function of the number of the
     wall (counted along the outline walked with the building on the right), for a foot that shows more on one side
-    than on another. The stones of two walls meet round a corner that juts out."""
+    than on another. The stones of two walls meet round a corner that juts out. `laid`, a list, is given how each wall
+    was laid, for foot_far: (its Place, its length, how far its stones go past each end, its courses, its stones)."""
     walk = outline if turning(outline) < 0 else outline[::-1]
     count = len(walk)
     ways = [(Vector(walk[(i + 1) % count]) - Vector(walk[i])).normalized() for i in range(count)]
@@ -285,8 +291,10 @@ def stone_foot(house, outline, top, bands, tones, salt=0, out=0.08, **how):
         (x0, z0), (x1, z1) = walk[i], walk[(i + 1) % count]
         long = math.hypot(x1 - x0, z1 - z0)
         place = Place((x0, 0, z0), (x1 - x0, 0, z1 - z0))
-        fieldstones(house, place, -past[i], long + past[(i + 1) % count], top, bands(i) if callable(bands) else bands, tones, salt=salt + i * 13,
-                    out=out, **how)
+        courses, stones = bands(i) if callable(bands) else bands, []
+        fieldstones(house, place, -past[i], long + past[(i + 1) % count], top, courses, tones, salt=salt + i * 13, out=out, laid=stones, **how)
+        if laid is not None:
+            laid.append((place, long, (past[i], past[(i + 1) % count]), courses, stones))
     return house
 
 
@@ -325,3 +333,229 @@ def turfed(house, across, along, eave, ridge, turf, trim, axis='x', courses=4, p
             blades.append((u - long * (0.35 + 0.3 * chance(k, 2)) / teeth, 0.17 + 0.17 * chance(k, 3)))
     house.plate(top, blades, -0.07, 0.07, grass, crease=50)
     return roof
+
+
+def stockfish(house, at, long, tone, across=(1, 0, 0)):
+    """A stockfish hung by its tail from `at`, `long` down: split and dried flat, narrow at the tail and widest two
+    thirds of the way down, its flat sides along `across`."""
+    side = Vector(across).normalized()
+    face = side.cross(Vector((0, 1, 0)))
+    top = Vector(at)
+    rings = [[top + Vector((0, -long * share, 0)) + side * (a * wide) + face * (b * thick) for a, b in ((-1, 0), (0, -1), (1, 0), (0, 1))]
+             for share, wide, thick in ((0.0, 0.018, 0.012), (0.66, 0.075, 0.03), (1.0, 0.045, 0.02))]
+    return house.loft(rings, tone, 180)
+
+
+# --- For the shape a building is drawn with from far off ---------------------------------------------------------------
+
+def blend(tones):
+    """The colour midway between `tones`: what a wall of boards or a roof of shingles in those tones is from far off."""
+    parts = [[int(tone[k:k + 2], 16) for k in (1, 3, 5)] for tone in tones]
+    return '#' + ''.join('%02x' % round(sum(part[k] for part in parts) / len(parts)) for k in range(3))
+
+
+def banded(house, outline, heights, tones, top=None, under=None):
+    """A solid round `outline` (x, z) in bands, one over another: from each of `heights` up to the next in one of `tones`,
+    each a colour or a function of the wall's number (wall i runs from corner i to the next) for a band that is not the
+    same all round. Closed over in `top` and below in `under`. The rows of corners between the bands are also where
+    the shade can change: under an eave, at a foot."""
+    count = len(outline)
+
+    def at(i, y):
+        x, z = outline[i % count]
+        return Vector((x, y, z))
+
+    def of(tone, i):
+        return tone(i) if callable(tone) else tone
+
+    faces = []
+    for tone, low, high in zip(tones, heights, heights[1:]):
+        for i in range(count):
+            faces.append(([at(i, low), at(i + 1, low), at(i + 1, high), at(i, high)], of(tone, i)))
+    faces.append(([at(i, heights[0]) for i in range(count)], under or of(tones[0], 0)))
+    faces.append(([at(i, heights[-1]) for i in range(count)], top or of(tones[-1], 0)))
+    return house.solid(faces)
+
+
+def pane(house, place, u0, v0, u1, v1, glass, frame, out=0.03, back=0.0):
+    """A pane of glass set on a door or a board drawn on `place`, from `back` out of it to `out`: only its face is
+    glass, its edges and its back being the `frame`'s, so that no glass looks into the wall behind it."""
+    low = rect(u0, v0, u1, v1)
+    faces = [([place(u, v, out) for u, v in low], glass), ([place(u, v, back) for u, v in low], frame)]
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append(([place(*low[i], back), place(*low[j], back), place(*low[j], out), place(*low[i], out)], frame))
+    return house.solid(faces)
+
+
+def lantern(house, place, u, v, metal='#3a3632'):
+    """A lantern on a bracket, as the kit's lamp, but with a back of iron to the wall and wider than it is deep. Its
+    pane away from the wall is then its largest, and that is the way the game takes a lantern to face when it sets
+    the glass on a far shape: one glazed all round can be taken to face the wall it hangs on, and is refused."""
+    house.box((u - 0.03, v + 0.05, -0.03), (u + 0.03, v + 0.1, 0.2), metal, place, soft=True)
+    house.loft([[place(u + a * s, v + h, 0.2 + b * s) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                for s, h in ((0.13, 0.02), (0.05, 0.12))], metal)
+    house.loft([[place(u + a * s * 1.15, v + h, 0.2 + b * s * 0.75) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                for s, h in ((0.06, -0.2), (0.09, 0.025))], [metal, LAMP, LAMP, LAMP], ends=metal)
+
+
+def foot_far(house, laid, top, low, core, tone, out=0.08, least=0.4):
+    """The far shape of a footing that stone_foot laid (its `laid`), down to `low`: one solid round the building with a
+    surface for every stone of a course that is `least` high or more, since each of those has a tone of its own that is
+    seen from far off, one for each lower course of a wall, and the dark `core` below the stones."""
+    faces, tops, feet = [], [], []
+    for place, long, past, courses, stones in laid:
+        a, b = -past[0] / 0.8, long + past[1] / 0.8
+        high = top
+        for course, band in enumerate(courses):
+            cuts = [a, b]
+            if band >= least:
+                cuts += [u for one, u0, u1 in stones if one == course for u in (u0, u1) if a + 0.15 < u < b - 0.15]
+            cuts = sorted(cuts)
+            cuts = [u for k, u in enumerate(cuts) if not k or u - cuts[k - 1] > 0.05]
+            # A course that stands in the ground is lit otherwise below it than above: a row of surfaces for each.
+            rows = [high - band, high]
+            if band >= least and high - band < -0.1 and high > 0.1:
+                rows.insert(1, 0.0)
+            for v0, v1 in zip(rows, rows[1:]):
+                for u0, u1 in zip(cuts, cuts[1:]):
+                    faces.append(([place(u0, v0, out), place(u1, v0, out), place(u1, v1, out), place(u0, v1, out)], tone))
+            high -= band
+        faces.append(([place(a, low, out), place(b, low, out), place(b, high, out), place(a, high, out)], core))
+        tops.append(place(a, top, out))
+        feet.append(place(a, low, out))
+    faces += [(tops, tone), (feet, core)]
+    return house.solid(faces)
+
+
+def far_node(house, name, **how):
+    """The node of a far shape, as house.node gives it, with every surface of it (a face as it was drawn, before it was
+    cut into triangles) numbered for seen_as."""
+    layer = house.shape.faces.layers.int.new('surface')
+    for number, face in enumerate(house.shape.faces):
+        face[layer] = number + 1
+    return house.node(name, **how)
+
+
+def seen_as(nodes, among, reach=1.0, proud=0.3, painted=(), hollow=0.6, fine=0.35, near=23, tell=6):
+    """Gives each surface of the far shape `nodes` (made with far_node) the colour and the shade that the building
+    `among` shows there: what is seen of it looking square on to the surface, from `proud` before it to `reach` behind
+    it, glass left out (the game sets a building's glass on its far shape). What stands further before a wall than
+    `proud`, a porch or a rail, is the far shape's to have as a part of its own, and what another part of the far shape
+    hides is not counted. Where nothing of the building is behind a surface, under an open porch, it keeps the colour
+    it was drawn in, in the shade `hollow`.
+
+    A surface comes out as light as suits the most of the patches `fine` across that the building shows there: those
+    within `near` of 255 of it, so that the joints of a footing do not count and no stone of it is far off. Where the
+    patches are too far apart for one colour to stand for them all, the far shape needs a surface of its own for each:
+    a door, a footing, the dark under an eave. The `tell` worst of those are printed, in the frame the script draws in.
+
+    The nodes `painted` keep the colour they were drawn in, which is the game's to paint, and take the shade alone."""
+    from mathutils.bvhtree import BVHTree
+
+    def gathered(these):
+        points, rounds = [], []
+        for node in these:
+            matrix, mesh = model_matrix(node), node.data
+            first = len(points)
+            points.extend(matrix @ vert.co for vert in mesh.vertices)
+            rounds.extend(tuple(first + index for index in face.vertices) for face in mesh.polygons)
+        return BVHTree.FromPolygons(points, rounds)
+
+    bases, opens, clear = [], [], []
+    glass = [linear(colour) for colour in (*PANES, DARK, LAMP)]
+    for node in among:
+        mesh = node.data
+        base, shade = mesh.color_attributes[BASE].data, mesh.attributes[SHADE].data
+        for face in mesh.polygons:
+            colour = Vector(base[face.loop_start].color[:3])
+            bases.append(colour)
+            opens.append(sum(shade[i].value for i in face.loop_indices) / face.loop_total)
+            clear.append(any((colour - Vector(pane)).length < 0.004 for pane in glass))
+    tree, veil = gathered(among), gathered(nodes)
+
+    def light(colour):
+        return 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2]
+
+    def screen(value):
+        """How light the screen shows it, of 255."""
+        return 255 * (value * 12.92 if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055)
+
+    def unscreen(value):
+        value /= 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+    spreads = []
+    for node in nodes:
+        matrix, mesh = model_matrix(node), node.data
+        turn = matrix.to_3x3()
+        base = mesh.color_attributes[BASE].data
+        values = [1.0] * len(mesh.loops)
+        mesh.attributes[SHADE].data.foreach_get('value', values)
+        numbers = mesh.attributes['surface'].data
+        surfaces = {}
+        for face in mesh.polygons:
+            surfaces.setdefault(numbers[face.index].value, []).append(face)
+        for faces in surfaces.values():
+            across = (turn @ faces[0].normal).normalized().orthogonal().normalized()
+            along = (turn @ faces[0].normal).normalized().cross(across)
+            patches, seen, count, middle = {}, [], 0, Vector((0, 0, 0))
+            for face in faces:
+                normal = (turn @ face.normal).normalized()
+                a, b, c = (matrix @ mesh.vertices[i].co for i in face.vertices)
+                each = min(600, max(8, int(face.area * 90)))
+                for k in range(each):
+                    # Spread evenly over the triangle, the same every time.
+                    u, v = (k + 0.5) / each, (k * 0.6180339887 + 0.31) % 1.0
+                    root = math.sqrt(u)
+                    spot = a * (1 - root) + b * (root * (1 - v)) + c * (root * v)
+                    eye = spot + normal * proud
+                    # Not what another part of the far shape stands before, nor what is inside one.
+                    if veil.ray_cast(eye, -normal, proud - 0.004)[0] is not None:
+                        continue
+                    out = veil.ray_cast(eye, normal, 4.0)
+                    if out[0] is not None and out[1].dot(normal) > 0:
+                        continue
+                    hit = tree.ray_cast(eye, -normal, proud + reach)
+                    if hit[0] is not None and clear[hit[2]]:
+                        continue
+                    # Where nothing of the building is behind it, it is a hollow: the colour it was drawn in, in shade.
+                    tone, open_ = (bases[hit[2]], opens[hit[2]]) if hit[0] is not None else (Vector(base[face.loop_start].color[:3]), hollow)
+                    patch = patches.setdefault((math.floor(spot.dot(across) / fine), math.floor(spot.dot(along) / fine)), [0.0, 0])
+                    shown = screen(light(tone) * open_)
+                    patch[0] += shown
+                    patch[1] += 1
+                    seen.append((shown, tone))
+                    middle += spot
+                    count += 1
+            if not count:
+                continue
+            middle = middle / count
+            full = max(patch[1] for patch in patches.values())
+            lit = [(patch[0] / patch[1], patch[1]) for patch in patches.values() if patch[1] >= max(3, full * 0.4)]
+            lit = lit or [(sum(patch[0] for patch in patches.values()) / count, count)]
+            # As light as suits the most patches: those no more than `near` of 255 from it, which the eye takes for it.
+            lit.sort()
+            best, most, fit = lit[0][0], 0, 0
+            for k, (low, _) in enumerate(lit):
+                those = [one for one in lit[k:] if one[0] - low <= 2 * near]
+                within = sum(samples for _, samples in those)
+                if within >= most:
+                    best, most, fit = (low + those[-1][0]) / 2, within, len(those)
+            spreads.append((len(lit) - fit, node.name, middle, (turn @ faces[0].normal).normalized(), lit[0][0], lit[-1][0], len(lit)))
+            # Its colour is that of what is about as light as it: not the white of a picture on a blue sign.
+            alike = [tone for shown, tone in seen if abs(shown - best) <= 2 * near] or [tone for _, tone in seen]
+            plain = sum(alike, Vector((0, 0, 0))) / len(alike)
+            own = plain if node not in painted else Vector(base[faces[0].loop_start].color[:3])
+            value = min(1.0, unscreen(best) / max(light(own), 1e-6))
+            for face in faces:
+                for i in face.loop_indices:
+                    values[i] = value
+                    if node not in painted:
+                        base[i].color = (*plain, 1.0)
+        mesh.attributes[SHADE].data.foreach_set('value', [round(min(max(v, 0.0), 1.0) * 255) / 255 for v in values])
+        mesh.attributes.remove(mesh.attributes['surface'])
+    for off, name, at, facing, low, high, patches in sorted(spreads, key=lambda one: -one[0])[:tell]:
+        if off > 1:
+            print('NOTE %d of the %d patches of a surface of %s are another colour than it (they go from %d to %d of 255): '
+                  'at x %.1f, y %.1f, z %.1f, facing %.1f, %.1f, %.1f' % (off, patches, name, low, high, -at.x, at.z, at.y, -facing.x, facing.z, facing.y))

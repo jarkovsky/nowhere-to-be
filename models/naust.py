@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
-from kit.coast import planks  # noqa: E402
+from kit.coast import blend, far_node, planks, seen_as  # noqa: E402
 from kit.house import House, toned, walls  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
@@ -106,38 +106,51 @@ for down in roof['down']:
         top = roof['start'] + roof['along'] * (roof['length'] * k / 7) + Vector((0, roof['top'], 0))
         house.bar(top + down * 0.12, top + down * (roof['reach'] - 0.03), out, 0.05, 0.028, FELT[1])
 
-# --- The slip: two runners from the sill down into the water, poles across them, posts where the bank falls away -----
-#: Where a runner begins and ends, as (how far out, how high): steep enough to be a slope and not a floor.
-SILL, FOOT = (D / 2 + 0.1, 0.05), (D / 2 + 4.25, -1.45)
+# --- The slip: two runners that lie on the ground from the sill to the bank's edge and go on down into the water, --
+# --- poles across them; a trestle of two posts and a bearer where the bank falls away, and stakes further down ------
+#: A runner's middle line, as (how far out, how high): on the ground as far as the bank's edge, then down, steep
+#: enough to be a slope and not a floor.
+SILL, EDGE, FOOT = (D / 2 + 0.1, 0.07), (D / 2 + 1.4, 0.07), (D / 2 + 4.5, -1.35)
 
 
-def runner(share):
-    """How far out and how high the middle of a runner is, `share` of the way down it."""
-    return SILL[0] + (FOOT[0] - SILL[0]) * share, SILL[1] + (FOOT[1] - SILL[1]) * share
+def runner(z):
+    """How high the middle of a runner is, `z` out from the middle of the boathouse."""
+    return EDGE[1] + (FOOT[1] - EDGE[1]) * max(z - EDGE[0], 0.0) / (FOOT[0] - EDGE[0])
 
 
-for x in (-0.8, 0.8):
-    house.beam((x, SILL[1], SILL[0]), (x, FOOT[1], FOOT[0]), 0.16, 0.16, POLE[0])
-for k, share in enumerate((0.1, 0.29, 0.48, 0.67, 0.86)):
-    z, y = runner(share)
-    # Each lies on the runners and ends over them.
-    house.beam((-0.87, y + 0.125, z), (0.87, y + 0.125, z), 0.11, 0.11, POLE[k % 3])
-for share in (0.5, 0.94):
-    z, y = runner(share)
-    for x in (-0.95, 0.95):
-        house.box((x - 0.065, -3.9, z - 0.065), (x + 0.065, y + 0.24, z + 0.065), POLE[1], soft=True)
+def slip(to, soft):
+    """Builds the slip into the house `to`: the near one with its posts' corners `soft`, the far one plain."""
+    for x in (-0.8, 0.8):
+        # One timber, bent where the bank's edge is.
+        to.loft([[Vector((x + u, y + v, z)) for u, v in ((0.08, -0.08), (-0.08, -0.08), (-0.08, 0.08), (0.08, 0.08))] for z, y in (SILL, EDGE, FOOT)],
+                POLE[0], 180)
+    for k, z in enumerate((D / 2 + 0.45, D / 2 + 1.0, D / 2 + 1.9, D / 2 + 2.55, D / 2 + 3.2, D / 2 + 3.85)):
+        # Each lies on the runners and ends over them.
+        to.beam((-0.87, runner(z) + 0.125, z), (0.87, runner(z) + 0.125, z), 0.11, 0.11, POLE[k % 3])
+    # The bearer under the runners at the bank's edge, its ends in the two posts that carry it.
+    trestle = EDGE[0] - 0.09
+    to.beam((-0.96, -0.06, trestle), (0.96, -0.06, trestle), 0.11, 0.14, POLE[2])
+    for z in (trestle, D / 2 + 2.4, D / 2 + 4.0):
+        for x in (-0.95, 0.95):
+            to.box((x - 0.065, -3.9, z - 0.065), (x + 0.065, runner(z) + 0.24, z + 0.065), POLE[1], soft=soft)
+
+
+slip(house, True)
 
 body = house.node('house')
 bake_shade([painted, body], reach=1.0, darkest=0.5)
 for node in (painted, body):
     darken_low(node, 0.2, 1.4, 0.08)
 
-# --- From far away ---------------------------------------------------------------------------------------------------
+# --- From far away: the walls with a row at the ground and one under the eaves, the roof, the doors, their sill and
+# the slip, each surface in the colour the boathouse shows there ------------------------------------------------------
 simple = House()
-simple.gabled(W + 0.06, D + 0.06, -0.9, EAVE, RIDGE, PAINT[1], {})
-plain = simple.node('far.walls')
-simple.gable_roof(W, D, EAVE, RIDGE, FELT[:1], 1, over=0.22, ends=0.3, pieces=1, thick=0.08, step=0, under=UNDER, edge=WHITE)
-simple.box((-half, 0, 0.03), (half, HEAD, 0.06), GREY[0], front)
-bake_shade([plain, simple.node('far')], among=[painted, body], reach=1.0, darkest=0.5)
+simple.gabled(W + 0.06, D + 0.06, -0.9, EAVE, RIDGE, PAINT[1], {}, levels=(0.0, EAVE - 0.35))
+plain = far_node(simple, 'far.walls')
+simple.gable_roof(W, D, EAVE, RIDGE, [blend(FELT)], 1, over=0.22, ends=0.3, pieces=1, thick=0.08, step=0, under=UNDER, edge=WHITE)
+simple.box((-half, 0.07, 0.03), (half, HEAD, 0.06), GREY[0], front)
+simple.box((-half - 0.05, SUNK, 0.03), (half + 0.05, 0.07, 0.1), GREY[2], front)
+slip(simple, False)
+seen_as([plain, far_node(simple, 'far')], [painted, body], painted=[plain])
 
 export('prop', __file__)
