@@ -218,7 +218,7 @@ function drivePast(name, metres) {
   const versions = new WeakMap();
   const count = { sent: 0, most: 0, calls: 0, triangles: 0, refills: 0, shaded: 0, atOnce: 0, frames: 0 };
 
-  /** How many bytes of `attribute` a frame sends: all of it the first time it is drawn, then the parts of it that changed. */
+  /** How many bytes of `attribute`, or of a texture, a frame sends: all of it the first time it is drawn, then the parts of it that changed. */
   function sends(attribute) {
     const source = attribute?.data ?? attribute;
     if (!source) return 0;
@@ -226,14 +226,14 @@ function drivePast(name, metres) {
     if (before === source.version) return 0;
     versions.set(source, source.version);
     if (before === undefined) {
-      const { byteLength } = source.array ?? { byteLength: sizes.get(source) };
+      const { byteLength } = source.array ?? source.image?.data ?? { byteLength: sizes.get(source) };
       // Some let go of their numbers once they are sent, and the next route sends them anew.
       sizes.set(source, byteLength);
       source.onUploadCallback?.();
       return byteLength;
     }
     count.refills++;
-    if (!source.updateRanges.length) return source.array.byteLength;
+    if (!source.updateRanges.length) return (source.array ?? source.image.data).byteLength;
     const sent = source.updateRanges.reduce((sum, range) => sum + range.count, 0) * source.array.BYTES_PER_ELEMENT;
     // The renderer forgets the parts once it has sent them.
     source.clearUpdateRanges();
@@ -254,7 +254,10 @@ function drivePast(name, metres) {
           (geometry.boundingSphere || (geometry.computeBoundingSphere(), geometry.boundingSphere));
         if (!view.intersectsSphere(sphere.copy(bounds).applyMatrix4(object.matrixWorld))) return;
       }
+      // Those with joints turn them as they are about to be drawn.
+      if (object.userData.joints) object.onBeforeRender(null, scene, camera);
       for (const attribute of [
+        ...(object.userData.textures ?? []),
         ...Object.values(geometry.attributes),
         geometry.index,
         object.instanceMatrix,
@@ -313,15 +316,17 @@ function drivePast(name, metres) {
 /**
  * What each route may cost at the most: MB sent to the graphics chip for every 100 m (`sent`) and in
  * the worst frame (`most`), buffers filled again for every 100 m (`refills`), and the calls and the
- * thousands of triangles of the fullest view, and of what goes into the shadow maps in a frame, `shaded`, and in the worst one, `atOnce`. They are what the routes take now and a tenth more:
+ * thousands of triangles of the fullest view, and of what goes into the shadow maps in a frame, `shaded`, and in the worst one,
+ * `atOnce`. `most` is a town seen for the first time by someone who was put down before it: one who drives there has had it
+ * sent ahead, a little in each frame (see ahead.test.js). They are what the routes take now and a tenth more:
  * bring them down when something is made cheaper, and think twice before putting one up.
  */
 const LIMITS = {
   valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 795, shaded: 46, atOnce: 162 },
   forest: { sent: 7.9, most: 0.4, refills: 2960, calls: 122, triangles: 620, shaded: 48, atOnce: 169 },
   gorge: { sent: 21.5, most: 3.5, refills: 4540, calls: 280, triangles: 1280, shaded: 71, atOnce: 185 },
-  newtown: { sent: 40.6, most: 4.3, refills: 9150, calls: 178, triangles: 1010, shaded: 146, atOnce: 340 },
-  winter: { sent: 46, most: 8.7, refills: 5210, calls: 297, triangles: 1230, shaded: 32, atOnce: 149 },
+  newtown: { sent: 40.6, most: 5.5, refills: 9150, calls: 178, triangles: 1010, shaded: 146, atOnce: 340 },
+  winter: { sent: 46, most: 18, refills: 5210, calls: 297, triangles: 1230, shaded: 34, atOnce: 149 },
 };
 
 test('what is sent and drawn along the way stays within its limits', () => {

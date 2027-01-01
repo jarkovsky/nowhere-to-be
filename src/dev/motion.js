@@ -62,11 +62,14 @@ const region = new THREE.Box3();
 const triA = new THREE.Triangle();
 const triB = new THREE.Triangle();
 
+/** The shape of `mesh`, or of a part that is only a `geometry`: as its joints have it now, where it has any (see landmarks/rig.js). */
+const shapeOf = (mesh, geometry) => mesh?.userData.asItStands?.() ?? geometry;
+
 /** The corners of a geometry's triangles, nine numbers each. */
 function trianglesOf(geometry) {
   const { position } = geometry.attributes;
   const { index } = geometry;
-  const count = index ? index.count : position.count;
+  const count = Math.min(index ? index.count : position.count, geometry.drawRange.count);
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const v = index ? index.getX(i) : i;
@@ -96,7 +99,7 @@ function carrierOf(node, root) {
 function bodiesOf(machine) {
   const bodies = [];
   const add = (name, node, matrixOf, geometry, mesh) => {
-    const fixed = geometry.attributes.position.usage !== THREE.DynamicDrawUsage;
+    const fixed = !mesh?.userData.asItStands && geometry.attributes.position.usage !== THREE.DynamicDrawUsage;
     bodies.push({
       machine,
       name,
@@ -105,7 +108,7 @@ function bodiesOf(machine) {
       geometry,
       mesh,
       fixed,
-      local: trianglesOf(geometry),
+      local: trianglesOf(shapeOf(mesh, geometry)),
       positions: null,
       box: new THREE.Box3(),
       last: new Float64Array(16).fill(NaN),
@@ -150,8 +153,8 @@ function place(body) {
     body.last[k] = elements[k];
   }
   if (!moved) return false;
-  if (!body.fixed) body.local = trianglesOf(body.geometry);
-  body.positions ??= new Float32Array(body.local.length);
+  if (!body.fixed) body.local = trianglesOf(shapeOf(body.mesh, body.geometry));
+  if (body.positions?.length !== body.local.length) body.positions = new Float32Array(body.local.length);
   moveVertices(body.local, body.positions, 0, body.local.length / 3, elements);
   const { box, positions } = body;
   box.makeEmpty();
