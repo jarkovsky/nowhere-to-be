@@ -2,16 +2,16 @@
 // plateau (REFUGE). The hotel is an old one, modelled on the hostel on Hala Ornak in the Western
 // Tatras (models/loghotel.py): a steep gabled house of fieldstone with a long wing of logs, deep in
 // snow, its windows lit at dusk and smoke from its two chimneys. Skis lean by its door, and the
-// hut's dog lies on the step, lifting its head when a car comes near. The terrace at its west end
+// hotel's dog (models/doordog.py) lies on the step, lifting its head when a car comes near. The terrace at its west end
 // has its tables swept clear; against its east end the snowcat stands with the supply sledge hitched
-// behind. The refuge is one room of stone under a hipped roof, with a porch, a bench and a woodpile,
+// behind (models/snowcat.py). The refuge is one room of stone under a hipped roof, with a porch, a bench and a woodpile,
 // modelled on the Rainer hut in the High Tatras (models/rockrefuge.py).
 import * as THREE from 'three';
-import { damp, smoothstep } from '../../core/math.js';
+import { damp } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, bevelledBox, gableEnds, gableRoof } from '../build.js';
-import { createGlowMaterial, createSmokes, GLASS } from './footkit.js';
+import { PartsBuilder, bevelledBox, gableEnds, gableRoof, smoothColorMaterial } from '../build.js';
+import { createSmokes } from './footkit.js';
 import { createRig, pose } from './rig.js';
 import { HOTEL, REFUGE } from '../alpine.js';
 import { building } from './homes.js';
@@ -20,7 +20,6 @@ import { roofOverBox } from '../roofs.js';
 const LOGS = ['#5a4131', '#4e3829'];
 const ROOF = '#45372f';
 const SNOW = '#eef4fb';
-const IRON = '#3a3a3c';
 
 /** A box with its edges rounded off by `cut`, as snow lies: soft, whatever the builder's own bevel. */
 export function soft(parts, width, height, depth, color, transform, cut = 0.15) {
@@ -87,79 +86,6 @@ export function logCourse(parts, length, depth, y, k, logs = LOGS) {
   }
 }
 
-/** The snowcat against the east end, facing out over the yard, and the supply sledge hitched behind it. */
-function buildSnowcat(parts, glow) {
-  const { lx, lz } = HOTEL.snowcat;
-  const RED = '#c2412f';
-  const TRACK = '#2e2e30';
-  // Its tracks, either side, with their cleats.
-  for (const side of [-1, 1]) {
-    const x = lx + side * 1.0;
-    parts.box(0.55, 0.75, 3.4, TRACK, { x, y: 0.4, z: lz });
-    for (let k = 0; k < 9; k++) parts.box(0.6, 0.06, 0.12, '#55565a', { x, y: 0.79, z: lz - 1.55 + k * 0.39 });
-    for (const end of [-1, 1]) {
-      parts.add(new THREE.CylinderGeometry(0.36, 0.36, 0.57, 8), '#5f6064', {
-        x,
-        y: 0.4,
-        z: lz + end * 1.55,
-        rz: Math.PI / 2,
-      });
-    }
-  }
-  // Its body and cab.
-  parts.box(1.5, 0.6, 3.3, RED, { x: lx, y: 0.95, z: lz });
-  parts.box(1.9, 0.12, 3.2, '#9a3326', { x: lx, y: 1.3, z: lz });
-  parts.box(1.6, 1.0, 1.6, RED, { x: lx, y: 1.86, z: lz + 0.35 });
-  parts.box(1.66, 0.55, 1.7, GLASS, { x: lx, y: 2.0, z: lz + 0.35 });
-  parts.box(1.5, 0.08, 1.5, '#9a3326', { x: lx, y: 2.4, z: lz + 0.35 });
-  soft(parts, 1.4, 0.16, 1.4, SNOW, { x: lx, y: 2.51, z: lz + 0.35 }, 0.06);
-  glow.box(0.2, 0.12, 0.05, '#ffffff', { x: lx - 0.55, y: 1.15, z: lz + 1.66 });
-  glow.box(0.2, 0.12, 0.05, '#ffffff', { x: lx + 0.55, y: 1.15, z: lz + 1.66 });
-  parts.box(0.12, 0.12, 0.12, '#e0a020', { x: lx, y: 2.65, z: lz + 0.6 });
-  // The blade in front, raised, and the comb behind.
-  parts.box(2.5, 0.7, 0.12, '#c9ccd0', { x: lx, y: 0.75, z: lz + 2.05, rx: -0.15 });
-  for (const side of [-1, 1])
-    parts.beam({ x: lx + side * 0.6, y: 0.75, z: lz + 1.95 }, { x: lx + side * 0.6, y: 0.9, z: lz + 1.5 }, 0.1, IRON);
-  parts.box(2.2, 0.3, 0.5, '#5f6064', { x: lx, y: 0.45, z: lz - 1.95 });
-  // The sledge: a deck on runners, crates and a sack under a tarpaulin, and the bar to the snowcat.
-  const s = HOTEL.sledge;
-  for (const side of [-1, 1]) {
-    parts.box(0.08, 0.1, 2.5, '#5a5c60', { x: s.lx + side * 0.6, y: 0.08, z: s.lz });
-    parts.box(0.08, 0.1, 0.4, '#5a5c60', { x: s.lx + side * 0.6, y: 0.2, z: s.lz + 1.3, rx: -0.6 });
-    for (const end of [-0.9, 0.9])
-      parts.box(0.08, 0.26, 0.08, '#5a5c60', { x: s.lx + side * 0.6, y: 0.25, z: s.lz + end });
-  }
-  parts.box(1.4, 0.08, 2.4, '#8a6540', { x: s.lx, y: 0.4, z: s.lz });
-  parts.box(0.7, 0.5, 0.6, '#a07a4a', { x: s.lx - 0.3, y: 0.69, z: s.lz - 0.6 });
-  parts.box(0.6, 0.4, 0.5, '#a07a4a', { x: s.lx + 0.35, y: 0.64, z: s.lz - 0.55 });
-  parts.box(1.2, 0.55, 0.9, '#4f6b4a', { x: s.lx, y: 0.71, z: s.lz + 0.55 });
-  soft(parts, 1.1, 0.12, 0.8, SNOW, { x: s.lx, y: 1.03, z: s.lz + 0.55 }, 0.05);
-  parts.beam({ x: s.lx, y: 0.4, z: s.lz + 1.2 }, { x: lx, y: 0.45, z: lz - 2.2 }, 0.08, IRON);
-}
-
-/** The dog: a big mountain dog lying on the step, its head on its paws, in two parts for its head to lift. */
-function dogGeometries() {
-  const BROWN = '#8a4f2a';
-  const WHITE = '#efe6d8';
-  const body = new PartsBuilder({ bevel: 0.06 })
-    .box(0.5, 0.34, 0.95, BROWN, { y: 0.17 })
-    .box(0.36, 0.2, 0.5, WHITE, { y: 0.1, z: 0.3 })
-    .box(0.13, 0.1, 0.42, WHITE, { x: -0.13, y: 0.05, z: 0.6 })
-    .box(0.13, 0.1, 0.42, WHITE, { x: 0.13, y: 0.05, z: 0.6 })
-    .box(0.18, 0.16, 0.36, BROWN, { x: 0.27, y: 0.08, z: -0.25 })
-    .box(0.12, 0.1, 0.5, BROWN, { x: -0.12, y: 0.06, z: -0.68, ry: 0.5 })
-    .geometry();
-  const head = new PartsBuilder({ bevel: 0.05 })
-    .box(0.34, 0.3, 0.32, BROWN, { y: 0.06, z: 0.06 })
-    .box(0.2, 0.15, 0.2, WHITE, { y: -0.02, z: 0.28 })
-    .box(0.08, 0.06, 0.06, '#2a2220', { y: 0.04, z: 0.39 })
-    .box(0.08, 0.2, 0.12, '#5a3420', { x: -0.19, y: 0.02, z: 0.02 })
-    .box(0.08, 0.2, 0.12, '#5a3420', { x: 0.19, y: 0.02, z: 0.02 })
-    .box(0.06, 0.12, 0.2, WHITE, { y: 0.2, z: 0.12 })
-    .geometry();
-  return [body, head];
-}
-
 /** Where its front door is along it, and how high the step before it and the snow on its terrace lie. */
 const DOOR = 9.5;
 const STEP = 0.16;
@@ -176,6 +102,15 @@ const TABLES = [
   [15.9, 0.7, 0.03],
 ];
 
+/** The dog's `body`, or its `head` about the joint it lifts on (see models/doordog.py). */
+function dogPart(name) {
+  const parts = new PartsBuilder();
+  building('doordog')?.addAlone(parts, name);
+  return parts.geometry();
+}
+/** How far ahead of the dog's middle, and how high, that joint is. */
+const DOG_NECK = { ahead: 0.46, up: 0.24 };
+
 /** The hotel at the end of the road. */
 export const buildAlpineHut = (group, obstacles) => runToEnd(alpineHutSlices(group, obstacles));
 
@@ -190,20 +125,11 @@ export function* alpineHutSlices(group, obstacles) {
   for (const [lx, lz, turned] of TABLES) {
     table?.add(house, { ...at(lx, DECK, lz), ry: HOTEL.rotation + turned }, ['table']);
   }
+  // The snowcat against the east end, facing out over the yard, with the supply sledge hitched behind it.
+  building('snowcat')?.add(house, at(HOTEL.snowcat.lx, 0, HOTEL.snowcat.lz));
   const mesh = house.mesh();
   mesh.name = 'mountain-hotel';
   group.add(mesh);
-  yield 'gear';
-  const parts = new PartsBuilder({ bevel: 0.04 });
-  const glow = new PartsBuilder();
-  buildSnowcat(parts, glow);
-  const lit = createGlowMaterial();
-  for (const cat of [parts.mesh(), glow.mesh({ material: lit, castShadow: false })]) {
-    cat.position.set(HOTEL.x, y0, HOTEL.z);
-    cat.rotation.y = HOTEL.rotation;
-    cat.name = 'mountain-hotel-snowcat';
-    group.add(cat);
-  }
   const smoke = createSmokes(
     group,
     CHIMNEYS.map(([lx, ly, lz]) => at(lx, ly, lz)),
@@ -214,10 +140,13 @@ export function* alpineHutSlices(group, obstacles) {
   const dogAt = HOTEL.at(HOTEL.dog.lx, HOTEL.dog.lz);
   const dogY = y0 + STEP;
   const facing = HOTEL.rotation - 0.25;
-  const rig = createRig(dogGeometries(), { reach: { x: dogAt.x, y: dogY + 0.5, z: dogAt.z, radius: 2 } });
+  const rig = createRig([dogPart('body'), dogPart('head')], {
+    material: smoothColorMaterial,
+    reach: { x: dogAt.x, y: dogY + 0.5, z: dogAt.z, radius: 2 },
+  });
   rig.mesh.name = 'mountain-hotel-dog';
   group.add(rig.mesh);
-  const nose = { x: dogAt.x + Math.sin(facing) * 0.48, z: dogAt.z + Math.cos(facing) * 0.48 };
+  const nose = { x: dogAt.x + Math.sin(facing) * DOG_NECK.ahead, z: dogAt.z + Math.cos(facing) * DOG_NECK.ahead };
   let lift = 0;
   let time = 0;
   const pose3 = new THREE.Matrix4();
@@ -228,7 +157,7 @@ export function* alpineHutSlices(group, obstacles) {
       1,
       pose({
         x: nose.x,
-        y: dogY + 0.22 + lift * 0.18,
+        y: dogY + DOG_NECK.up + lift * 0.1,
         z: nose.z,
         ry: facing + lift * Math.sin(time * 0.6) * 0.35,
         rx: 0.35 * (1 - lift),
@@ -273,7 +202,6 @@ export function* alpineHutSlices(group, obstacles) {
     shelters: [porch],
     update(dt, night, player) {
       time += dt;
-      lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.4;
       smoke.update(time);
       const near = player ? Math.hypot(player.x - dogAt.x, player.z - dogAt.z) < 14 : false;
       placeDog(dt, near);

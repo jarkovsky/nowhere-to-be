@@ -25,7 +25,7 @@
     "src/world/gorgecritters.js": 68,
     "src/world/icebreaker.js": 9,
     "src/world/islandferry.js": 10,
-    "src/world/landmarks/alpinehut.js": 47,
+    "src/world/landmarks/alpinehut.js": 8,
     "src/world/landmarks/alpinewild.js": 18,
     "src/world/landmarks/arcticwild.js": 27,
     "src/world/landmarks/baseanswer.js": 2,
@@ -84,7 +84,6 @@
     "src/world/landmarks/signs.js": 31,
     "src/world/landmarks/snowman.js": 18,
     "src/world/landmarks/spans.js": 63,
-    "src/world/landmarks/summittop.js": 6,
     "src/world/landmarks/swampsites.js": 61,
     "src/world/landmarks/swampwild.js": 9,
     "src/world/landmarks/wayside.js": 7,
@@ -261,12 +260,12 @@
       "why": "the walls of snow and the ice are land; the poles and the rails are things"
     },
     "src/world/landmarks/mtnmine.js": {
-      "shapes": 122,
-      "why": "the shell of rock is land; the timbers, rails, lamps and carts are things"
+      "shapes": 13,
+      "why": "the shell, the linings and the floors are land; the rest is models"
     },
     "src/world/landmarks/mtnyard.js": {
-      "shapes": 28,
-      "why": "the spoil heap is land; the yard and what stands in it are things"
+      "shapes": 6,
+      "why": "the spoil heap is land; the yard and what stands in it are models"
     },
     "src/world/landmarks/newtownkit.js": {
       "shapes": 6,
@@ -309,8 +308,8 @@
       "why": "the ridges of snow are land; the plough is a thing"
     },
     "src/world/landmarks/quarry.js": {
-      "shapes": 84,
-      "why": "the faces of stone and the heaps are land; the plant, the sheds and the signs are things"
+      "shapes": 11,
+      "why": "the faces of stone, the heap of rock and the cone of gravel are land; the rest is models"
     },
     "src/world/landmarks/railway.js": {
       "shapes": 19,
@@ -333,8 +332,8 @@
       "why": "churned earth, ruts and rock slabs are land; the logs laid across the mud are things"
     },
     "src/world/landmarks/sandpit.js": {
-      "shapes": 19,
-      "why": "the bank of sand is land; the hopper and the conveyor are things"
+      "shapes": 10,
+      "why": "the bank and the heaps of sand are land; the rest is models"
     },
     "src/world/landmarks/savanna-finds.js": {
       "shapes": 2,

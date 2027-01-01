@@ -1843,7 +1843,7 @@ export const FOOTWORK = (() => {
       crusher: { ...Q(-8.5, 4.2), heading: heading(1, 0) },
       cone: { ...Q(-5, -12.5), radius: 3.4 },
       belt: { from: Q(-5, 2.2), to: Q(-5, -9.6) },
-      hut: { ...Q(45, -8), heading: heading(-1, 0) },
+      hut: { ...Q(57.5, -9.3), heading: heading(-1, 0) },
       siren: Q(45.5, 6),
       rig: { ...Q(60.5, 4.5), heading: heading(-1, 0) },
       blocks: { ...Q(60, -14), heading: heading(0, 1) },

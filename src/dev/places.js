@@ -493,6 +493,14 @@ export const PLACES = [
   { id: 'mountains.lift', name: 'Chair lift, bottom station', landmark: 'mtnlift', ...LIFT.bottom, radius: 18 },
   { id: 'mountains.lift.top', name: 'Chair lift, top station', landmark: 'mtnlift', ...LIFT.top, radius: 18 },
   { id: 'mountains.pylon', name: 'Chair lift, a pylon', landmark: 'mtnlift', ...LIFT.at(100), radius: 14 },
+  // The yard before the south portal of the mine through the ridge.
+  {
+    id: 'mountains.mineyard',
+    name: "Yard of the mountain's mine",
+    landmark: 'mtnyard',
+    ...MOUNTAINS.railBed.at(MOUNTAINS.railBed.length / 2),
+    radius: 32,
+  },
   // The forest: the lodge, the tower, the meadow, the charcoal burner's and the glassworks, the
   // boardwalk, and the canal from its head on the river to the pool at its end.
   { id: 'forest.lodge', name: "Forester's lodge", landmark: 'forestsites', ...FOREST.lodge, radius: 22 },
