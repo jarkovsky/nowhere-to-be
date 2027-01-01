@@ -908,7 +908,7 @@ function* landmarkSlices(
       if (due(near.footchateau)) footChateau.update(owed, night, player);
       if (due(near.desert)) desert.update(owed, night, player);
       if (due(near.forestcanal)) forestCanal.update(owed);
-      if (due(near.forestsites)) forestSites.update(time, night);
+      if (due(near.forestsites)) forestSites.update(time, night, owed, player);
       if (due(near.gorgesites)) gorgeSites.update(time);
       if (due(near.newtownstreets)) newtownStreets.update?.(night);
       if (due(near.newtownhouses)) newtownHouses.update?.(time, night, player);

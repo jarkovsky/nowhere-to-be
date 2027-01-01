@@ -355,6 +355,27 @@
         { "name": "wheel.rr", "parent": null, "triangles": 468 }
       ]
     },
+    "bogwalk": {
+      "kind": "prop",
+      "source": "e6f92f7dff83a044",
+      "file": "19491316e7542718",
+      "blender": "5.2.1",
+      "bytes": 141372,
+      "triangles": 1484,
+      "far": 552,
+      "nodes": [
+        { "name": "far.lookout", "parent": null, "triangles": 456 },
+        { "name": "far.pole", "parent": null, "triangles": 12 },
+        { "name": "far.post", "parent": null, "triangles": 12 },
+        { "name": "far.trestle", "parent": null, "triangles": 36 },
+        { "name": "far.walk", "parent": null, "triangles": 36 },
+        { "name": "lookout", "parent": null, "triangles": 1272 },
+        { "name": "pole", "parent": null, "triangles": 24 },
+        { "name": "post", "parent": null, "triangles": 24 },
+        { "name": "trestle", "parent": null, "triangles": 52 },
+        { "name": "walk", "parent": null, "triangles": 112 }
+      ]
+    },
     "boxship": {
       "kind": "machine",
       "source": "6b7342720ee0b6c3",
@@ -544,6 +565,19 @@
       "nodes": [
         { "name": "body", "parent": null, "triangles": 440 },
         { "name": "far", "parent": null, "triangles": 72 }
+      ]
+    },
+    "burnerhut": {
+      "kind": "prop",
+      "source": "ad9d9786555f3a4c",
+      "file": "0efe9da0c05a1931",
+      "blender": "5.2.1",
+      "bytes": 80964,
+      "triangles": 780,
+      "far": 402,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 780 },
+        { "name": "far", "parent": null, "triangles": 402 }
       ]
     },
     "bus": {
@@ -918,6 +952,21 @@
         { "name": "leg.rl", "parent": "body", "triangles": 96 },
         { "name": "leg.rr", "parent": "body", "triangles": 96 },
         { "name": "far", "parent": null, "triangles": 146 }
+      ]
+    },
+    "charcoalmound": {
+      "kind": "landmark",
+      "source": "c0c68432d5c0a7f4",
+      "file": "2fd1ace9ed14c9a6",
+      "blender": "5.2.1",
+      "bytes": 243020,
+      "triangles": 3764,
+      "far": 744,
+      "nodes": [
+        { "name": "far.heap", "parent": null, "triangles": 76 },
+        { "name": "far.mound", "parent": null, "triangles": 668 },
+        { "name": "heap", "parent": null, "triangles": 512 },
+        { "name": "mound", "parent": null, "triangles": 3252 }
       ]
     },
     "chateau": {
@@ -1353,6 +1402,21 @@
         { "name": "envelope", "parent": null, "triangles": 1356 },
         { "name": "far", "parent": null, "triangles": 368 },
         { "name": "flame", "parent": null, "triangles": 68 }
+      ]
+    },
+    "deadspruce": {
+      "kind": "prop",
+      "source": "cc1dfb4f3bd6db68",
+      "file": "9f29f8cd6d388c86",
+      "blender": "5.2.1",
+      "bytes": 87408,
+      "triangles": 974,
+      "far": 268,
+      "nodes": [
+        { "name": "far.short", "parent": null, "triangles": 126 },
+        { "name": "far.tall", "parent": null, "triangles": 142 },
+        { "name": "short", "parent": null, "triangles": 438 },
+        { "name": "tall", "parent": null, "triangles": 536 }
       ]
     },
     "deer": {
@@ -2298,6 +2362,34 @@
         { "name": "stake", "parent": null, "triangles": 774 }
       ]
     },
+    "forestlodge": {
+      "kind": "landmark",
+      "source": "47f1d459ea9b9814",
+      "file": "0738a3e1292429cf",
+      "blender": "5.2.1",
+      "bytes": 355668,
+      "triangles": 5332,
+      "far": 640,
+      "nodes": [
+        { "name": "far.house", "parent": null, "triangles": 568 },
+        { "name": "far.shed", "parent": null, "triangles": 72 },
+        { "name": "house", "parent": null, "triangles": 4828 },
+        { "name": "shed", "parent": null, "triangles": 504 }
+      ]
+    },
+    "foresttower": {
+      "kind": "landmark",
+      "source": "72c95c751592c5fe",
+      "file": "ed8de9775dda42ad",
+      "blender": "5.2.1",
+      "bytes": 230200,
+      "triangles": 2932,
+      "far": 912,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 2932 },
+        { "name": "far", "parent": null, "triangles": 912 }
+      ]
+    },
     "forklift": {
       "kind": "machine",
       "source": "6b23a8832db515b3",
@@ -2502,6 +2594,25 @@
         { "name": "tail", "parent": "body", "triangles": 0 },
         { "name": "tail.tip", "parent": "tail", "triangles": 0 },
         { "name": "far", "parent": null, "triangles": 984 }
+      ]
+    },
+    "glassruin": {
+      "kind": "landmark",
+      "source": "5a354a29e2bb56a4",
+      "file": "d3b0c11c10b2f84c",
+      "blender": "5.2.1",
+      "bytes": 331260,
+      "triangles": 5472,
+      "far": 1492,
+      "nodes": [
+        { "name": "corner", "parent": null, "triangles": 3288 },
+        { "name": "end", "parent": null, "triangles": 1052 },
+        { "name": "far.corner", "parent": null, "triangles": 572 },
+        { "name": "far.end", "parent": null, "triangles": 304 },
+        { "name": "far.furnace", "parent": null, "triangles": 444 },
+        { "name": "far.run", "parent": null, "triangles": 172 },
+        { "name": "furnace", "parent": null, "triangles": 460 },
+        { "name": "run", "parent": null, "triangles": 672 }
       ]
     },
     "goat": {
@@ -2738,6 +2849,19 @@
         { "name": "wheel.rr", "parent": null, "triangles": 488 }
       ]
     },
+    "hayrack": {
+      "kind": "prop",
+      "source": "b31f4efb7ee77d44",
+      "file": "b86e24089a398602",
+      "blender": "5.2.1",
+      "bytes": 85576,
+      "triangles": 668,
+      "far": 412,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 668 },
+        { "name": "far", "parent": null, "triangles": 412 }
+      ]
+    },
     "haytrailer": {
       "kind": "traffic",
       "source": "406ff4891047bf5a",
@@ -2815,6 +2939,19 @@
         { "name": "wing.r", "parent": "body", "triangles": 48 },
         { "name": "hand.r", "parent": "wing.r", "triangles": 48 },
         { "name": "far", "parent": null, "triangles": 174 }
+      ]
+    },
+    "highseat": {
+      "kind": "prop",
+      "source": "3e2bcffc3bbea8b0",
+      "file": "67fad355db8c9a74",
+      "blender": "5.2.1",
+      "bytes": 105692,
+      "triangles": 1226,
+      "far": 386,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1226 },
+        { "name": "far", "parent": null, "triangles": 386 }
       ]
     },
     "hillreindeer": {
@@ -5441,6 +5578,19 @@
         { "name": "wheel.rl", "parent": null, "triangles": 660 },
         { "name": "wheel.rr", "parent": null, "triangles": 660 },
         { "name": "winch", "parent": null, "triangles": 0 }
+      ]
+    },
+    "saltlick": {
+      "kind": "prop",
+      "source": "cb9aeac6879a3167",
+      "file": "a42c08464fd14d6a",
+      "blender": "5.2.1",
+      "bytes": 24356,
+      "triangles": 250,
+      "far": 90,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 250 },
+        { "name": "far", "parent": null, "triangles": 90 }
       ]
     },
     "sawyard": {
