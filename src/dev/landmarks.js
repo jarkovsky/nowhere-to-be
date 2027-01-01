@@ -115,6 +115,7 @@ import { buildFootFlock } from '../world/landmarks/footflock.js';
 import { buildHarbour } from '../world/landmarks/harbour.js';
 import { buildIsland } from '../world/landmarks/island.js';
 import { buildIslandTown } from '../world/landmarks/islandtown.js';
+import { buildPortTown } from '../world/landmarks/porttown.js';
 import { FARMS, FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
 import { drivingHeight, waterLevel } from '../world/terrain.js';
 
@@ -280,6 +281,7 @@ export const LANDMARKS = {
   ),
   // The harbour and the island off the east coast.
   harbour: buildHarbour,
+  porttown: buildPortTown,
   island: buildIsland,
   islandtown: buildIslandTown,
   // The signs all over the world. Two of them hang on the tunnel's portal and the hut, which say where.

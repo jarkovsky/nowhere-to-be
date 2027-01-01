@@ -98,7 +98,7 @@ for y in (2.35, 3.0):
 for q in (1, 2.5, 4):
     t = math.pi * q / 5
     x, z = LX + math.cos(t) * 0.29, 0.06 + math.sin(t) * 0.53
-    house.beam((x, 2.33, z), (x, DECK - 0.15, z), 0.025, 0.02, STEEL)
+    house.beam((x, 2.33, z), (x, DECK - 0.15, z), 0.025, 0.02, STEEL, up=(0, 0, 1))
 
 light = house.node('light')
 bake_shade([light], reach=0.8, darkest=0.5)

@@ -3,11 +3,11 @@
 // and washing on the line, a white church with a red roof at the top
 // of the street, a fish factory on the quay at the head of the inlet with its crates and racks of
 // fish drying beside it, fishing boats tied up along both sides of the inlet clear of the ferry's
-// way in, a few people about, and lamps along the street and the quay that light up at night. All but the
-// factory and the people are made in Blender; the town is one mesh, each thing of it drawn from its simple shape
-// from far off (see farshapes.js), and its windows and the lamps light up at night.
+// way in, a few people about, and lamps along the street and the quay that light up at night. All of it is
+// made in Blender; the town is one mesh and the factory another, each thing drawn from its simple shape from far off
+// (see farshapes.js), and the windows and the lamps light up at night.
+import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
-import { createRandom } from '../../core/math.js';
 import { ISLAND, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
@@ -17,10 +17,9 @@ import { laidUp, stand } from './fjord.js';
 import { person, place } from './footfolk.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
-import { Faces } from './house.js';
 import { rack } from './lofoten.js';
-import { hall } from './porthalls.js';
-import { fishBoxes } from './quaystores.js';
+import { piece } from './portgardens.js';
+import { quayShed } from './quayhalls.js';
 import { fence } from './villageyards.js';
 
 const { houses, church } = ISLAND.town;
@@ -261,30 +260,30 @@ function buildChurch(parts, obstacles) {
 }
 
 /**
- * The fish factory: a long hall of pale ribbed iron with a red roof (see porthalls.js), its gate to the quay, an iron
- * chimney at its back, and stacks of fish boxes by the wall.
+ * The fish factory: a shed of corrugated iron in three spans with their gates to the quay (see quayhalls.js), an iron flue
+ * through its roof, and stacks of fish boxes by the wall.
  */
-function* buildFactory(parts, obstacles, random) {
-  yield* hall(parts, obstacles, {
-    ...FACTORY,
-    door: 'south',
-    eave: 6,
-    wall: '#c9cec9',
-    roof: '#9d3a2c',
-    doors: '#35618a',
-    random,
-  });
-  const faces = new Faces();
+function* buildFactory(obstacles) {
+  const halls = new PartsBuilder();
+  yield* quayShed(halls, obstacles, FACTORY, { spans: 3, paint: { walls: '#d3d7d1', roof: '#9d3a2c' } });
   const [x, z] = [FACTORY.x, FACTORY.z];
-  const y = SEA.quay;
-  for (const [low, high, r] of [
-    [6, 11, 0.42],
-    [11, 11.25, 0.55],
-  ])
-    faces.box([x + 9 - r, y + low, z - 3 - r], [x + 9 + r, y + high, z - 3 + r], '#7f8688');
-  for (let k = 0; k < 4; k++) fishBoxes(faces, x + 7.6 + k * 0.9, y, z + FACTORY.halfZ + 0.25, [4, 5, 2, 3][k]);
-  parts.add(faces.geometry(), null);
-  obstacles.push({ x: x + 8.95, z: z + FACTORY.halfZ + 0.25, halfX: 1.9, halfZ: 0.5, rotation: 0, radius: 0.1 });
+  const set = (kit, name, dx, y, dz, turn = 0, paint = null) =>
+    piece(halls, kit, name, new THREE.Matrix4().makeRotationY(turn).setPosition(x + dx, SEA.quay + y, z + dz), paint);
+  set('quayshed', 'flue', 10.2, 5.9, -3);
+  const front = FACTORY.halfZ + 0.15;
+  for (let k = 0; k < 4; k++)
+    for (let tier = 0; tier < [2, 3, 1, 2][k]; tier++)
+      set(
+        'quaygoods',
+        'boxes',
+        3 + k * 0.9,
+        tier * 0.645,
+        front,
+        (k - 1.5) * 0.03,
+        ['#4f86b5', '#f2f2ee'][(k + tier) % 2],
+      );
+  obstacles.push({ x: x + 4.35, z: z + front, halfX: 1.9, halfZ: 0.5, rotation: 0, radius: 0.1 });
+  return halls;
 }
 
 /** A small fishing boat tied up, its bow to -Z of its frame. */
@@ -334,14 +333,13 @@ export const buildIslandTown = (group, obstacles) => runToEnd(islandTownSlices(g
 /** Builds the island's town as buildIslandTown does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
 export function* islandTownSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
-  const random = createRandom(7801);
   for (const [k, site] of houses.entries()) {
     if (TOWN[k]) house(parts, obstacles, site, TOWN[k]);
     yield 'houses';
   }
   buildChurch(parts, obstacles);
   yield 'church';
-  yield* buildFactory(parts, obstacles, random);
+  const factory = yield* buildFactory(obstacles);
   yield 'factory';
   for (const spot of RACKS) rack(parts, obstacles, spot);
   yield 'factory';
@@ -389,6 +387,8 @@ export function* islandTownSlices(group, obstacles) {
   }
   yield 'folk';
   group.add(yield* parts.meshSlices());
+  yield 'meshes';
+  group.add(yield* factory.meshSlices());
   // Nothing of it moves, and its lights come on with all the others (see windowlight.js).
   return {};
 }
