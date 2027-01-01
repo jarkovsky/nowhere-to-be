@@ -20,6 +20,7 @@ import { workMachine } from './workmodels.js';
 import { fileOf } from '../../vehicles/modelled.js';
 import { building } from './homes.js';
 import { raise } from './raised.js';
+import { createRig, pose } from './rig.js';
 import { moved, setDown, standing, stretched } from './setdown.js';
 import { addHeap, addPatch, addPuddle, addRuts } from './siteground.js';
 import { POSES } from '../people.js';
@@ -438,8 +439,7 @@ const LOADS = {
 };
 
 /**
- * The trolley, its rope, the hook and the load it carries, as one mesh whose rope and hook are moved
- * by shifting its corners (see `set`), so the whole costs one draw call.
+ * The trolley, its rope, the hook and the load it carries, as one rig, so the whole costs one draw call.
  */
 function hookGear(kind) {
   const [trolley, rope, hook, load] = [0, 1, 2, 3].map(() => new PartsBuilder());
@@ -462,39 +462,23 @@ function hookGear(kind) {
     ])
       load.beam({ x: 0, y: -0.8, z: 0 }, { x: sx, y: -2, z: sz }, 0.03, '#3a3d40');
   const pieces = [trolley, rope, hook, load].map(p => p.geometry());
-  const ranges = [];
-  let start = 0;
-  for (const g of pieces) {
-    ranges.push([start, start + g.attributes.position.count]);
-    start += g.attributes.position.count;
-  }
-  const merged = new PartsBuilder();
-  merged.parts.push(...pieces);
-  // Lit by the normals of the models in it.
-  merged.smooth = true;
-  const mesh = merged.mesh();
-  const positions = mesh.geometry.attributes.position;
-  const base = Float32Array.from(positions.array);
+  const [ROPE, HOOK, LOAD] = [1, 2, 3];
+  const { mesh, ...rig } = createRig(pieces);
   mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -12, 0), 16);
-  let bottom = 0;
-  for (let i = ranges[3][0]; i < ranges[3][1]; i++) bottom = Math.min(bottom, base[i * 3 + 1]);
+  pieces[LOAD].computeBoundingBox();
   return {
     mesh,
     /** How far below the hook the bottom of its load hangs (negative). */
-    bottom,
+    bottom: pieces[LOAD].boundingBox.min.y,
     /** Drops the hook `drop` metres below the trolley, carrying its load or not. */
     set(drop, carrying) {
-      const a = positions.array;
-      for (let i = ranges[1][0]; i < ranges[1][1]; i++) {
-        a[i * 3 + 1] = base[i * 3 + 1] < -0.5 ? -drop : -0.4;
-      }
-      for (let i = ranges[2][0]; i < ranges[2][1]; i++) a[i * 3 + 1] = base[i * 3 + 1] - drop;
-      for (let i = ranges[3][0]; i < ranges[3][1]; i++) {
-        a[i * 3] = carrying ? base[i * 3] : 0;
-        a[i * 3 + 1] = carrying ? base[i * 3 + 1] - drop : -drop;
-        a[i * 3 + 2] = carrying ? base[i * 3 + 2] : 0;
-      }
-      positions.needsUpdate = true;
+      // The rope is built a metre long, from 0.4 m under the trolley.
+      const long = drop - 0.4;
+      rig.set(ROPE, pose({ y: 0.4 * (long - 1), sy: long }));
+      rig.set(HOOK, pose({ y: -drop }));
+      if (carrying) rig.set(LOAD, pose({ y: -drop }));
+      else rig.hide(LOAD);
+      rig.flush();
     },
   };
 }

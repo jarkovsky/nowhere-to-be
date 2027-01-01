@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { PartsBuilder } from '../src/world/build.js';
 import { FAR_LEAST } from '../src/world/farshapes.js';
 import { createCrowd } from '../src/world/landmarks/crowd.js';
+import { createTroupe } from '../src/world/landmarks/rainforest-troupe.js';
 import { person, place } from '../src/world/landmarks/footfolk.js';
 import { geometriesApart } from '../src/world/landmarks/homes.js';
 import {
@@ -86,6 +87,68 @@ test('a place draws the people set down in it from far off as their far shapes, 
   assert.deepEqual(drawn(0, 200), [2, 56 + 2 * far]);
 });
 
+test('only the limbs of a crowd that are on show are drawn', () => {
+  const crowd = createCrowd([lookFrom(COLOURS), lookFrom(COLOURS)]);
+  const [person] = crowd.people;
+  const [near, far] = [person, person.far].map(limbs =>
+    Object.keys(person.joints).reduce((sum, name) => {
+      const { index, attributes } = limbs[name];
+      return sum + (index ?? attributes.position).count;
+    }, 0),
+  );
+  const standing = new THREE.Matrix4();
+  const { geometry } = crowd.mesh;
+  const drawn = (...away) => {
+    away.forEach((x, k) => crowd.put(k, standing, null, { x, z: 0 }));
+    crowd.flush();
+    const { start, count } = geometry.drawRange;
+    const corners = geometry.index.array.subarray(start, start + count);
+    assert.equal(new Set(corners).size, count, 'a corner is drawn twice');
+    assert.equal(crowd.mesh.userData.asItStands().drawRange.count, count);
+    return count;
+  };
+  assert.equal(drawn(0, 0), near * 2);
+  assert.equal(drawn(0, FAR + 20), near + far);
+  assert.equal(drawn(FAR + 20, FAR + 20), far * 2);
+  assert.equal(drawn(FAR + 20, 0), near + far);
+  assert.ok(far < near / 3);
+});
+
+test('a crowd that moves sends where its joints are and nothing else, and only when it is drawn', () => {
+  const crowd = createCrowd([lookFrom(COLOURS), lookFrom(COLOURS)]);
+  const { mesh } = crowd;
+  const { joints } = mesh.userData;
+  const buffers = [...Object.values(mesh.geometry.attributes)];
+  let asked = 0;
+  const frame = (x, lift) => {
+    const before = joints.version;
+    for (const k of [0, 1]) crowd.put(k, new THREE.Matrix4(), () => (asked++, { armR: { rz: lift } }), { x, z: 0 });
+    crowd.flush();
+    return () => {
+      mesh.onBeforeRender();
+      return joints.version > before;
+    };
+  };
+  assert.ok(frame(0, 0)());
+  const [versions, index] = [buffers.map(one => one.version), mesh.geometry.index.version];
+  asked = 0;
+  const draw = frame(0, 1);
+  assert.equal(asked, 0, 'turned before it is drawn');
+  assert.ok(draw());
+  assert.equal(asked, 2);
+  assert.ok(!frame(0, 1)(), 'sent though nothing moved');
+  assert.deepEqual(
+    buffers.map(one => one.version),
+    versions,
+  );
+  assert.equal(mesh.geometry.index.version, index);
+  assert.ok(joints.image.data.byteLength <= 500 * 2, `${joints.image.data.byteLength} bytes`);
+  // Too far off for anyone to be seen to move, once they are in their far shapes.
+  assert.ok(frame(1000, 2)());
+  assert.ok(!frame(1000, 3)());
+  assert.ok(frame(5, 4)());
+});
+
 test('whoever is far off in a crowd is drawn with the limbs of their far shape, turned as their own are', () => {
   const crowd = createCrowd([lookFrom(COLOURS)]);
   const standing = new THREE.Matrix4();
@@ -102,4 +165,38 @@ test('whoever is far off in a crowd is drawn with the limbs of their far shape, 
   for (const end of ['min', 'max'])
     assert.ok(near[end].distanceTo(far[end]) < 0.15, `${end}: ${near[end].toArray()} and ${far[end].toArray()}`);
   assert.ok(far.max.y > 1.85, `the raised hand is ${far.max.y.toFixed(2)} m up from far off`);
+});
+
+test('what is too far off to be seen to move is not sent again until it has moved by a dot of the picture', () => {
+  const group = new THREE.Group();
+  const troupe = createTroupe(group, { x: 0, y: 0, z: 0 });
+  const body = troupe.add(null, [0, 0, 0], new PartsBuilder().box(1, 1, 1, '#808080').geometry());
+  const head = troupe.add(body, [0, 1, 0], new PartsBuilder().box(0.2, 0.2, 0.2, '#808080').geometry());
+  const mesh = troupe.done(2);
+  const { joints } = mesh.userData;
+  const camera = new THREE.PerspectiveCamera(50, 1.5, 0.1, 4000);
+  const sent = (away, move) => {
+    camera.position.z = away;
+    camera.updateMatrixWorld();
+    move();
+    troupe.pose();
+    const before = joints.version;
+    mesh.onBeforeRender(null, null, camera);
+    return joints.version > before;
+  };
+  assert.ok(
+    sent(1000, () => {}),
+    'never sent',
+  );
+  // At a kilometre a dot is most of a metre wide.
+  assert.ok(!sent(1000, () => (head.turn.y = 0.8)));
+  assert.ok(
+    sent(20, () => {}),
+    'left as it was from near',
+  );
+  assert.ok(!sent(20, () => {}));
+  // What moves slowly is let go by no more than a dot.
+  let steps = 0;
+  for (let k = 1; k <= 40; k++) if (sent(1000, () => (body.at.x = k * 0.1))) steps++;
+  assert.ok(steps >= 3 && steps <= 6, `${steps} steps for four metres`);
 });
