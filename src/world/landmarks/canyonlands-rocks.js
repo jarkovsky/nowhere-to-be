@@ -11,7 +11,7 @@ import { valueNoise } from '../../core/math.js';
 import { CANYONLANDS_LIE } from '../canyonlands.js';
 import { model } from '../models.js';
 import { rockMaterial } from '../rocks.js';
-import { muralGeometry } from './canyonlands-paintings.js';
+import { muralSlices } from './canyonlands-paintings.js';
 import { domeGeometry } from './canyonlands-rock.js';
 import { eitherShape, fromMiddle, lies } from './canyonlands-walls.js';
 import { drawModel } from './onemodel.js';
@@ -41,9 +41,11 @@ function rock(group, found, at, { y, ry = 0, scale = 1, far = 150, without } = {
 
 /** The great arch, broadside on to the rim the road comes in over. */
 const ARCH = { at: [-330, 284], ry: -0.47, scale: 1.5 };
-export function buildArch(group, obstacles) {
+export function* buildArch(group, obstacles) {
   const { at, ry, scale } = ARCH;
-  rock(fromMiddle(group), model('greatarch'), at, { y: lies(...at) + 0.4, ry, scale, far: 230 });
+  const found = model('greatarch');
+  yield 'arch';
+  rock(fromMiddle(group), found, at, { y: lies(...at) + 0.4, ry, scale, far: 230 });
   for (const [x, radius] of [
     [-7.9, 2.5],
     [7.2, 3.9],
@@ -163,7 +165,7 @@ function hollowed(u, k) {
   // At its ends it runs back into the wall behind.
   return [u, up - end * Math.max(0, up - 1) * 0.35, (out + lump) * (1 - end) + end * (-4.5 - 5 * end)];
 }
-export function buildPaintedWall(group, obstacles) {
+export function* buildPaintedWall(group, obstacles) {
   const own = new THREE.Group();
   own.position.set(SHELTER.at[0], lies(...SHELTER.at), SHELTER.at[1]);
   own.rotation.y = SHELTER.ry;
@@ -173,6 +175,7 @@ export function buildPaintedWall(group, obstacles) {
   const tone = new THREE.Color();
   const spot = (i, k) => hollowed((i / across - 0.5) * SHELTER.long, k);
   for (let i = 0; i < across; i++) {
+    if (i % 6 === 5) yield 'shelter';
     for (let k = 0; k < HOLLOW.length - 1; k++) {
       const [a, b, c, d] = [spot(i, k), spot(i + 1, k), spot(i + 1, k + 1), spot(i, k + 1)];
       for (const [x, y, z] of [a, b, c, a, c, d]) {
@@ -190,6 +193,7 @@ export function buildPaintedWall(group, obstacles) {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
   const cave = new THREE.Mesh(geometry, rockMaterial);
+  yield 'shelter';
   // The pictures, twice as large as they were drawn, on the back of it.
   const onto = (u, v) => {
     const up = v * 1.5 + 0.35;
@@ -198,7 +202,7 @@ export function buildPaintedWall(group, obstacles) {
     const [x, y, z] = hollowed(u * 1.5, k);
     return [x, y, z + 0.03];
   };
-  const pictures = new THREE.Mesh(muralGeometry(onto, '#bf7350'), rockMaterial);
+  const pictures = new THREE.Mesh(yield* muralSlices(onto, '#bf7350'), rockMaterial);
   for (const mesh of [cave, pictures]) mesh.receiveShadow = true;
   cave.castShadow = true;
   own.add(cave, pictures);

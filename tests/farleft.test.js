@@ -41,7 +41,8 @@ function world(sender) {
     ...lists,
     sender,
     built(root, added, land) {
-      built.push({ root, added, land });
+      // Its print is taken before anything on it has moved: which of it moves first goes by how much was made before it.
+      built.push({ root, added, land, print: printOf(root) });
       solid.add(added);
       chase.addObstacles(added);
       land.anchors?.forEach(winch.addAnchor);
@@ -114,8 +115,8 @@ for (const land of FAR_LANDS) {
     const visit = () => {
       lands.near(land.x, land.z);
       look(land.x, land.z);
-      const { root, added } = built.at(-1);
-      return { print: printOf(root), plan: plan(added), driven: drive(way, solid), added, held: held() };
+      const { print, added } = built.at(-1);
+      return { print, plan: plan(added), driven: drive(way, solid), added, held: held() };
     };
     const first = visit();
     assert.ok(first.added.length > 50 && first.held.cells > before.cells);

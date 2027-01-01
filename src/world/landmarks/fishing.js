@@ -21,10 +21,10 @@ const PLATFORM = { halfX: 3.05, halfZ: 2.7, tall: 5.6 };
 const STEPS = { x: -2.2, z: -4.3, halfX: 0.6, halfZ: 1.7 };
 
 /**
- * A bay of the landing stage (see landingstage.py): its length, how far in from its near edge its piles stand, and
- * how far the boards up to it reach back onto the bank.
+ * A bay of the landing stage (see landingstage.py): its length, how far in from its near edge its piles stand, how
+ * far the boards up to it reach back onto the bank, and how far in from the end of a stretch of rail its post is.
  */
-const BAY = { length: 2.2, piles: 0.18, ramp: 1.1 };
+const BAY = { length: 2.2, piles: 0.18, ramp: 1.1, post: 0.06 };
 /** How high the stage's planks are over the water. */
 const OVER_WATER = 0.55;
 /** What the boat's planking is finished with: varnish, like the skiff its model was drawn from. */
@@ -62,10 +62,13 @@ function buildStage(parts, obstacles) {
   for (let k = 0; k < bays; k++) {
     const lz = from + k * BAY.length;
     set(['bay', 'rail'], lz);
+    // A post is modelled where a stretch of rail ends: one stands as far in from where each begins.
+    set(['post'], lz + 2 * BAY.post);
     piles(lz);
   }
   const head = from + bays * BAY.length;
-  set(['head', 'post'], head);
+  set(['end', 'bollard', 'line', 'post'], head);
+  set(['bollard'], head, true);
   // The last pair stands as far in from the end as the others do from the near edge of their bays.
   piles(head - 2 * BAY.piles);
   const [near, far] = [from - BAY.ramp, head];
@@ -112,5 +115,6 @@ export function buildFishing(scene, obstacles) {
   buildStage(parts, obstacles);
   buildBoat(parts, obstacles);
   buildBench(parts, obstacles);
-  scene.add(parts.mesh());
+  // All of it is modelled: where the models can't be had there is nothing to add.
+  if (!parts.isEmpty) scene.add(parts.mesh());
 }

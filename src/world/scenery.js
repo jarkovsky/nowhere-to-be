@@ -1,6 +1,6 @@
 // The landscape itself: ground, trail, water, vegetation, distant peaks and the fence.
 import * as THREE from 'three';
-import { angleDelta, createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
+import { angleDelta, clamp, createRandom, fractalNoise, lerp, smoothstep, valueNoise } from '../core/math.js';
 import {
   CAMP,
   LAKE,
@@ -320,6 +320,10 @@ export const unverged = count => new THREE.BufferAttribute(new Uint16Array(count
 /** How far the ground may lie from a straight line across a verge before the verge is made narrower, in metres. */
 const VERGE_FOLD = 0.025;
 
+/** With `inward`, how much narrower the verge gets for every metre towards a place where the ground folds, and how narrow is none at all, in metres. */
+const DRAWS_IN = 0.2;
+const LEAST_VERGE = 0.04;
+
 /** How far from a loose end a way starts to give way to the ground, in metres. */
 const LOOSE_END = 4;
 
@@ -347,6 +351,11 @@ function foldsBetween(ax, az, bx, bz) {
  * side. With `loose`, an end of the path that comes to no other way as wide gives way to the ground
  * too, over its last few metres. `groundAt(x, z, out)` puts the ground's colour there into `out` and returns how grassy it is,
  * or null where there is to be no verge: without it, the ground is the world's own up to the border.
+ * That grassiness is the fourth number of the strip's colours, from 0 to 1. With `ownRock`, on a land that has rock of its own, it is
+ * from -1 to -2 instead, for as much grass: there the strip takes up the light of the night as that land's ground does (see nightLift
+ * in detail.js).
+ * With `inward`, the strip gives way inwards of its edge wherever the ground folds too sharply beside it for the whole of
+ * a verge to lie there; without it, it has a narrower one there, or ends in a straight edge.
  * `joins`, { end, dx, dz }, is another way that goes on from this one's far `end`, or comes to its beginning, and which way
  * it runs there: the strip ends on the line halfway between the two, where the other's does, so that no ground shows between them.
  */
@@ -372,6 +381,8 @@ export function* ribbonSlices(
     loose = false,
     groundAt = null,
     joins = null,
+    ownRock = false,
+    inward = false,
   } = {},
 ) {
   const lines = columns
@@ -384,6 +395,9 @@ export function* ribbonSlices(
     lines.push({ u: 1, tone: lines.at(-1).tone, verge: 1 });
   }
   if (verge) groundAt ??= worldGround;
+  // How far in from its edge a strip may give way to the ground: short of the next line of points, which may be its other edge.
+  const room =
+    inward && verge && lines.length > 3 ? (lines[2].u - lines[1].u) * halfWidth * (lines.length > 4 ? 0.8 : 0.45) : 0;
   const tint = new THREE.Color();
   const under = new THREE.Color();
   const looseEnds =
@@ -393,9 +407,81 @@ export function* ribbonSlices(
           return !onAnotherWay(x, z, path, halfWidth * 0.8);
         })
       : [];
+  const { samples } = path;
+  /** The point of row `i` that is `side` metres to the side of the path. */
+  const pointBeside = (i, side) => {
+    const sample = samples[i];
+    const lies = joins && i === (joins.end ? samples.length - 1 : 0) ? halfway(sample, joins) : sample;
+    return [sample.x - lies.dz * side, sample.z + lies.dx * side];
+  };
+  /**
+   * The verge of row `i` on one side, 0 or 1: how far `out` from the strip's edge it goes, 0 where the ground folds too sharply
+   * for one and null where there is to be none, and how `wide` it would have been.
+   */
+  const vergeOf = (i, side) => {
+    const sample = samples[i];
+    const line = side ? lines.at(-1) : lines[0];
+    const edge = offset + line.u * halfWidth;
+    // Wider and narrower along the way, each side by itself. Between a way's two ruts it stops
+    // short of the middle, so that the two never lie one on the other.
+    let wide = verge * (0.55 + 0.85 * valueNoise(sample.s / 3.4, line.verge * 7.3 + offset, 233));
+    if (line.verge * edge < 0) wide = Math.min(wide, Math.abs(edge) - 0.06);
+    const whole = wide;
+    let [ox, oz] = pointBeside(i, edge + line.verge * wide);
+    // None where another way lies, nor out past the border, where a far land's ground is its own.
+    if (onAnotherWay(ox, oz, path) || groundAt(ox, oz, tint) === null) return { out: null, wide };
+    // Narrower where the ground folds under it, between the line of points next to it and
+    // its own on the way to the row before or the row after, or along its own line to those,
+    // so that it lies on the ground all the way out and neither bridges a hollow nor is cut
+    // off by a rise.
+    const [ix, iz] = pointBeside(i, offset + lines[side ? lines.length - 2 : 1].u * halfWidth);
+    const [hx, hz] = [(sample.dx * path.spacing) / 2, (sample.dz * path.spacing) / 2];
+    for (let halved = 0; ; halved++) {
+      const folds =
+        foldsBetween(ix - hx, iz - hz, ox - hx, oz - hz) ||
+        foldsBetween(ix + hx, iz + hz, ox + hx, oz + hz) ||
+        foldsBetween(ox - 2 * hx, oz - 2 * hz, ox, oz) ||
+        foldsBetween(ox, oz, ox + 2 * hx, oz + 2 * hz);
+      if (!folds) return { out: wide, wide: whole };
+      // None at all where even a narrow one would not lie on the ground.
+      if (halved === 3) return { out: inward ? 0 : null, wide: whole };
+      wide /= 2;
+      [ox, oz] = pointBeside(i, edge + line.verge * wide);
+    }
+  };
+  // The world's own strip looks no further than the border: one look at a far land's ground has all of it worked out.
+  const leavesWorld = k =>
+    groundAt === worldGround &&
+    [-1, 1].some(by => {
+      const { dx, dz } = samples[k];
+      const [along, aside] = [by * path.spacing, Math.abs(offset) + halfWidth + verge * 1.4];
+      return [-aside, aside].some(side => {
+        const [x, z] = pointBeside(k, side);
+        return pastBorder(x + dx * along, z + dz * along);
+      });
+    });
+  const known = [new Map(), new Map()];
+  /**
+   * The verge as it is laid. With `inward` it draws in little by little on the way to where the ground folds, and the strip gives
+   * way `into` itself by what the verge lacks outside.
+   */
+  const borderOf = (i, side) => {
+    if (!inward) return vergeOf(i, side);
+    const here = k => known[side].get(k) ?? known[side].set(k, vergeOf(k, side)).get(k);
+    const { out, wide } = here(i);
+    if (out === null) return { out };
+    let least = out;
+    const rows = Math.ceil((verge * 1.4) / (DRAWS_IN * path.spacing));
+    for (let by = -rows; by <= rows; by++) {
+      const k = path.closed ? (i + by + samples.length) % samples.length : i + by;
+      if (!samples[k] || (by && leavesWorld(k))) continue;
+      const beside = here(k).out;
+      if (beside !== null) least = Math.min(least, beside + Math.abs(by) * path.spacing * DRAWS_IN);
+    }
+    return { out: least < LEAST_VERGE ? 0 : least, into: clamp(wide - least, 0, room) };
+  };
   // Each row of corners across the path is stored once and shared by the quads either side of
   // it: `rows` holds the first vertex of each, or -1 where the path is skipped.
-  const { samples } = path;
   const rows = samples.map(sample => !skip(sample.s));
   yield 'ribbon';
   const vertices = rows.filter(Boolean).length * lines.length;
@@ -415,43 +501,15 @@ export function* ribbonSlices(
     if (++laid % RIBBON_ROWS === 0) yield 'ribbon';
     rows[i] = v / 3;
     const loosened = looseEnds.reduce((most, end) => Math.max(most, 1 - Math.abs(end - sample.s) / LOOSE_END), -1);
-    const lies = joins && i === (joins.end ? samples.length - 1 : 0) ? halfway(sample, joins) : sample;
+    const at = side => pointBeside(i, side);
+    const sides = verge ? [0, 1].map(side => borderOf(i, side)) : [];
     for (const [j, line] of lines.entries()) {
-      const at = side => [sample.x - lies.dz * side, sample.z + lies.dx * side];
-      const edge = offset + line.u * halfWidth;
-      let [x, z] = at(edge);
-      let own = true;
-      if (line.verge) {
-        // Wider and narrower along the way, each side by itself. Between a way's two ruts it stops
-        // short of the middle, so that the two never lie one on the other.
-        let wide = verge * (0.55 + 0.85 * valueNoise(sample.s / 3.4, line.verge * 7.3 + offset, 233));
-        if (line.verge * edge < 0) wide = Math.min(wide, Math.abs(edge) - 0.06);
-        let [ox, oz] = at(edge + line.verge * wide);
-        // None where another way lies, nor out past the border, where a far land's ground is its own.
-        own = onAnotherWay(ox, oz, path) || groundAt(ox, oz, tint) === null;
-        if (!own) {
-          // Narrower where the ground folds under it, between the line of points next to it and
-          // its own on the way to the row before or the row after, or along its own line to those,
-          // so that it lies on the ground all the way out and neither bridges a hollow nor is cut
-          // off by a rise.
-          const [ix, iz] = at(offset + lines[line.verge < 0 ? 1 : lines.length - 2].u * halfWidth);
-          const [hx, hz] = [(sample.dx * path.spacing) / 2, (sample.dz * path.spacing) / 2];
-          for (let halved = 0; ; halved++) {
-            const folds =
-              foldsBetween(ix - hx, iz - hz, ox - hx, oz - hz) ||
-              foldsBetween(ix + hx, iz + hz, ox + hx, oz + hz) ||
-              foldsBetween(ox - 2 * hx, oz - 2 * hz, ox, oz) ||
-              foldsBetween(ox, oz, ox + 2 * hx, oz + 2 * hz);
-            if (!folds) break;
-            // None at all where even a narrow one would not lie on the ground.
-            own = halved === 3;
-            if (own) break;
-            wide /= 2;
-            [ox, oz] = at(edge + line.verge * wide);
-          }
-          if (!own) [x, z] = [ox, oz];
-        }
-      }
+      const side = j < 2 ? 0 : j > lines.length - 3 ? 1 : -1;
+      const { out = null, into = 0 } = sides[side] ?? {};
+      const own = !line.verge || !out;
+      // The verge's outer point, and the strip's own edge, further in where it gives way inwards.
+      const by = line.verge ? out : -into;
+      let [x, z] = at(offset + line.u * halfWidth + (own && line.verge ? 0 : by && (2 * side - 1) * by));
       for (const join of meets) {
         const reach = join.end ? path.length - sample.s : sample.s;
         if (reach < 30) [x, z] = slideToEdge(x, z, sample, join);
@@ -465,8 +523,8 @@ export function* ribbonSlices(
       // The ground under the strip, along its edges and near a loose end, for where it gives way to it.
       const grassy = verge && (loosened > -1 || j < 2 || j > lines.length - 3) ? groundAt(x, z, under) : null;
       if (grassy === null) under.copy(tint);
-      colors[c + 3] = grassy ?? 0;
-      const left = own ? 1 - Math.max(0, loosened) : 0;
+      colors[c + 3] = ownRock ? -1 - (grassy ?? 0) : (grassy ?? 0);
+      const left = own && !(line.verge && out !== null) ? 1 - Math.max(0, loosened) : 0;
       verges.set(
         [under.r, under.g, under.b, left].map(value => Math.round(value * 65535)),
         c,

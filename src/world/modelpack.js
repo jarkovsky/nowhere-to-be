@@ -6,7 +6,8 @@
 //
 // A corner's place is kept as 16 bits along each side of its mesh's box (a hundredth of a
 // millimetre on a car), its normal as 8 bits a direction, its base colour as the 8 bits of each
-// of red, green and blue that a colour written '#rrggbb' has, and its shade as 8 bits. The
+// of red, green and blue that a colour written '#rrggbb' has, and its shade as 8 bits. A skin that
+// bends has the number of each corner's joint too, in 1024ths. The
 // triangles stay a list of corners, and are spread out only when a mesh is first wanted. In the
 // file itself the places and the triangles are written as steps from the one before, which are
 // small numbers and compress to an eighth less, and put back as they were when it is read.
@@ -15,13 +16,17 @@ import { pack, unpack } from './pack.js';
 /** Changes with the layout below, so a page never reads a file made for another. */
 export const PACK_VERSION = 2;
 
+/** How many steps there are from one joint to the next. */
+const JOINT_STEPS = 1024;
+
 const encoded = value => (value <= 0.0031308 ? value * 12.92 : 1.055 * Math.pow(value, 1 / 2.4) - 0.055);
 const byte = value => Math.max(0, Math.min(255, Math.round(value * 255)));
 
 /** A model as readGlb gives it (see glb.js), as it is kept. */
-export function packModel({ kind, nodes, meshes }) {
+export function packModel({ kind, joints, nodes, meshes }) {
   return {
     kind,
+    ...(joints && { joints }),
     nodes: nodes.map(node => ({ ...node })),
     meshes: meshes.map(mesh => {
       const count = mesh.shade.length;
@@ -44,7 +49,8 @@ export function packModel({ kind, nodes, meshes }) {
       }
       for (let i = 0; i < count; i++) shade[i] = byte(mesh.shade[i]);
       const index = count > 65536 ? Uint32Array.from(mesh.index) : Uint16Array.from(mesh.index);
-      return { box, position, normal, color, shade, index };
+      const joint = mesh.joint && Uint16Array.from(mesh.joint, at => Math.round(at * JOINT_STEPS));
+      return { box, position, normal, color, shade, ...(joint && { joint }), index };
     }),
   };
 }
@@ -78,6 +84,11 @@ export function expandMesh({ box, position, normal, color, shade, index }, linea
     }
   }
   return out;
+}
+
+/** The number of the joint each corner of a kept mesh moves with, spread out as expandMesh does, or null. */
+export function expandJoints({ joint, index }) {
+  return joint ? Float32Array.from(index, corner => joint[corner] / JOINT_STEPS) : null;
 }
 
 /** The base colours of a kept mesh on their own, three numbers a corner, spread out as expandMesh does. */
@@ -142,16 +153,18 @@ const changed = (models, change) =>
 
 /**
  * Kept models by name ({ name: packModel(...) }) as they are written in a file. `elsewhere` says of
- * those that are not in it, because they come with a far land, which lands' packs they are in.
+ * those that are not in it, because they come with a far land, which lands' packs they are in, and `later`
+ * of those that come with a place built after the start, which of those packs (see placepacks.js).
  */
-export const modelsFile = (models, elsewhere = {}) => ({
+export const modelsFile = (models, elsewhere = {}, later = {}) => ({
   version: PACK_VERSION,
   elsewhere,
+  later,
   models: changed(models, toSteps),
 });
 
 /** The same as the bytes of a file of their own. */
-export const packModels = (models, elsewhere) => pack(modelsFile(models, elsewhere));
+export const packModels = (models, elsewhere, later) => pack(modelsFile(models, elsewhere, later));
 
 /** The kept models by name, from what the file holds once unpacked (see pack.js). */
 export function modelsIn({ version, models }) {
@@ -161,3 +174,28 @@ export function modelsIn({ version, models }) {
 
 /** The kept models by name, from the bytes of the file. */
 export const unpackModels = bytes => modelsIn(unpack(bytes));
+
+/**
+ * Kept models by name as they are written in a pack that arrives while the game is played (see placepacks.js):
+ * each packed by itself, one after the other in `bytes`, model `k` from `at[k]` to `at[k + 1]`, so that a page can
+ * read them one at a time, and no frame waits for all of them.
+ */
+export function modelsApart(models) {
+  const names = Object.keys(models).sort();
+  const parts = names.map(name => pack(changed({ [name]: models[name] }, toSteps)[name]));
+  const at = new Uint32Array(names.length + 1);
+  parts.forEach((part, k) => (at[k + 1] = at[k] + part.length));
+  const bytes = new Uint8Array(at[names.length]);
+  parts.forEach((part, k) => bytes.set(part, at[k]));
+  return { version: PACK_VERSION, names, at, bytes };
+}
+
+/** What modelsApart wrote, looked at before any of it is read: throws if it was made for another page. */
+export function namesApart({ version, names }) {
+  if (version !== PACK_VERSION) throw new Error(`Models packed as version ${version}, not ${PACK_VERSION}`);
+  return names;
+}
+
+/** The kept model `k` of those modelsApart wrote. */
+export const modelApart = ({ names, at, bytes }, k) =>
+  changed({ [names[k]]: unpack(bytes.subarray(at[k], at[k + 1])) }, fromSteps)[names[k]];

@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { NORTHWOODS, NORTHWOODS_LIE } from '../src/world/northwoods.js';
 import { buildCaribou } from '../src/world/landmarks/northwoods-animals.js';
 import { HEARTH, buildBus } from '../src/world/landmarks/northwoods-bus.js';
+import { buildAurora } from '../src/world/landmarks/northwoods-range.js';
+import { haze } from '../src/world/sight.js';
 import { runToEnd } from '../src/core/slices.js';
 import { boulderLift, isDriveable, terrainHeight, waterDepth } from '../src/world/terrain.js';
 import { createShadowMaps } from '../src/world/shadows.js';
@@ -160,4 +162,27 @@ test('the wolves are there all the way round, for someone who follows them', () 
     furthest = Math.max(furthest, Math.hypot(pack.x - 560, pack.z + 2618));
   }
   assert.ok(furthest > 250, `they went ${furthest.toFixed(0)} m`);
+});
+
+test('on a clear night the northern lights hang in the north, over the range', t => {
+  t.after(
+    (
+      (density, eye) => () =>
+        Object.assign(haze, { density, eye })
+    )(haze.density, haze.eye),
+  );
+  Object.assign(haze, { density: 0.001, eye: new THREE.Vector3(NORTHWOODS.x, 180, NORTHWOODS.z) });
+  const place = new THREE.Group();
+  const { update } = buildAurora(place);
+  for (let k = 0; k < 3; k++) update(1 / 60, 1);
+  const [sky] = place.children;
+  assert.ok(sky.visible);
+  for (const { geometry } of sky.children) {
+    const { position } = geometry.attributes;
+    const angles = Array.from({ length: position.count }, (_, k) => position.getX(k));
+    // Each point has the angle it is at, from north round towards the east (see aurora.js).
+    const middle = (Math.min(...angles) + Math.max(...angles)) / 2;
+    const way = new THREE.Vector3(Math.sin(middle), 0, -Math.cos(middle)).applyQuaternion(sky.quaternion);
+    assert.ok(way.z < -0.7, `a curtain hangs ${way.x.toFixed(2)} east and ${way.z.toFixed(2)} south`);
+  }
 });

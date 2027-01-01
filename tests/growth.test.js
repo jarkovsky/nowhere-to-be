@@ -10,6 +10,7 @@ import { getHeapSpaceStatistics, setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import * as THREE from 'three';
 import './dom.js';
+import { keptModels } from '../scripts/modelpack.mjs';
 import { ROUTES, lineOf } from '../scripts/routes.mjs';
 import { createFarLands } from '../src/world/farbuild.js';
 import { farField } from '../src/world/farfields.js';
@@ -18,6 +19,7 @@ import { buildLandmarks, landmarkCensus } from '../src/world/landmarks/index.js'
 import { createLater } from '../src/world/later.js';
 import * as LAYOUT from '../src/world/layout.js';
 import { updateShown } from '../src/world/matrices.js';
+import { letGoOfModels, takeModels } from '../src/world/models.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { createShadowMaps } from '../src/world/shadows.js';
 import { hideLostInHaze, lookThroughHaze, showAgain } from '../src/world/sight.js';
@@ -137,10 +139,16 @@ test('a land more costs a drive elsewhere nothing', async t => {
   assert.ok(total(before) > 1000, 'the drive is counted');
   await t.test('nothing of one that was left is kept, however often it is visited', async () => {
     const seen = [];
-    // A land's ground comes in its pack, and goes with it.
+    // A land's ground and its own models come in its pack, and go with it.
+    const { lands: models } = await keptModels();
+    const letGo = land => {
+      farField(land).letGo();
+      takeModels(land.id, models[land.id]);
+      letGoOfModels(land.id);
+    };
     const own = createFarLands(new THREE.Scene(), {
       built: root => seen.push(new WeakRef(root)),
-      packs: { ...packs, letGo: land => farField(land).letGo() },
+      packs: { ...packs, letGo },
     });
     const camera = new THREE.PerspectiveCamera(50, 1.55, 0.5, 1900);
     const shadows = createShadowMaps(new THREE.DirectionalLight());

@@ -6,7 +6,7 @@
     "src/game.js": 27,
     "src/ui/pictures.js": 3,
     "src/vehicles/bikes.js": 67,
-    "src/vehicles/copies.js": 7,
+    "src/vehicles/copies.js": 6,
     "src/vehicles/friends.js": 4,
     "src/vehicles/helicopter.js": 19,
     "src/vehicles/loads.js": 53,
@@ -37,12 +37,9 @@
     "src/world/landmarks/boats.js": 18,
     "src/world/landmarks/bridge.js": 24,
     "src/world/landmarks/bridgekit.js": 59,
-    "src/world/landmarks/bunkers.js": 9,
-    "src/world/landmarks/camp.js": 37,
-    "src/world/landmarks/campkit.js": 23,
-    "src/world/landmarks/castle.js": 7,
+    "src/world/landmarks/camp.js": 23,
+    "src/world/landmarks/campkit.js": 1,
     "src/world/landmarks/chairlift.js": 56,
-    "src/world/landmarks/chapel.js": 12,
     "src/world/landmarks/containers.js": 26,
     "src/world/landmarks/footchateau.js": 102,
     "src/world/landmarks/footfarm.js": 79,
@@ -58,14 +55,12 @@
     "src/world/landmarks/forestkit.js": 3,
     "src/world/landmarks/forestsites.js": 134,
     "src/world/landmarks/gorgecastle.js": 32,
-    "src/world/landmarks/hamlet.js": 27,
     "src/world/landmarks/harbourkit.js": 10,
     "src/world/landmarks/house.js": 129,
     "src/world/landmarks/index.js": 15,
-    "src/world/landmarks/island.js": 7,
+    "src/world/landmarks/island.js": 6,
     "src/world/landmarks/islandtown.js": 49,
-    "src/world/landmarks/jetty.js": 29,
-    "src/world/landmarks/lofoten.js": 110,
+    "src/world/landmarks/lofoten.js": 77,
     "src/world/landmarks/logging.js": 71,
     "src/world/landmarks/mine.js": 73,
     "src/world/landmarks/newtownhouses.js": 115,
@@ -84,7 +79,7 @@
     "src/world/landmarks/rainforest-camp.js": 86,
     "src/world/landmarks/rainforest-ruins.js": 11,
     "src/world/landmarks/rockbeach.js": 55,
-    "src/world/landmarks/rockcamp.js": 76,
+    "src/world/landmarks/rockcamp.js": 72,
     "src/world/landmarks/rockcastle.js": 16,
     "src/world/landmarks/rockfolk.js": 6,
     "src/world/landmarks/rockrails.js": 2,
@@ -94,11 +89,9 @@
     "src/world/landmarks/signs.js": 36,
     "src/world/landmarks/snowman.js": 18,
     "src/world/landmarks/spans.js": 63,
-    "src/world/landmarks/summit.js": 9,
     "src/world/landmarks/summittop.js": 51,
     "src/world/landmarks/swampsites.js": 61,
     "src/world/landmarks/swampwild.js": 9,
-    "src/world/landmarks/tower.js": 19,
     "src/world/landmarks/village.js": 33,
     "src/world/landmarks/wayside.js": 52,
     "src/world/landmarks/windmill.js": 20,
@@ -184,7 +177,7 @@
       "why": "the crops and the furrows are land; the cottage, the shed and the machines are things"
     },
     "src/world/landmarks/fjord.js": {
-      "shapes": 35,
+      "shapes": 9,
       "why": "the water, the rock and the waterfalls are land; the village is things"
     },
     "src/world/landmarks/footdam.js": { "shapes": 66, "why": "the water is land; the dam is a thing" },
@@ -214,7 +207,7 @@
       "why": "the cracks and the skating marks are land; the hut, the stool and the rod are things"
     },
     "src/world/landmarks/frozensea.js": {
-      "shapes": 82,
+      "shapes": 80,
       "why": "the ice road is land; the quay, the boathouse and the boats are things"
     },
     "src/world/landmarks/gorgedam.js": { "shapes": 71, "why": "the water is land; the dam is a thing" },
@@ -223,7 +216,7 @@
       "why": "the cable is land; the landings, the hut, the lodge and the dam are things"
     },
     "src/world/landmarks/harbour.js": {
-      "shapes": 51,
+      "shapes": 50,
       "why": "the sea is land; the quay walls, bollards and breakwater are things"
     },
     "src/world/landmarks/hay.js": {
@@ -234,6 +227,10 @@
       "shapes": 7,
       "why": "the painted ring and the H are land; the pad, its lights and the windsock are things"
     },
+    "src/world/landmarks/highlands-finds.js": {
+      "shapes": 1,
+      "why": "the steam over the hot pool and the bubbles in the mud pots are water and mud; what people have left is modelled"
+    },
     "src/world/landmarks/icefoot.js": {
       "shapes": 24,
       "why": "the icicles and the frozen pool are land; what people left there is things"
@@ -243,7 +240,7 @@
       "why": "the steam, the lava and the spring are land; the bench and the rails are things"
     },
     "src/world/landmarks/lookout.js": {
-      "shapes": 12,
+      "shapes": 4,
       "why": "the churned earth and its ruts are land; the waymarks, the cairn and the bench are things"
     },
     "src/world/landmarks/mountains.js": {
@@ -274,7 +271,7 @@
       "why": "the mound over the cutting is land; the linings, portals and props are things"
     },
     "src/world/landmarks/orchard.js": {
-      "shapes": 33,
+      "shapes": 2,
       "why": "the trees and the windfalls are land; crates, ladder, stall and hives are things"
     },
     "src/world/landmarks/oxbow.js": {
@@ -311,6 +308,18 @@
       "shapes": 19,
       "why": "the bank of sand is land; the hopper and the conveyor are things"
     },
+    "src/world/landmarks/savanna-finds.js": {
+      "shapes": 2,
+      "why": "the painted rock and the paint on it are land; what else there is to find is modelled"
+    },
+    "src/world/landmarks/savanna-strip.js": {
+      "shapes": 5,
+      "why": "the whitewashed stones along its edges are rock, and the disc is the blur of a propeller going round; all that was built is modelled"
+    },
+    "src/world/landmarks/savanna-wild.js": {
+      "shapes": 2,
+      "why": "the earth the meerkats have thrown up is land; every animal is modelled"
+    },
     "src/world/landmarks/swamp.js": { "shapes": 1, "why": "what grows is land; what stands is things" },
     "src/world/landmarks/timber.js": { "shapes": 8, "why": "driftwood is land; sawn timber and cord are things" },
     "src/world/landmarks/trail.js": {
@@ -339,7 +348,10 @@
       "shapes": 79,
       "why": "the drift of snow is land; the lorry, its driver and the shovel are things"
     },
-    "src/world/towjobs.js": { "shapes": 7, "why": "the rope and the ring on the ground are land; the cars are things" },
+    "src/world/towjobs.js": {
+      "shapes": 8,
+      "why": "the rope and the ring on the ground are land; the cars are things, each asked for by itself as its model comes (one more than when they were made by a map over the list, which is not counted)"
+    },
     "src/world/wayside.js": { "shapes": 2, "why": "the strip of gravel is land; the fence is a thing" },
     "src/world/winch.js": { "shapes": 16, "why": "the rope is land; the hook, the straps and the rings are things" }
   },
@@ -359,8 +371,8 @@
       "why": "the body the police car and the rapid-response car share, both in MODELLED"
     },
     "src/vehicles/traffic.js": {
-      "shapes": 129,
-      "why": "the travellers of the roads, each drawn from its model; the load on a roof and the lamps typed onto a model are things still"
+      "shapes": 132,
+      "why": "the travellers of the roads, each drawn from its model; the load on a roof and the lamps typed onto a model are things still (three more since the vehicles came in packs, and no shape with them: a traveller is asked for in three more places, as its model comes)"
     },
     "src/vehicles/travellers.js": { "shapes": 122, "why": "more travellers, each drawn from its model" },
     "src/world/herds.js": { "shapes": 188, "why": "the herds, every animal of which has a model" },
@@ -454,6 +466,17 @@
     "src/world/landmarks/canyonlands-rocks.js": "rock: the canyonlands' arch, fin, bridge, balanced rock and slickrock",
     "src/world/landmarks/canyonlands-walls.js": "rock: the canyonlands' rim, buttes and slot",
     "src/world/landmarks/canyonlands.js": "asks only for the canyonlands' rock, light and water, which are land",
+    "src/world/landmarks/highlands-air.js": "weather: the highlands' squalls of snow and the northern lights",
+    "src/world/landmarks/highlands-columns.js": "rock: the basalt columns of the fall and of the river's gut, laid side by side by rule",
+    "src/world/landmarks/highlands-faces.js": "rock and ice: the triangles the highlands' stone and ice are laid with",
+    "src/world/landmarks/highlands-falls.js": "rock and water: the horseshoe of basalt, the fall over it, its mist and its rainbow",
+    "src/world/landmarks/highlands-geyser.js": "water and what it leaves: the geyser, its steam, the hot pools and their crusts",
+    "src/world/landmarks/highlands-glacier.js": "ice and water: the glacier's front, its back and the cave under it, the light and the drips in there",
+    "src/world/landmarks/highlands-kit.js": "mist and steam: a soft round puff",
+    "src/world/landmarks/highlands-lava.js": "rock and what grows on it: the moss lava beside the track",
+    "src/world/landmarks/highlands-moss.js": "plants: the skin of moss over the lava",
+    "src/world/landmarks/highlands-water.js": "water: the highlands' lagoon, river and becks",
+    "src/world/landmarks/highlands.js": "asks only for the highlands' ice, falls and moss lava, which are land",
     "src/world/landmarks/northwoods-plants.js": "plants: the spruces, birches and tundra of the northwoods",
     "src/world/landmarks/northwoods-range.js": "rock: the white range beyond the northwoods",
     "src/world/landmarks/northwoods-water.js": "water: the lakes and the river of the northwoods",
@@ -466,6 +489,14 @@
     "src/world/landmarks/rocktowers.js": "rock: the rock town's towers, merged by district",
     "src/world/landmarks/rocktunnel.js": "rock: the slabs that roof the cutting",
     "src/world/landmarks/rockwalls.js": "rock: the walls beside the ways",
+    "src/world/landmarks/savanna-grass.js": "plants: the savanna's grass and reeds, blade by blade",
+    "src/world/landmarks/savanna-kopje.js": "rock: the savanna's granite domes, their boulders, the ringing rock and the red cliff",
+    "src/world/landmarks/savanna-plants.js": "plants: where the savanna's grass, reeds, thorn and trees grow",
+    "src/world/landmarks/savanna-rain.js": "weather: the shower that walks over the plain, its cloud, its veils of rain and its rainbow",
+    "src/world/landmarks/savanna-rocks.js": "rock and earth: how the savanna's boulders, slabs, ringing rock and termite mounds are made",
+    "src/world/landmarks/savanna-spray.js": "water and dust thrown up: drops and puffs",
+    "src/world/landmarks/savanna-water.js": "water: the savanna's river, waterhole and pan",
+    "src/world/landmarks/savanna.js": "asks only for the savanna's plants and its mounds of earth, which are land",
     "src/world/landmarks/seastone.js": "rock: arches, stacks and reefs worn by the sea",
     "src/world/landmarks/swampshapes.js": "plants: cypresses, palms and what else grows in the swamp",
     "src/world/landmarks/swamptrees.js": "plants: the swamp's three great trees",
@@ -488,7 +519,10 @@
     "src/world/trees.js": "trees and bushes",
     "src/world/wake.js": "water: the waves and ripples round a wading car"
   },
-  "tool": { "src/dev/": "the object viewer, the geometry checks and the other tools for working on the game" },
+  "tool": {
+    "src/dev/": "the object viewer, the geometry checks and the other tools for working on the game",
+    "src/vehicles/census.js": "run only as the game is built (scripts/world.mjs): it makes what the game makes of vehicles as it starts, to hear which models that asks for, and draws nothing"
+  },
   "copies": {
     "src/core/camera.js": {
       "cutUp": "what hides the car from the camera, cut into pieces for the camera to feel its way by"
@@ -501,12 +535,18 @@
     },
     "src/world/animals.js": { "joined": "a model's parts joined into one shape" },
     "src/world/casting.js": { "makingPlainer": "a shape with fewer of its own triangles, to cast its shadow with" },
-    "src/world/landmarks/homes.js": { "litShape": "a model's triangles in another order, its lit panes together" },
+    "src/world/landmarks/homes.js": {
+      "litShape": "a model's triangles in another order, its lit panes together",
+      "glassOn": "the glass of a model's near shape, set on the walls of its far shape"
+    },
     "src/world/landmarks/parkedcars.js": {
       "darkPanes": "a model's panes, set a little proud",
       "bothFaces": "a model's panes, seen from both sides"
     },
     "src/world/landmarks/rainforest-troupe.js": { "createTroupe": "creatures built elsewhere, drawn as one mesh" },
+    "src/world/landmarks/savanna-beasts.js": {
+      "createBeasts": "a modelled animal's own corners, shared by its herd, or for a calf with the horns drawn in"
+    },
     "src/world/posed.js": { "createPosedMesh": "pieces built elsewhere, set down afresh as one mesh" },
     "src/world/trailers.js": { "mergeBuffers": "shapes made elsewhere, merged" }
   }

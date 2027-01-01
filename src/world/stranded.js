@@ -23,6 +23,8 @@ import { drivingHeight, terrainHeight, waterDepth, waterLevel } from './terrain.
 
 /** The vehicles that get stranded, a different one each time round: a camper van, a hatchback and a pickup with a canoe. */
 const KINDS = [camperVan, saloon, pickup];
+/** The same, for whoever must know which models a traveller in a ditch may be built from (see vehicles/census.js). */
+export const STRANDED_KINDS = KINDS;
 const DITCH_SPOTS = STRANDED_SPOTS.map(spot => ({ ...spot, kind: 'ditch' }));
 /** What the ground round a stuck vehicle is made of, in the ditch and in the snow. */
 const LOOKS = {

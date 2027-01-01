@@ -14,6 +14,7 @@
 #   house            all the rest. Its front is the long side on the postcard; its door is round the right-hand end
 #
 # X to the right as you stand in front of it, Y up, Z out of the front (see kit/house).
+import math
 import os
 import sys
 
@@ -21,8 +22,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
-from kit.coast import board, lapped, sash  # noqa: E402
-from kit.house import DARK, PANES, House, Place, chance, toned, walls  # noqa: E402
+from kit.coast import blend, far_node, foot_far, lapped, lapped_round, sash, seen_as, stone_foot, turfed  # noqa: E402
+from kit.house import DARK, PANES, House, toned, walls  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
 W, D = 7.2, 5.0
@@ -38,7 +39,9 @@ PAINT = ['#ffffff', '#f2f2f2', '#e6e6e6']
 WHITE, DOOR, IRON = '#f1ede2', '#3d5b6b', '#3a3632'
 TURF = ['#6f8a46', '#748f4a', '#6a8443', '#78924d']
 GRASS, EARTH, BARK, LOG, UNDER = '#8ba558', '#4a3d2e', '#cfc5ad', '#75644f', '#7d6a52'
+#: The chimney's stone, and the field stones of the footing: warm, no two alike.
 STONE = ['#8e8f86', '#9b9b91', '#82837a', '#a3a297']
+FIELD = ['#b5aa97', '#c4b79e', '#a59985', '#b09f87', '#bdb3a1', '#978a78']
 SEAT = '#8a765c'
 
 
@@ -51,37 +54,16 @@ start()
 house = House()
 on = walls(W, D)
 
-# --- The walls: lapped boards on all four, stopping at the casings ------------------------------------------------
+# --- The walls: lapped boards on all four and up the gables, the casings standing on them -----------------------
 house.gabled(W, D, FLOOR - 0.04, EAVE - 0.01, RIDGE - 0.01, PAINT[1], {}, axis='x')
 PAIR, ALONE = -1.26, 2.27
-#: Where the casings of each wall's windows stand, from side to side.
-taken = {
-    'front': [(PAIR - 0.74, PAIR + 0.74), (ALONE - 0.37, ALONE + 0.37)],
-    'back': [(-1.87, -1.13), (1.23, 1.97)],
-}
-for salt, (name, gaps) in enumerate(taken.items()):
-    lapped(house, on[name], -W / 2, W / 2, ROWS[:3], PAINT, salt=salt)
-    edges = [-W / 2] + [u for gap in gaps for u in gap] + [W / 2]
-    for k in range(0, len(edges), 2):
-        lapped(house, on[name], edges[k], edges[k + 1], ROWS[2:8], PAINT, salt=salt + 2 + k)
-    lapped(house, on[name], -W / 2, W / 2, ROWS[7:], PAINT, salt=salt + 9)
+lapped_round(house, [(-W / 2, D / 2), (W / 2, D / 2), (W / 2, -D / 2), (-W / 2, -D / 2)], ROWS, PAINT)
 #: The door in the right-hand end, towards the back, as wide as its casing.
 ENTRY = (0.08, 1.12)
-lapped(house, on['right'], -D / 2, ENTRY[0], ROWS, PAINT, salt=11)
-lapped(house, on['right'], ENTRY[1], D / 2, ROWS, PAINT, salt=12)
-lapped(house, on['left'], -D / 2, D / 2, ROWS, PAINT, salt=13)
 #: The little window up in each gable takes two boards' height.
 ATTIC = LAP
 for salt, name in enumerate(('left', 'right')):
-    for k, (v0, v1) in enumerate(zip(GABLE, GABLE[1:])):
-        tone = PAINT[int(chance(k, salt, 5) * len(PAINT))]
-        if k in (1, 2):
-            for side in (-1, 1):
-                a, b = sorted((side * ATTIC, side * half(v0)))
-                c, d = sorted((side * ATTIC, side * half(v1)))
-                board(house, on[name], (a, b, v0), (c, d, v1), tone)
-        else:
-            board(house, on[name], (-half(v0), half(v0), v0), (-half(v1), half(v1), v1), tone)
+    lapped(house, on[name], lambda v: -half(v), half, GABLE, PAINT, salt=5 + salt)
 painted = house.node('walls')
 
 # --- The windows and the door ---------------------------------------------------------------------------------------
@@ -96,13 +78,13 @@ for name, glass in (('left', PANES[3]), ('right', DARK)):
 entry = sum(ENTRY) / 2
 sash(house, on['right'], entry, (FLOOR + 0.03 + EAVE - 0.09) / 2, ENTRY[1] - ENTRY[0] - 0.18, EAVE - 0.09 - FLOOR - 0.03, DOOR, WHITE, bars=(0, 0))
 for u in (entry - 0.14, entry + 0.14):
-    house.bar(on['right'](u, FLOOR + 0.06, 0.02), on['right'](u, EAVE - 0.12, 0.02), on['right'].out, 0.02, 0.012, toned(DOOR, 0.7))
-house.box((entry + 0.26, 1.5, 0.02), (entry + 0.31, 1.62, 0.07), IRON, on['right'], soft=True)
+    house.bar(on['right'](u, FLOOR + 0.06, 0.065), on['right'](u, EAVE - 0.12, 0.065), on['right'].out, 0.02, 0.012, toned(DOOR, 0.7))
+house.box((entry + 0.26, 1.5, 0.06), (entry + 0.31, 1.62, 0.115), IRON, on['right'], soft=True)
 house.lamp(on['right'], ENTRY[0] - 0.32, 2.02, IRON)
 # Two slabs of stone up to the door.
 z0, z1 = -ENTRY[1], -ENTRY[0]
-house.box((W / 2 - 0.1, -0.3, z0 - 0.2), (W / 2 + 1.15, 0.2, z1 + 0.22), STONE[1], bevel=0.03, top=STONE[3])
-house.box((W / 2 - 0.08, -0.28, z0 - 0.08), (W / 2 + 0.66, 0.43, z1 + 0.1), STONE[0], bevel=0.03, top=STONE[3])
+house.box((W / 2 - 0.1, -0.3, z0 - 0.2), (W / 2 + 1.15, 0.2, z1 + 0.22), FIELD[0], bevel=0.03, top=FIELD[1])
+house.box((W / 2 - 0.08, -0.28, z0 - 0.08), (W / 2 + 0.66, 0.43, z1 + 0.1), FIELD[3], bevel=0.03, top=FIELD[1])
 
 # The corner boards.
 for sx in (-1, 1):
@@ -110,62 +92,20 @@ for sx in (-1, 1):
         x, z = sx * W / 2, sz * D / 2
         house.box((x - 0.075, FLOOR - 0.03, z - 0.075), (x + 0.075, EAVE, z + 0.075), WHITE)
 
-# --- The roof: boards, birch bark showing pale at their edge, and turf on that ------------------------------------
-boards = house.gable_roof(D, W, EAVE - 0.02, RIDGE - 0.02, [BARK], 1, axis='x', over=0.5, ends=0.3, pieces=1, thick=0.045, step=0,
-                          under=UNDER, edge=BARK)
-turf = house.gable_roof(D, W, EAVE, RIDGE, TURF, 4, axis='x', over=0.36, ends=0.3, pieces=4, thick=0.27, step=0.012, under=UNDER,
-                        edge=EARTH, salt=3)
-# The boards up the gables that keep the turf in, crossing over the ridge.
-house.barge(turf, WHITE, high=0.31, thick=0.045, up=0.05, foot=0.17)
-for at, way in ((turf['start'], -1), (turf['end'], 1)):
-    peak = at + turf['along'] * way * 0.0125
-    peak.y += turf['top'] - 0.14
-    for down in turf['down']:
-        house.beam(tuple(peak), tuple(peak - down * 0.5), 0.045, 0.2, WHITE, soft=False)
-# The log along each eave that keeps it from sliding off, and the hooks the log lies in.
-for down in turf['down']:
-    out = turf['along'].cross(down)
-    out = -out if out.y < 0 else out
-    foot = turf['start'] + down * (turf['reach'] + 0.065) + out * 0.113
-    house.pipe([foot + turf['along'] * 0.06, foot + turf['along'] * (turf['length'] - 0.06)], 0.085, LOG, sides=6)
-    for k in range(4):
-        hook = turf['start'] + turf['along'] * (turf['length'] * (k + 0.5) / 4) + down * (turf['reach'] + 0.14)
-        house.beam(tuple(hook - out * 0.02), tuple(hook + out * 0.2), 0.06, 0.05, toned(LOG, 0.8), up=tuple(down), soft=False)
-# The long grass along the ridge, against the sky.
-top = Place((-W / 2 - 0.26, RIDGE + turf['top'] - 0.07, 0), (1, 0, 0))
-long = W + 0.52
-blades = [(0, 0), (long, 0)]
-TEETH = 20
-for k in range(TEETH + 1):
-    u = long * (1 - k / TEETH)
-    blades.append((u, 0.07 + 0.05 * chance(k, 1)))
-    if k < TEETH:
-        blades.append((u - long * (0.35 + 0.3 * chance(k, 2)) / TEETH, 0.17 + 0.17 * chance(k, 3)))
-house.plate(top, blades, -0.07, 0.07, GRASS)
+# --- The roof: turf on boards and birch bark, held in by boards up the gables and a log along each eave ------------
+turf = turfed(house, D, W, EAVE, RIDGE, TURF, WHITE, bark=BARK, earth=EARTH, under=UNDER, log=LOG, grass=GRASS)
 
 # The chimney, of stone, behind the ridge.
 CHIMNEY = (-0.9, -0.6, 4.88)
 house.chimney(CHIMNEY[0], CHIMNEY[1], 3.2, CHIMNEY[2], 0.56, 0.56, STONE[0], STONE[2])
 
-# --- The footing of dry stone, deep enough for ground that falls away, and a bench in front -----------------------
-house.box((-W / 2 - 0.02, -1.3, -D / 2 - 0.02), (W / 2 + 0.02, FLOOR, D / 2 + 0.02), toned(STONE[2], 0.55))
-
-
-def stones(sizes, lay, salt):
-    """A row of stones of these lengths along one side: `lay(from, to, out, top)` sets one."""
-    at = -sum(sizes) / 2
-    for k, size in enumerate(sizes):
-        lay(at + 0.015, at + size - 0.015, 0.05 + 0.08 * chance(k, salt), FLOOR - 0.05 * chance(k, salt, 1), STONE[int(chance(k, salt, 2) * 4)],
-            -0.35 - 0.01 * (k + salt * 0.37))
-        at += size
-
-
-stones([1.1, 0.8, 1.28, 0.92, 1.15, 0.85, 1.34], lambda a, b, out, top, tone, low: house.box((a, low, D / 2 - 0.2), (b, top, D / 2 + out), tone, soft=True), 1)
-stones([1.5, 1.2, 1.64, 1.3, 1.8], lambda a, b, out, top, tone, low: house.box((a, low, -D / 2 - out), (b, top, -D / 2 + 0.2), tone, soft=True), 2)
-for side in (-1, 1):
-    # Between the ends of the rows in front and behind, which turn the corners.
-    stones([1.2, 0.9, 1.3, 1.14], lambda a, b, out, top, tone, low: house.box(
-        (min(side * (W / 2 - 0.2), side * (W / 2 + out)), low, a), (max(side * (W / 2 - 0.2), side * (W / 2 + out)), top, b), tone, soft=True), 3 + side)
+# --- The footing of field stones laid dry, deep enough for ground that falls away, and a bench in front ----------
+house.box((-W / 2 - 0.02, -1.3, -D / 2 - 0.02), (W / 2 + 0.02, FLOOR, D / 2 + 0.02), toned(FIELD[5], 0.6))
+foot = [(-W / 2 - 0.02, D / 2 + 0.02), (W / 2 + 0.02, D / 2 + 0.02), (W / 2 + 0.02, -D / 2 - 0.02), (-W / 2 - 0.02, -D / 2 - 0.02)]
+# Round from the front: the ground is highest behind the house, where one course shows, set deep. Elsewhere small
+# stones lie on bigger ones that stand in the ground, so that none hangs over a hollow in it.
+LAID = []
+stone_foot(house, foot, FLOOR - 0.005, lambda wall: [0.78] if wall == 2 else [0.36, 0.62], FIELD, salt=1, size=0.58, pairs=0.5, laid=LAID)
 
 house.box((PAIR - 0.8, 0.4, D / 2 + 0.22), (PAIR + 0.8, 0.46, D / 2 + 0.56), SEAT)
 for u in (PAIR - 0.62, PAIR + 0.62):
@@ -175,15 +115,20 @@ body = house.node('house')
 bake_shade([painted, body], reach=1.0, darkest=0.5)
 for node in (painted, body):
     darken_low(node, 0.3, 1.6, 0.08)
-print('NOTE', sum(len(f.vertices) - 2 for node in (painted, body) for f in node.data.polygons), 'chimney', CHIMNEY)
 
-# --- From far away ---------------------------------------------------------------------------------------------------
+# --- From far away: the walls with the shade under their eaves, the footing, the roof, the door, its step and the chimney,
+# each surface in the colour the house shows there ---------------------------------------------------------------------
 simple = House()
-simple.gabled(W + 0.1, D + 0.1, FLOOR, EAVE - 0.01, RIDGE - 0.01, PAINT[1], {}, axis='x')
-plain = simple.node('far.walls')
-simple.box((-W / 2 - 0.1, -1.3, -D / 2 - 0.1), (W / 2 + 0.1, FLOOR, D / 2 + 0.1), STONE[0])
-simple.gable_roof(D, W, EAVE, RIDGE, TURF[:1], 1, axis='x', over=0.45, ends=0.32, pieces=1, thick=0.3, step=0, under=UNDER, edge=WHITE)
-simple.box((CHIMNEY[0] - 0.3, 3.4, CHIMNEY[1] - 0.3), (CHIMNEY[0] + 0.3, CHIMNEY[2], CHIMNEY[1] + 0.3), STONE[0])
-bake_shade([plain, simple.node('far')], among=[painted, body], reach=1.0, darkest=0.5)
-
+simple.gabled(W + 0.1, D + 0.1, FLOOR - 0.03, EAVE - 0.01, RIDGE - 0.01, PAINT[1], {}, axis='x', levels=(EAVE - 0.35,))
+plain = far_node(simple, 'far.walls')
+foot_far(simple, LAID, FLOOR, -1.3, toned(FIELD[5], 0.6), blend(FIELD))
+simple.gable_roof(D, W, EAVE, RIDGE, [blend(TURF)], 1, axis='x', over=0.45, ends=0.32, pieces=1, thick=0.3, step=0, under=UNDER, edge=WHITE)
+simple.box((CHIMNEY[0] - 0.33, 3.4, CHIMNEY[1] - 0.33), (CHIMNEY[0] + 0.33, CHIMNEY[2], CHIMNEY[1] + 0.33), STONE[0])
+simple.box((CHIMNEY[0] - 0.155, CHIMNEY[2] - 0.05, CHIMNEY[1] - 0.155), (CHIMNEY[0] + 0.155, CHIMNEY[2] + 0.02, CHIMNEY[1] + 0.155), '#2b2724')
+# The long grass along the ridge, as one board of it.
+crown = RIDGE + 0.3 * math.cos(math.atan2(RIDGE - EAVE, D / 2))
+simple.box((-W / 2 - 0.26, RIDGE, -0.07), (W / 2 + 0.26, crown + 0.2, 0.07), GRASS)
+simple.box((ENTRY[0] + 0.09, FLOOR + 0.03, 0.02), (ENTRY[1] - 0.09, EAVE - 0.09, 0.1), DOOR, on['right'])
+simple.box((W / 2 - 0.1, -0.3, z0 - 0.2), (W / 2 + 1.15, 0.2, z1 + 0.22), FIELD[0])
+seen_as([plain, far_node(simple, 'far')], [painted, body], painted=[plain])
 export('prop', __file__)

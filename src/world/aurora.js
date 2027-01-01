@@ -36,6 +36,8 @@ const vertexShader = /* glsl */ `
     float sway = sin(uv.y * 2.2 + time * 0.13 + seed) * 0.03 * uv.y;
     vec3 p = vec3(sin(angle + sway) * r, y, -cos(angle + sway) * r);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    // As far off as anything can be: a mountain behind where a curtain hangs still stands before it.
+    gl_Position.z = 0.99999 * gl_Position.w;
   }
 `;
 

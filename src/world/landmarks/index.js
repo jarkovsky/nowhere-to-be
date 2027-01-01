@@ -129,6 +129,8 @@ import { separateMeshKinds } from '../build.js';
 import { setWindowNight } from '../windowlight.js';
 import { updateHearths } from '../hearths.js';
 import { FAR, NEAR } from '../later.js';
+import { hearModels, stillToCome } from '../models.js';
+import { placePacks } from '../placepacks.js';
 import { showStalks } from '../stalks.js';
 
 /** The light on whatever is driving through a tunnel at (x, z), and how far under cover it is: the mountain tunnel's, the rock town's, the old line's, the mine's or the roofed bridge's. */
@@ -241,6 +243,13 @@ export const fromStart = ({ x, z, radius }) =>
   Math.min(...[SPAWN, CAMP].map(start => Math.hypot(x - start.x, z - start.z))) - radius;
 
 /**
+ * Whether the landmark called `name`, which the census knows as `known`, is built once the game is under way, where
+ * the page has somewhere to leave it till then. The models that only such landmarks ask for are not fetched before
+ * the game can be played (see modelsThatWait), so this is asked wherever either is decided.
+ */
+export const waitsForPlay = (name, known) => !(known.returns && !laterByName(name)) && fromStart(known) >= FAR;
+
+/**
  * The sphere a group's meshes lie in, with how high they reach as its `top`, and `room` to spare
  * for the parts of it that move about.
  * Meshes drawn many times over count by where each stands now. What still lies at the middle of the
@@ -315,7 +324,15 @@ export function* reachSlices(group, room = true) {
  * show() takes those out of view out of the scene, and update() leaves alone those too far
  * off to be made out at all.
  */
-function* landmarkSlices(scene, obstacles, later = null, census = compiled?.landmarks) {
+function* landmarkSlices(
+  scene,
+  obstacles,
+  later = null,
+  census = compiled?.landmarks,
+  { packs = placePacks, heard = null } = {},
+) {
+  // A place that was waiting for its models is looked at again once they have come.
+  if (later) packs.whenHere(() => later.look());
   /** Each landmark's group, the sphere it lies in, whether it is near enough to be made out and whether it is in the scene. */
   const places = {};
   const occluders = [];
@@ -342,8 +359,15 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
     scene.add(group);
     group.visible = false;
     const before = obstacles.length;
+    // For the census, which models it asks for as it is built: nothing else is built meanwhile.
+    const asked = heard && new Set();
+    const others = asked && hearModels(model => asked.add(model));
     let result = build(group, obstacles);
     if (inSlices(result)) result = yield* result;
+    if (asked) {
+      hearModels(others);
+      heard.set(name, asked);
+    }
     yield name;
     group.userData.obstacles = obstacles.slice(before);
     if (result?.shelters) shelters.push(...result.shelters);
@@ -369,9 +393,9 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
   const make = (name, build, roams, sight) => runToEnd(making(name, build, roams, sight));
   const own = (name, build, roams = 0, sight = SIGHT) => {
     const known = later && census?.[name];
-    if (!known || (known.returns && !laterByName(name)) || fromStart(known) < FAR) {
-      return make(name, build, roams, sight);
-    }
+    if (!known || !waitsForPlay(name, known)) return make(name, build, roams, sight);
+    // The models that only places like this one ask for come in packs of their own, and it is not begun before they are here.
+    const needs = packs.needs(known.models);
     // What the building gives back is filled in once it is built; until then the place is out of sight.
     const result = {};
     const sphere = new THREE.Sphere(new THREE.Vector3(known.x, 0, known.z), known.radius);
@@ -384,8 +408,14 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
       // One seen from further off from some places than others is there by NEAR, and is built while
       // the page is idle long before the car can reach those places.
       near: typeof sight === 'function' ? NEAR : Math.min(sight, NEAR),
+      needs,
+      ready: () => packs.ready(needs),
       // Built a slice at a time once the game is under way, as the landmark's own building allows.
       *build() {
+        // A pack that was published again after this page was loaded is taken as it is now (see placepacks.js). If a
+        // model this place asks for no longer comes in it, there is nothing to build the place from: it is left out.
+        const gone = (known.models ?? []).filter(stillToCome);
+        if (gone.length) throw new Error(`its pack came without ${gone.join(', ')}`);
         Object.assign(result, yield* making(name, build, roams, sight, separateMeshKinds));
         if (result.occluders) occluders.push(...result.occluders);
         if (result.roofs) roofs.push(...result.roofs);
@@ -904,10 +934,11 @@ function* landmarkSlices(scene, obstacles, later = null, census = compiled?.land
 
 /**
  * Builds every landmark all at once, as the tests and the tools want them. Given `later` (see
- * later.js) and `census` (see landmarkCensus), those far from the start are left in `later`.
+ * later.js) and `census` (see landmarkCensus), those far from the start are left in `later`, each until the
+ * `packs` its models come in are here (see placepacks.js).
  */
-export const buildLandmarks = (scene, obstacles, later = null, census = undefined) =>
-  runToEnd(landmarkSlices(scene, obstacles, later, census));
+export const buildLandmarks = (scene, obstacles, later = null, census = undefined, packs = undefined) =>
+  runToEnd(landmarkSlices(scene, obstacles, later, census, { packs }));
 
 /**
  * Builds the landmarks a few at a time, waiting for `between(name)` after each few. Given `later`
@@ -919,16 +950,41 @@ export const buildLandmarksInSlices = (scene, obstacles, between, later = null) 
 
 /**
  * Where each landmark lies, by name: the middle and radius of the sphere it reaches to and whether
- * its building gives anything back. Worked out when the game is built (see scripts/world.mjs), so
- * the page knows which landmarks lie far from the start before it builds them.
+ * its building gives anything back, and the `models` it asked for as it was built (see models.js), if any.
+ * Worked out when the game is built (see scripts/world.mjs), so the page knows which landmarks lie far from
+ * the start before it builds them, and which models each of those can't be built without. The models of a
+ * landmark that is left out of it, as it reaches everywhere, are added to `asked`.
  */
-export function landmarkCensus() {
-  const { places } = buildLandmarks(new THREE.Scene(), []);
+export function landmarkCensus(asked = new Set()) {
+  const heard = new Map();
+  const { places } = runToEnd(landmarkSlices(new THREE.Scene(), [], null, undefined, { heard }));
   const census = {};
   for (const [name, { sphere, returns }] of Object.entries(places)) {
-    if (!Number.isFinite(sphere.radius)) continue;
+    if (!Number.isFinite(sphere.radius)) {
+      for (const model of heard.get(name)) asked.add(model);
+      continue;
+    }
     const round = value => Math.round(value * 10) / 10;
     census[name] = { x: round(sphere.center.x), z: round(sphere.center.z), radius: round(sphere.radius), returns };
+    if (heard.get(name).size) census[name].models = [...heard.get(name)].sort();
   }
   return census;
+}
+
+/**
+ * The models that need not be fetched before the game can be played, going by what was heard as the world was built
+ * for `census`: each by its name, with the landmarks that asked for it, every one of which waits for the game to be
+ * under way. One that anything else asked for is not among them: a landmark built before the start, or whatever
+ * is in `asked`, the models asked for outside the building of any landmark the census knows, as the code was loaded
+ * for one. What nobody was heard asking for is not among them either. scripts/modelpack.mjs goes by this, and by
+ * where each name is written.
+ */
+export function modelsThatWait(census, asked = new Set()) {
+  const askers = new Map();
+  for (const [name, { models = [] }] of Object.entries(census))
+    for (const model of models) askers.set(model, [...(askers.get(model) ?? []), name]);
+  const waiting = {};
+  for (const [model, names] of [...askers].sort(([a], [b]) => (a < b ? -1 : 1)))
+    if (!asked.has(model) && names.every(name => waitsForPlay(name, census[name]))) waiting[model] = names.sort();
+  return waiting;
 }
