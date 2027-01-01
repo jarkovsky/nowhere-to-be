@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import './dom.js';
 import { landPack, landPacks as packsPlugin, stampedPack } from '../scripts/landpacks.mjs';
 import { closedIds, landIds, ownModels, packedModels, whoNames } from '../scripts/modelpack.mjs';
+import { placePack, placePackIds } from '../scripts/placepacks.mjs';
 import { sources } from '../scripts/sources.mjs';
 import { compiledWorldFile } from '../scripts/world.mjs';
 import { VEHICLES } from '../src/core/journal.js';
@@ -20,10 +21,12 @@ import { pack, unpack } from '../src/world/pack.js';
 
 /**
  * The most that may be fetched before the game can be played, in bytes: the world and the models, as they were
- * when the lands got their packs, and a tenth more. A model that only a far land uses doesn't belong there
- * (see ownModels in scripts/modelpack.mjs).
+ * when the lands got their packs, and a tenth more, less the three megabytes the models' share came down by when
+ * the places built after the start got packs of their own (see placepacks.test.js), and the vehicles nobody sees
+ * or drives at the very start theirs (see vehiclepacks.test.js). A model that only a far land uses doesn't belong
+ * there (see ownModels in scripts/modelpack.mjs).
  */
-const START = 12.1e6;
+const START = 8.9e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ids = await landIds(root);
@@ -31,6 +34,8 @@ const own = await ownModels(root);
 const start = { world: await readFile(await compiledWorldFile(root)), models: await packedModels(root) };
 const files = { 'models.bin': start.models };
 for (const id of ids) files[`land-${id}.bin`] = await landPack(root, id);
+// And the packs of the places built after the start, for where everything is built at once (see placepacks.test.js).
+for (const id of await placePackIds(root)) files[`pack-${id}.bin`] = await placePack(root, id);
 
 const fetched = [];
 /** Whether what is fetched arrives, or the network is gone. */
@@ -44,12 +49,14 @@ globalThis.fetch = async address => {
     ok: Boolean(bytes),
     status: bytes ? 200 : 404,
     statusText: '',
-    arrayBuffer: async () => bytes.slice().buffer,
+    // The file's own bytes and no more: a small one's lie in a larger buffer.
+    arrayBuffer: async () => new Uint8Array(bytes).buffer,
   };
 };
 document.baseURI = 'http://localhost/';
 globalThis.__MODEL_PACK__ = 'models.bin';
 globalThis.__LAND_PACKS__ = 'land-*.bin';
+globalThis.__PLACE_PACKS__ = 'pack-*.bin';
 // Whatever asks for a model that isn't here says so on the console.
 const wrong = [];
 console.error = (...what) => wrong.push(what.join(' '));
@@ -61,6 +68,7 @@ const { farField } = await import('../src/world/farfields.js');
 const { terrainHeight } = await import('../src/world/terrain.js');
 const { FETCHED, GONE, COMING, createFarLands } = await import('../src/world/farbuild.js');
 const { createLandPacks, landPacks } = await import('../src/world/landpacks.js');
+const { placePacks } = await import('../src/world/placepacks.js');
 const { createShadowMaps } = await import('../src/world/shadows.js');
 const { buildScenery } = await import('../src/world/scenery.js');
 const { buildLandmarks } = await import('../src/world/landmarks/index.js');
@@ -175,7 +183,11 @@ test("a land's own models are asked for in its own files, by name, and nowhere e
   }
 });
 
-test('the rest of the game is built and stood in with no pack fetched, and asks for no model of a land', () => {
+test('the rest of the game is built and stood in with no pack of a land fetched, and asks for no model of a land', async () => {
+  // Built all at once, as here, the places that wait in a page have their models fetched first.
+  assert.equal(await placePacks.all(), true);
+  const before = [...fetched];
+  assert.ok(before.every(name => name === 'models.bin' || name.startsWith('pack-')));
   const scene = new THREE.Scene();
   const { obstacles } = buildScenery(scene);
   buildLandmarks(scene, [...obstacles]);
@@ -189,7 +201,7 @@ test('the rest of the game is built and stood in with no pack fetched, and asks 
     lands.near(x, z);
     assert.ok(!lands.waiting(x, z));
   }
-  assert.deepEqual(fetched, ['models.bin']);
+  assert.deepEqual(fetched, before);
   assert.deepEqual(wrong, []);
 });
 

@@ -974,6 +974,25 @@ body.touch .keys {
   background: var(--paper-deep);
 }
 
+/* The ring the play button has while the world is built, on the tile of a vehicle that is still on its way. */
+.vehicle-tiles .coming {
+  box-sizing: border-box;
+  height: 52%;
+  aspect-ratio: 1;
+  border: 5px solid var(--paper-deep);
+  border-top-color: #e8813a;
+  border-radius: 50%;
+  animation: spin 1.3s linear infinite;
+}
+.vehicle-tiles button:disabled {
+  cursor: progress;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vehicle-tiles .coming {
+    animation-duration: 5s;
+  }
+}
+
 /* The rainbow paint changes colour as the car drives, and so do its pictures. */
 @media (prefers-reduced-motion: no-preference) {
   .vehicle-tiles img.rainbow {
