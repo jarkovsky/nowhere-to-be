@@ -69,7 +69,7 @@ const shapeOf = (mesh, geometry) => mesh?.userData.asItStands?.() ?? geometry;
 function trianglesOf(geometry) {
   const { position } = geometry.attributes;
   const { index } = geometry;
-  const count = index ? index.count : position.count;
+  const count = Math.min(index ? index.count : position.count, geometry.drawRange.count);
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     const v = index ? index.getX(i) : i;

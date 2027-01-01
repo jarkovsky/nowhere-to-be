@@ -103,7 +103,7 @@ test('only the limbs of a crowd that are on show are drawn', () => {
     const { start, count } = geometry.drawRange;
     const corners = geometry.index.array.subarray(start, start + count);
     assert.equal(new Set(corners).size, count, 'a corner is drawn twice');
-    assert.equal(crowd.mesh.userData.asItStands().attributes.position.count, count);
+    assert.equal(crowd.mesh.userData.asItStands().drawRange.count, count);
     return count;
   };
   assert.equal(drawn(0, 0), near * 2);
@@ -145,7 +145,7 @@ test('a crowd that moves sends where its joints are and nothing else, and only w
   // Too far off for anyone to be seen to move, once they are in their far shapes.
   assert.ok(frame(1000, 2)());
   assert.ok(!frame(1000, 3)());
-  assert.ok(frame(5, 2)());
+  assert.ok(frame(5, 4)());
 });
 
 test('whoever is far off in a crowd is drawn with the limbs of their far shape, turned as their own are', () => {

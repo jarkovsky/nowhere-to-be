@@ -178,26 +178,15 @@ export function createRig(geometries, { material, castShadow = true, receiveShad
   }
 
   function asItStands() {
-    const order = [];
-    const at = [];
-    const turned = [];
+    const geometry = merged.clone();
+    const { position, normal } = geometry.attributes;
     const turn = new THREE.Matrix3();
-    let last = null;
     everyCorner((corner, i, matrix) => {
-      order.push(i);
-      at.push(corner.x, corner.y, corner.z);
+      position.setXYZ(i, corner.x, corner.y, corner.z);
       if (!smooth) return;
-      const joint = merged.attributes.joint.getX(i);
-      if (joint !== last) turn.getNormalMatrix(matrix);
-      last = joint;
-      turned.push(...corner.fromBufferAttribute(merged.attributes.normal, i).applyMatrix3(turn).normalize());
+      corner.fromBufferAttribute(normal, i).applyMatrix3(turn.getNormalMatrix(matrix)).normalize();
+      normal.setXYZ(i, corner.x, corner.y, corner.z);
     });
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-    if (smooth) geometry.setAttribute('normal', new THREE.Float32BufferAttribute(turned, 3));
-    const { color } = merged.attributes;
-    const colors = order.flatMap(i => [color.getX(i), color.getY(i), color.getZ(i)]);
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     return geometry;
   }
 
