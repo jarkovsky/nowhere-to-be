@@ -246,6 +246,8 @@ function drivePast(name, metres) {
       frame.calls += Array.isArray(material) ? geometry.groups.length : 1;
       frame.triangles += (corners / 3) * (object.isInstancedMesh ? object.count : 1);
     };
+    // As the renderer does: of what is drawn plainly from far off, one of its shapes is there.
+    scene.traverseVisible(object => object.isLOD && object.update(camera));
     scene.traverseVisible(add);
     // What casts into the wide shadow maps isn't in the scene, and is sent like the rest.
     for (const map of shadows.maps.slice(1)) scenery.casters(map).traverseVisible(add);

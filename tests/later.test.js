@@ -3,7 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { runInSlices, runToEnd } from '../src/core/slices.js';
-import { BEHIND_HILLS, buildLandmarks, fromStart, landmarkCensus } from '../src/world/landmarks/index.js';
+import {
+  BEHIND_HILLS,
+  ONLY_NEAR,
+  buildLandmarks,
+  fromStart,
+  landmarkCensus,
+  waitsForPlay,
+} from '../src/world/landmarks/index.js';
 import { FAR, NEAR, SOON, createLater } from '../src/world/later.js';
 import {
   CAMP,
@@ -285,8 +292,16 @@ test('the far landmarks are left for later, work without them meanwhile and are 
   assert.equal(waiting.length, later.count());
   assert.ok(waiting.length > 40, `${waiting.length} left for later`);
   for (const name of waiting)
-    assert.ok(fromStart(census[name]) >= FAR || BEHIND_HILLS.has(name), `${name} is near the start`);
-  for (const name of BEHIND_HILLS) assert.ok(waiting.includes(name), `${name} waits`);
+    assert.ok(
+      fromStart(census[name]) >= FAR || BEHIND_HILLS.has(name) || ONLY_NEAR.has(name),
+      `${name} is near the start`,
+    );
+  for (const name of [...BEHIND_HILLS, ...ONLY_NEAR]) assert.ok(waiting.includes(name), `${name} waits`);
+  // And those drawn only from near by are not drawn from the start, nor from a good way round it.
+  for (const name of ONLY_NEAR) {
+    const [off, { sight }] = [fromStart(census[name]), landmarks.places[name]];
+    assert.ok(off > sight + 200, `${name} is drawn from ${sight} m, and the start is ${off.toFixed(0)} m off`);
+  }
   // From the start or the camp, the camera is never near enough to one that it must be built.
   for (const start of [SPAWN, CAMP]) {
     later.near(start.x, start.z);
@@ -409,6 +424,18 @@ test('a landmark is heard asking for its models every time it is built, not only
   assert.ok(Object.values(first).filter(({ models }) => models).length > 30, 'few places were heard at all');
   for (const [name, { models = [] }] of Object.entries(first))
     assert.deepEqual(again[name].models ?? [], models, `${name} was heard asking for other models the second time`);
+});
+
+test("the rock town's sandstone is asked for by no place that is there from the start", () => {
+  const asking = Object.entries(firstCensus()).filter(([, { models = [] }]) =>
+    models.some(name => name === 'rocktowers' || name === 'rockwalls'),
+  );
+  assert.ok(asking.length >= 10, `only ${asking.length} places ask for it`);
+  for (const [name, known] of asking)
+    assert.ok(
+      waitsForPlay(name, known),
+      `${name} is ${fromStart(known).toFixed(0)} m from the start, and does not wait`,
+    );
 });
 
 test('the biggest of the places left for later are built a slice at a time', () => {

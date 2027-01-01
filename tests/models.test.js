@@ -50,7 +50,17 @@ const LONG = [
   ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
   ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
   ...['loghotel', 'mountainhut'],
-  ...['craggate', 'cragkeep', 'cragpalace', 'damcrest'],
+  ...[
+    'craggate',
+    'cragkeep',
+    'cragpalace',
+    'damcrest',
+    'rocktowers',
+    'rockwalls',
+    'rockarch',
+    'rockpassage',
+    'shipwreck',
+  ],
 ];
 /** And what is a hundred metres and more: the container ship and the quay's gantry crane. */
 const GIANTS = ['boxship', 'portcrane'];

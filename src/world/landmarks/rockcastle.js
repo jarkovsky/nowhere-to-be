@@ -21,6 +21,9 @@ const LENGTH = 2.9;
 /** The lengths of wall between the two broken ends, over and over. */
 const WALLS = ['high', 'even', 'gap', 'even', 'low', 'high', 'low'];
 
+/** Where the footbridge's struts stand (see models/polebridge.py): how far from its middle, and how far to either side. */
+const STRUTS = { out: 3.2, half: 0.75 };
+
 /** The angle (from east, towards south) at which the track comes up on to the top. */
 function entryAngle() {
   const { castle, paths } = ROCKTOWN;
@@ -108,12 +111,19 @@ export function* rockCastleSlices(group, obstacles) {
       x: landing.x - Math.cos(towards) * landing.r * 0.75,
       z: landing.z - Math.sin(towards) * landing.r * 0.75,
     };
+    const along = Math.atan2(end.x - from.x, end.z - from.z);
+    const middle = { x: (from.x + end.x) / 2, z: (from.z + end.z) / 2 };
     building('polebridge').add(parts, {
-      x: (from.x + end.x) / 2,
+      ...middle,
       y: CASTLE_ROCK.top + 1.13,
-      z: (from.z + end.z) / 2,
-      ry: Math.atan2(end.x - from.x, end.z - from.z),
+      ry: along,
     });
+    // Its struts stand in the rock at either end, and a car can come by below.
+    for (const out of [-STRUTS.out, STRUTS.out]) {
+      const [x, z] = [middle.x + Math.sin(along) * out, middle.z + Math.cos(along) * out];
+      const [dx, dz] = [Math.cos(along) * STRUTS.half, -Math.sin(along) * STRUTS.half];
+      obstacles.push({ ax: x - dx, az: z - dz, bx: x + dx, bz: z + dz, radius: 0.5 });
+    }
   }
   group.add(parts.mesh());
 

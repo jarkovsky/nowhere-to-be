@@ -7,6 +7,9 @@ import { createRide, fitRide, stepRide } from '../src/core/ride.js';
 import { createTrailerState, stepTrailer, swingClear } from '../src/core/trailer.js';
 import { createCar } from '../src/vehicles/car.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
+import { model as modelFile } from '../src/world/models.js';
+import { PERCHES, rockPlants } from '../src/world/rockplants.js';
+import { drySandstoneMaterial, sandstoneMaterial } from '../src/world/landmarks/rockstone.js';
 import { buildLandmarks, insideTunnel } from '../src/world/landmarks/index.js';
 import { ROCKTOWN, STALL_ZONES, TRACKS, WINCH_ANCHORS, GRAVEL_HALF_WIDTH } from '../src/world/layout.js';
 import { createPath, headingOf } from '../src/world/path.js';
@@ -27,8 +30,11 @@ import {
   TOWER_RADIUS,
   TUNNEL_AT,
   clearOfWays,
+  footOf,
   nearestBetween,
   rockTaken,
+  ropeBridgeTowers,
+  stretchOf,
   trapsBetween,
 } from '../src/world/rockplan.js';
 import { drivingHeight, terrainHeight } from '../src/world/terrain.js';
@@ -172,23 +178,75 @@ test('the rock town has its sandstone: towers 8 to 28 m tall and 4 to 9 m across
   }
 });
 
-test('every piece is a solid in the world, and the districts are few draw calls with a bounded number of triangles', () => {
+test('every piece is a solid in the world, and the rocks that stand together are few draw calls, far fewer triangles from far off', () => {
   const districts = [...new Set(pieces.map(p => p.district))];
-  let meshes = 0;
+  let [calls, afar] = [0, 0];
   for (const district of districts) {
     const place = landmarks.places[`rocks-${district}`];
     const mine = pieces.filter(p => p.district === district);
     assert.equal(place.group.userData.obstacles.length, mine.length, `${district}'s obstacles`);
-    const drawn = [];
-    place.group.traverse(o => o.isMesh && drawn.push(o));
-    assert.equal(drawn.length, 1, `${district} is one mesh`);
-    meshes += drawn.length;
-    const triangles = drawn[0].geometry.attributes.position.count / 3;
-    assert.ok(triangles < 40000, `${district}: ${triangles} triangles`);
+    const count = root => {
+      let [meshes, triangles] = [0, 0];
+      root.traverse(o => {
+        if (!o.isMesh) return;
+        meshes++;
+        const { index, attributes } = o.geometry;
+        triangles += ((index ?? attributes.position).count / 3) * (o.isInstancedMesh ? o.count : 1);
+      });
+      return { meshes, triangles };
+    };
+    const groups = [];
+    place.group.traverse(o => o.isLOD && groups.push(o));
+    // From far off all of a broad stretch is one mesh, of the same simple shapes as its groups have.
+    for (const { levels } of groups.filter(({ name }) => name.startsWith('rocks-'))) {
+      const [close, far] = levels.map(({ object }) => object);
+      const plain = close.children.reduce((sum, { levels: own }) => sum + count(own[1].object).triangles, 0);
+      assert.ok(close.children.every(({ isLOD }) => isLOD) && far.isMesh);
+      assert.equal(count(far).triangles, plain, `${district} is not the same from further off`);
+      for (const own of close.children)
+        assert.ok(
+          levels[1].distance >= own.levels[1].distance + own.position.length() - 1e-6,
+          `${district} is drawn plainly from nearer by as a whole than in parts`,
+        );
+    }
+    afar += place.group.children.length;
+    for (const { levels } of groups.filter(({ name }) => name.startsWith('rock-'))) {
+      assert.equal(levels.length, 2, `${district} has rocks that are never drawn plainly`);
+      assert.ok(levels[1].distance >= 120, `${district} is drawn plainly from ${levels[1].distance.toFixed(0)} m`);
+      const [near, far] = levels.map(({ object }) => count(object));
+      assert.ok(near.meshes === 1 && far.meshes === 1, `${district}: ${near.meshes} near, ${far.meshes} far`);
+      assert.ok(near.triangles < 40000, `${district}: ${near.triangles} triangles near by`);
+      assert.ok(far.triangles < near.triangles / 4, `${district}: ${far.triangles} triangles from far off`);
+      calls++;
+    }
   }
-  assert.ok(meshes <= 14, `${meshes} districts`);
+  assert.ok(calls <= 60 && afar <= 30, `${calls} groups of rocks, ${afar} from far off`);
   for (const [key, place] of Object.entries(landmarks.places)) {
     if (key.startsWith('rocks-')) assert.ok(Number.isFinite(place.sphere.radius), `${key} drops out of view`);
+  }
+});
+
+test('what grows on the rocks stands on them, and not in the way of the bridges', () => {
+  const files = { passage: 'rockpassage', 'tower.broad': 'rockstacks', 'tower.low': 'rockstacks' };
+  const ray = new THREE.Raycaster();
+  for (const [node, perches] of Object.entries(PERCHES)) {
+    const file = files[node] ?? (node.startsWith('wall') ? 'rockwalls' : 'rocktowers');
+    const rock = new THREE.Mesh(modelFile(file).node(node).geometry);
+    for (const [x, y, z] of perches) {
+      ray.set(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0));
+      const [hit] = ray.intersectObject(rock);
+      assert.ok(hit, `${node} has nothing under the plant at ${x}, ${z}`);
+      const off = 60 - hit.distance - y;
+      assert.ok(Math.abs(off) < 0.25, `a plant on ${node} is ${off.toFixed(2)} m out of its place at ${x}, ${z}`);
+    }
+  }
+  const plants = rockPlants();
+  const count = kind => plants.filter(plant => plant.kind === kind).length;
+  assert.ok(count('pine') > 150 && count('birch') > 80, `${count('pine')} pines and ${count('birch')} birches`);
+  for (const end of [...ropeBridgeTowers(), pieces.find(piece => piece.landing)]) {
+    const top = footOf(end) + TOWER_HEIGHT[end.shape] * stretchOf(end)[1];
+    const near = plants.filter(({ x, y, z }) => Math.hypot(x - end.x, z - end.z) < 2.5 && y > top - 5);
+    assert.equal(near.length, 0, `${near.length} plants where a bridge ends`);
   }
 });
 
@@ -339,8 +397,10 @@ test('the tunnel of rock: 22 m of roof over the track, walls that are solid, wid
   const outside = loop.at(TUNNEL_AT - 30);
   assert.ok(!insideTunnel(outside.x, outside.z), 'and not out in the open');
   const group = landmarks.places.rocktunnel.group;
-  const roof = [];
-  group.traverse(o => o.isMesh && roof.push(o));
+  const levels = [];
+  group.traverse(o => o.isLOD && levels.push(...o.levels));
+  assert.equal(levels.length, 2, 'it is drawn plainly from far off');
+  const roof = levels[0].object.children;
   // The rock open to the rain, and the walls and the slabs' undersides inside, which stay dry.
   assert.equal(roof.length, 2);
   assert.ok(
@@ -376,7 +436,7 @@ test('the tunnel of rock: 22 m of roof over the track, walls that are solid, wid
       raycaster.set(new THREE.Vector3(x, floor + 1.2, z), new THREE.Vector3(0, 1, 0));
       const hit = raycaster.intersectObjects(roof, false)[0];
       assert.ok(hit, `no roof over ${across} m across at ${along}`);
-      assert.equal(hit.object.material, dryRockMaterial, `the roof is dry ${across} m across at ${along}`);
+      assert.equal(hit.object.material, drySandstoneMaterial, `the roof is dry ${across} m across at ${along}`);
       assert.ok(
         hit.distance > 4,
         `the roof is ${hit.distance.toFixed(1)} m over the floor, ${across} m across at ${along}`,
@@ -477,13 +537,21 @@ test("in the rain the boulders, the cliffs and the quarry's faces and blocks get
   };
   assert.ok(wets(rockMaterial), 'the rock');
   assert.ok(!wets(dryRockMaterial), 'the rock under cover');
-  // The boulders all over the world, the cliffs and the rock town's towers are drawn with it.
+  assert.ok(wets(sandstoneMaterial), 'the sandstone');
+  assert.ok(!wets(drySandstoneMaterial), 'the sandstone under cover');
+  // The boulders all over the world and the cliffs are drawn with it, and the rock town with its own.
   const rock = [];
   scene.traverse(mesh => mesh.isMesh && mesh.material === rockMaterial && rock.push(mesh));
-  assert.ok(rock.length > 20, `${rock.length} meshes of rock`);
+  const sandstone = [];
+  scene.traverse(mesh => mesh.isMesh && mesh.material === sandstoneMaterial && sandstone.push(mesh));
+  assert.ok(
+    rock.length > 15 && sandstone.length > 60,
+    `${rock.length} meshes of rock, ${sandstone.length} of sandstone`,
+  );
   for (const name of ['waterfall', 'beckfalls', 'rocktunnel']) {
     const found = [];
-    landmarks.places[name].group.traverse(mesh => mesh.isMesh && mesh.material === rockMaterial && found.push(mesh));
+    const wet = name === 'rocktunnel' ? sandstoneMaterial : rockMaterial;
+    landmarks.places[name].group.traverse(mesh => mesh.isMesh && mesh.material === wet && found.push(mesh));
     assert.ok(found.length > 0, `${name}: no wet rock`);
   }
   // The quarry's benches, its heap of blasted rock and its cut blocks, those on the wagon too.

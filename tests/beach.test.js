@@ -385,10 +385,13 @@ test('it is all cheap: few draw calls, seen no further than it can be made out, 
     place.group.traverse(o => {
       if (!o.isMesh) return;
       calls++;
-      const per = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      const { index, attributes, drawRange } = o.geometry;
+      // What it draws now: one with a far shape too holds both, and draws one of them.
+      const per = Math.min(index ? index.count : attributes.position.count, drawRange.count) / 3;
       triangles += per * (o.isInstancedMesh ? o.count : 1);
     });
   }
   assert.ok(calls <= 30, `${calls} meshes`);
-  assert.ok(triangles < 112500, `${Math.round(triangles)} triangles`);
+  // The wreck, the boat and the driftwood are models, and come to 2,400 more than they did built of blocks.
+  assert.ok(triangles < 116000, `${Math.round(triangles)} triangles`);
 });

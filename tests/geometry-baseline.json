@@ -51,7 +51,8 @@
   },
   "landmark.rockgate": {
     "gap-under at 840.4, 87.2, -250.3": "A boulder on the rim of the causeway, perched over the drop: the rim keeps the car from going over the edge.",
-    "one-sided at 712.2, 63.8, -243.5": "Over the arch, the fin's sides go down into the back of the arch and stop inside it, leaving the opening under it clear."
+    "one-sided at 712.4, 63.8, -243.6": "Over the arch, the fin's sides go down into the back of the arch and stop inside it, leaving the opening under it clear.",
+    "drive-in at 733.9, 58.5, -238.2": "The road through the arch: the check draws one outline round both of its feet, and the open way between them is inside that. Each foot is solid as broad and as deep as it is drawn."
   },
   "landmark.crash": {
     "gap-under at 313.1, 54.5, 607.3": "The wreck lies on its belly with its tail held up by the wheel under it, a wheel lies tilted beside it, and its torn-off wing bridges a dip in the meadow, as such things do where they come to rest.",
@@ -94,8 +95,12 @@
     "gap-under at 1043.2, 78.0, -2594.2": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
   },
   "landmark.rockfolk": {
-    "floating at 830.7, 72.8, -832.5": "The climbers and the one holding their rope: two of them hang on the face of a tower of the town, which is drawn as part of its district (rocks-town), and the rope and the bolt it hangs from are fixed to the rock too, so they touch nothing in this landmark.",
-    "floating at 819.1, 83.4, -834.3": "The rope bridge between two tower tops, high over the street: its ends are fixed to towers that are drawn as part of the town's district (rocks-town), not to anything in this landmark."
+    "floating at 819.4, 83.5, -834.3": "The rope bridge between two tower tops, high over the street: its ends are fixed to towers that are drawn as part of the town's district (rocks-town), not to anything in this landmark."
+  },
+  "landmark.rocks-scarp2": {
+    "roof-gap at 1040.9, 77.1, -820.2": "Rock on rock: the far shape of a wall of the scarp, where the low rock that closes its clefts at the back has its top under a ledge of the ones before it. Seen from 120 m and more.",
+    "roof-gap at 1133.8, 78.5, -747.5": "Rock on rock: the far shape of a wall of the scarp, where the low rock that closes its clefts at the back has its top under a ledge of the ones before it. Seen from 120 m and more.",
+    "roof-gap at 1163.0, 79.1, -729.5": "Rock on rock: the far shape of a wall of the scarp, where the low rock that closes its clefts at the back has its top under a ledge of the ones before it. Seen from 120 m and more."
   },
   "landmark.oldtunnel": {
     "gap-under at -572.0, 51.5, 942.8": "A portal's stone, or the stone siding a wagon stands on, is built into the sloping bank of the cutting, so the corners of its steps and coping hang over ground that falls away; the bank is solid right up to them.",
@@ -398,13 +403,13 @@
     "flicker at 1402.0, 63.8, 880.6": "The end of the gutter and the board along the gable lie in one face for a few centimetres at the corner of the eave."
   },
   "landmark.beachrocks": {
-    "gap-under at 1469.7, 45.1, 1194.7": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
-    "gap-under at 1434.2, 46.0, 1366.4": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
-    "gap-under at 1434.2, 46.1, 1366.4": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
-    "gap-under at 1434.4, 46.0, 1366.3": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
-    "gap-under at 1435.6, 45.9, 1366.9": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
-    "gap-under at 1456.8, 45.5, 1320.0": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are.",
-    "gap-under at 1438.6, 45.9, 1548.4": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are."
+    "gap-under at 1451.2, 45.3, 1112.7": "A bough or a root of a driftwood trunk, standing out from it over the sand, as on the real ones; the trunk itself is solid.",
+    "gap-under at 1472.5, 45.1, 1249.0": "A bough or a root of a driftwood trunk, standing out from it over the sand, as on the real ones; the trunk itself is solid.",
+    "gap-under at 1460.3, 45.6, 1322.9": "A bough or a root of a driftwood trunk, standing out from it over the sand, as on the real ones; the trunk itself is solid.",
+    "gap-under at 1470.2, 45.4, 1481.5": "A bough or a root of a driftwood trunk, standing out from it over the sand, as on the real ones; the trunk itself is solid.",
+    "gap-under at 1441.9, 45.8, 1548.3": "A bough or a root of a driftwood trunk, standing out from it over the sand, as on the real ones; the trunk itself is solid.",
+    "gap-under at 1433.8, 45.8, 1685.8": "A bough or a root of a driftwood trunk, standing out from it over the sand, as on the real ones; the trunk itself is solid.",
+    "gap-under at 1434.1, 46.2, 1366.1": "A ledge or a block of rock on the sloping shore, undercut by the sea at one corner as real ones are."
   },
   "landmark.beachcamp": {
     "gap-under at 1377.8, 46.6, 1048.7": "The camper van, from a model: the round of a tyre, inside the vehicle's own solid.",
@@ -440,47 +445,13 @@
     "sinks at 1456.8, 45.1, 1706.6": "The turtle: it moves, so what the car bumps into goes with it (see colliders in beachwild.js) rather than standing where it was built."
   },
   "landmark.rockbeach": {
-    "floating at 774.3, 53.2, -893.6": "found when the checks first reached this place: not looked at yet",
-    "floating at 774.3, 53.7, -893.7": "found when the checks first reached this place: not looked at yet",
-    "floating at 774.1, 52.3, -894.4": "found when the checks first reached this place: not looked at yet",
-    "floating at 774.1, 52.6, -894.4": "found when the checks first reached this place: not looked at yet",
-    "floating at 722.8, 51.6, -884.9": "found when the checks first reached this place: not looked at yet",
-    "floating at 721.2, 51.6, -884.6": "found when the checks first reached this place: not looked at yet",
-    "floating at 712.4, 51.3, -884.6": "found when the checks first reached this place: not looked at yet",
-    "floating at 699.3, 74.4, -904.2": "found when the checks first reached this place: not looked at yet",
-    "floating at 698.8, 74.2, -904.4": "found when the checks first reached this place: not looked at yet",
-    "floating at 698.8, 73.9, -905.1": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.9, 51.0, -897.5": "found when the checks first reached this place: not looked at yet",
-    "sinks at 733.0, 51.1, -891.5": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.9, 51.1, -892.0": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.8, 51.1, -892.6": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.7, 51.1, -893.1": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.6, 51.1, -893.7": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.5, 51.1, -894.2": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.4, 51.1, -894.7": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.3, 51.1, -895.3": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.2, 51.1, -895.8": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.1, 51.1, -896.4": "found when the checks first reached this place: not looked at yet",
-    "sinks at 732.0, 51.1, -896.9": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.9, 51.1, -897.4": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.8, 51.1, -898.0": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.7, 51.1, -898.5": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.6, 51.1, -899.1": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.5, 51.1, -899.6": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.4, 51.1, -900.2": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.3, 51.1, -900.7": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.2, 51.1, -901.2": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.1, 51.1, -901.8": "found when the checks first reached this place: not looked at yet",
-    "sinks at 731.0, 51.1, -902.3": "found when the checks first reached this place: not looked at yet",
-    "sinks at 730.9, 51.1, -902.9": "found when the checks first reached this place: not looked at yet",
-    "sinks at 730.8, 51.1, -903.4": "found when the checks first reached this place: not looked at yet",
-    "sinks at 743.2, 50.9, -891.5": "found when the checks first reached this place: not looked at yet",
-    "sinks at 733.8, 50.8, -900.0": "found when the checks first reached this place: not looked at yet",
-    "sinks at 733.7, 50.8, -901.1": "found when the checks first reached this place: not looked at yet",
-    "sinks at 734.0, 50.8, -899.0": "found when the checks first reached this place: not looked at yet",
-    "roof-gap at 761.8, 53.4, -889.2": "found when the checks first reached this place: not looked at yet",
-    "roof-gap at 765.1, 53.4, -888.1": "found when the checks first reached this place: not looked at yet",
-    "roof-gap at 767.8, 53.4, -890.3": "found when the checks first reached this place: not looked at yet"
+    "gap-under at 722.3, 51.2, -885.5": "A deckchair stands on the feet of its two frames: its canvas and the bars it hangs from are well over the sand.",
+    "gap-under at 721.5, 51.3, -885.4": "A deckchair stands on the feet of its two frames: its canvas and the bars it hangs from are well over the sand.",
+    "gap-under at 743.2, 51.1, -890.1": "The rowing boat pulled up on the sand lies on its keel and the turn of one bilge: the planking of its other side is clear of the sand.",
+    "gap-under at 733.5, 50.8, -900.4": "The rowing boat tied up at the jetty is afloat: the water bears it, not the ground.",
+    "gap-under at 734.1, 50.7, -900.5": "The rowing boat tied up at the jetty is afloat: the water bears it, not the ground.",
+    "sinks at 743.7, 51.3, -888.3": "Inside the rowing boat pulled up on the sand, whose solid keeps a car out.",
+    "sinks at 743.2, 51.2, -892.0": "Inside the rowing boat pulled up on the sand, whose solid keeps a car out."
   },
   "landmark.sandpit": {
     "floating at 784.7, 52.4, -905.3": "found when the checks first reached this place: not looked at yet",
@@ -1348,5 +1319,27 @@
     "gap-under at -40.0, 60.3, 1428.3": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water.",
     "gap-under at 129.8, 60.3, 1330.0": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water.",
     "gap-under at 130.1, 60.3, 1330.2": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water."
+  },
+  "landmark.rockarch": {
+    "drive-in at 733.7, 59.5, -238.4": "The road through the arch, as for the plain arch inside it (rockgate), which is what stops a car at the feet of this one."
+  },
+  "landmark.rocks-scarp3": {
+    "roof-gap at 1278.5, 79.4, -686.1": "Rock on rock: the far shape of a wall of the scarp, where the low rock that closes its clefts at the back has its top under a ledge of the ones before it. Seen from 120 m and more."
+  },
+  "landmark.rocks-heath0": {
+    "roof-gap at 679.2, 62.2, -992.4": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more.",
+    "roof-gap at 684.7, 63.6, -814.7": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more.",
+    "roof-gap at 685.1, 63.6, -814.2": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more.",
+    "roof-gap at 725.2, 62.4, -1038.4": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more.",
+    "roof-gap at 772.3, 58.2, -971.4": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more.",
+    "roof-gap at 772.5, 58.3, -971.9": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more.",
+    "roof-gap at 805.4, 62.7, -1022.6": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more."
+  },
+  "landmark.rocks-heath3": {
+    "roof-gap at 923.9, 61.0, -613.4": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more.",
+    "roof-gap at 924.5, 61.0, -614.2": "Rock on rock: the far shape of a mushroom rock, whose cap hangs out over its broad foot, as it is to. It is open from every side, and seen from 120 m and more."
+  },
+  "landmark.rocks-lake": {
+    "roof-gap at 759.6, 63.3, -990.1": "Rock on rock: the far shape of the balanced rock, a round block that touches the broad one under it in one place only. It is open from every side, and seen from 120 m and more."
   }
 }

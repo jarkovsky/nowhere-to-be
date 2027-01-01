@@ -66,6 +66,7 @@ export const ROUTES = {
     { path: L.NEWTOWN.streets.loopSouth, from: L.NEWTOWN.streets.loopSouth.length - 4, to: 20, side: 2 },
   ],
   harbour: L => [{ path: L.HARBOUR.road, from: 30, to: L.HARBOUR.road.length - 16, side: 2 }],
+  rocktown: L => [{ path: L.ROCKTOWN.paths.loop, from: 480, to: 1680, side: 0 }],
   beach: L => [
     { path: L.BEACH.road, from: 20, to: L.BEACH.road.length - 6, side: 2 },
     { path: L.BEACH.tracks.dunes, from: 8, to: L.BEACH.tracks.dunes.length - 10, side: 0 },

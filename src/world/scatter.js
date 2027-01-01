@@ -92,7 +92,7 @@ const bySlope = material => Boolean(material?.flatShading && 'MANY_CORNERS' in (
  * corner faces is let go of when `material` goes by the slope of each face instead (see shading.js).
  * Worked out a slice at a time (see core/slices.js).
  */
-function* shareCorners(geometry, material) {
+export function* shareCorners(geometry, material) {
   const flat = bySlope(material);
   const worked = sharing[Number(flat)];
   if (!worked.has(geometry)) worked.set(geometry, yield* withSharedCorners(geometry, flat));
