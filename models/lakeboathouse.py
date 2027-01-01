@@ -119,16 +119,26 @@ bake_shade([body], reach=0.55, darkest=0.6)
 darken_low(body, -0.3, 0.45, 0.28)
 
 # --- From far off --------------------------------------------------------------------------------------
+# The walls in the mean of the boards' tones and the roof in that of the shingles, wet at the foot like the
+# near shape's, and the way in as a dark plate on the lake gable.
+def mean(tones):
+    """The tone midway between `tones`."""
+    return '#%02x%02x%02x' % tuple(round(sum(int(tone[k:k + 2], 16) for tone in tones) / len(tones)) for k in (1, 3, 5))
+
+
+BOARD, SHINGLE = mean(BOARDS), mean(SHINGLES)
 simple = House()
-simple.box((-W - 0.04, FOOT, -LONG - 0.04), (W + 0.04, EAVE, 0.04), toned(BOARDS[0], 0.9))
+simple.box((-W - 0.04, FOOT, -LONG - 0.04), (W + 0.04, EAVE, 0.04), BOARD)
+simple.box((-MOUTH, FOOT + 0.02, -LONG - 0.06), (MOUTH, EAVE, -LONG - 0.02), INSIDE)
 over, ends = 0.5, 0.6
 for side in (-1, 1):
     eave = (side * (W + over), EAVE - over * STEEP)
     ring = [(0, RIDGE + 0.1), (eave[0], eave[1] + 0.1), (eave[0], eave[1]), (side * W, EAVE), (0, RIDGE)]
-    simple.loft([[(x, y, z) for x, y in ring] for z in (ends, -LONG - ends)], SHINGLES[0])
+    simple.loft([[(x, y, z) for x, y in ring] for z in (ends, -LONG - ends)], SHINGLE)
 for z in (0.02, -LONG - 0.02):
-    simple.loft([[(-W, EAVE - 0.02, z0), (W, EAVE - 0.02, z0), (0, RIDGE - 0.02, z0)] for z0 in (z - 0.02, z + 0.02)], toned(BOARDS[0], 0.9))
+    simple.loft([[(-W, EAVE - 0.02, z0), (W, EAVE - 0.02, z0), (0, RIDGE - 0.02, z0)] for z0 in (z - 0.02, z + 0.02)], BOARD)
 far = simple.node('far')
-bake_shade([far], reach=1.0, darkest=0.6)
+bake_shade([far], reach=0.55, darkest=0.6)
+darken_low(far, -0.3, 0.45, 0.28)
 
 export('prop', __file__)

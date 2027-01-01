@@ -62,10 +62,14 @@ stand = house.node('stand')
 bake_shade([boxes, stand], reach=0.3, darkest=0.5)
 darken_low(stand, 0.0, 0.12, 0.25)
 
-# From far off: the boxes as one block under the lid.
+# From far off: the boxes as one block, white as they are to take the same paint, on the stand as another and
+# under the lid.
 simple = House()
-simple.box((-HALF, 0.0, -HALF), (HALF, TOP, HALF), '#c9c2ac')
-simple.box((-HALF - 0.03, TOP, -HALF - 0.03), (HALF + 0.03, TOP + 0.075, HALF + 0.03), SHEET)
+simple.box((-HALF, FLOOR - 0.004, -HALF), (HALF, TOP + 0.004, HALF), toned(WHITE, 0.96))
+far_boxes = simple.node('far.boxes')
+simple.box((-HALF - 0.01, -0.06, -HALF - 0.02), (HALF + 0.01, FLOOR, HALF + 0.09), toned(TIMBER, 1.08))
+simple.box((-HALF - 0.03, TOP, -HALF - 0.03), (HALF + 0.03, TOP + 0.075, HALF + 0.03), SHEET, top=toned(SHEET, 1.2))
 far = simple.node('far')
-bake_shade([far], reach=0.4, darkest=0.6)
+bake_shade([far_boxes, far], reach=0.3, darkest=0.5)
+darken_low(far, 0.0, 0.12, 0.25)
 export('prop', __file__)

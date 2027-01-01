@@ -242,23 +242,62 @@ body = house.node('body')
 bake_shade([body], reach=1.3, darkest=0.52)
 darken_low(body, 0.0, 1.4, 0.1)
 
-# From far off: the same outline in the same colours, and nothing smaller than a post.
+# From far off: the same outline in the same colours, and nothing narrower than a stilt.
 simple = House()
 for x in ROWS_X:
     for z in ROWS_Z:
         upright(simple, x, z, -0.4, FLOOR - 0.2, 0.19, POST)
 simple.box((-W, FLOOR - 0.43, -D), (W, FLOOR, D), BEAM, top=DECK[1])
-simple.box((-W + 0.03, FLOOR, -D + 0.03), (ROOM_X, PLATE, ROOM_Z), BOARD)
-for x, z in POSTS:
-    upright(simple, x, z, FLOOR, PLATE, 0.13, POST)
+
+
+def wall_x(x, z0, z1, y0, y1):
+    return [(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)]
+
+
+def wall_z(z, x0, x1, y0, y1):
+    return [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+
+
+# The room as one solid, its walls broken at a metre as the near ones are: the shutters of the broad window are
+# white faces of it and the door a teal one, so that the glass set on it has nothing before it.
+X0, X1, Z0, Z1 = -W + 0.03, ROOM_X, -D + 0.03, ROOM_Z
+MID, LOW, HIGH, LINTEL = FLOOR + 1.0, FLOOR + 0.87, FLOOR + 1.9, FLOOR + 2.02
+SHUT = [MIDDLE_X + 0.55 + side * reach for side in (-1, 1) for reach in ((1.2, 0.78) if side < 0 else (0.78, 1.2))]
+DOOR_Z = (MIDDLE_Z + 0.52, MIDDLE_Z + 1.38)
+room = [([(X0, y, Z0), (X1, y, Z0), (X1, y, Z1), (X0, y, Z1)], BOARD) for y in (FLOOR, PLATE)]
+for y0, y1 in ((FLOOR, MID), (MID, PLATE)):
+    room += [(wall_x(X0, Z0, Z1, y0, y1), BOARD), (wall_z(Z0, X0, X1, y0, y1), BOARD)]
+room += [(wall_z(Z1, X0, X1, FLOOR, LOW), BOARD), (wall_z(Z1, X0, X1, HIGH, PLATE), BOARD)]
+for (x0, x1), tone in zip(zip([X0] + SHUT, SHUT + [X1]), (BOARD, WHITE, BOARD, WHITE, BOARD)):
+    room.append((wall_z(Z1, x0, x1, LOW, HIGH), tone))
+room += [(wall_x(X1, Z0, DOOR_Z[0], FLOOR, LINTEL), BOARD), (wall_x(X1, DOOR_Z[0], DOOR_Z[1], FLOOR, LINTEL), TEAL),
+         (wall_x(X1, DOOR_Z[1], Z1, FLOOR, LINTEL), BOARD), (wall_x(X1, Z0, Z1, LINTEL, PLATE), BOARD)]
+simple.solid(room)
+
+# The rail of the veranda, along the river and round both its ends.
 simple.box((-EDGE_X, FLOOR, EDGE_Z - 0.02), (EDGE_X, RAIL, EDGE_Z + 0.03), PALING[0])
 simple.box((EDGE_X - 0.02, FLOOR, -EDGE_Z), (EDGE_X + 0.03, RAIL, EDGE_Z), PALING[0])
+simple.box((-EDGE_X - 0.03, FLOOR, ROOM_Z + 0.01), (-EDGE_X + 0.02, RAIL, EDGE_Z - 0.03), PALING[0])
+for x, z in POSTS:
+    upright(simple, x, z, FLOOR, PLATE, 0.13, POST)
 for x in (-W + 0.07, W - 0.07):
     simple.loft([[(x + s, PLATE - 0.02, -D), (x + s, PLATE - 0.02, D), (x + s, RIDGE - 0.03, 0)] for s in (-0.05, 0.05)], BOARD)
-far_roof = simple.gable_roof(DEEP, WIDE, PLATE, RIDGE, FELT[:1], 1, over=OVER, ends=ENDS, axis='x', pieces=1, thick=0.09, step=0.0,
+simple.gable_roof(DEEP, WIDE, PLATE, RIDGE, FELT[:1], 1, over=OVER, ends=ENDS, axis='x', pieces=1, thick=0.09, step=0.0,
                   under=toned(BEAM, 1.15), edge=WHITE)
-simple.barge(far_roof, WHITE, high=0.2, thick=0.045, up=0.03)
-simple.loft([[(STEP_X + s, FLOOR, -D), (STEP_X + s, 0.0, -D - 3.3), (STEP_X + s, -0.3, -D - 3.3), (STEP_X + s, FLOOR - 0.3, -D)] for s in (-0.5, 0.5)], POST)
+
+# The steps: their two strings as they are, and every second board, twice as deep, so that they are open from
+# the front and shut from above as the near ones are.
+GOING, RISE = 3.28 / 12, FLOOR / 13
+for edge in (-1, 1):
+    x = STEP_X + edge * 0.505
+    squared(simple, (x, FLOOR - 0.07 - RISE * (-0.12 / GOING + 0.5), -D + 0.1), (x, FLOOR - 0.07 - RISE * (3.78 / GOING + 0.5), -D - 3.8), 0.05, 0.27, POST)
+for k in range(6):
+    y, z = FLOOR - RISE * (2 * k + 1.5), -D - 0.02 - GOING * (2 * k + 1)
+    simple.box((STEP_X - 0.48, y - 0.045, z - GOING - 0.02), (STEP_X + 0.48, y, z + GOING + 0.02), DECK[0])
+
+# The firewood under the room: the stack as one block, pale at the ends of its logs.
+simple.loft([[(-2.6, 0.0, z), (-0.36, 0.0, z), (-0.64, 0.76, z), (-2.32, 0.76, z)] for z in (-D + 0.25, -D + 0.75)], BARK[0], ends=toned(SPLIT, 0.92))
 far = simple.node('far')
-bake_shade([far], reach=1.3, darkest=0.6)
+bake_shade([far], reach=1.3, darkest=0.52)
+darken_low(far, 0.0, 1.4, 0.1)
 export('landmark', __file__)
