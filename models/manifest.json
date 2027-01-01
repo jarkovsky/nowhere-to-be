@@ -3738,6 +3738,19 @@
         { "name": "far.painted", "parent": null, "triangles": 40 }
       ]
     },
+    "mooringline": {
+      "kind": "prop",
+      "source": "1cb611e62ff8c5c9",
+      "file": "675f3e9d49553385",
+      "blender": "5.2.1",
+      "bytes": 11020,
+      "triangles": 194,
+      "far": 0,
+      "nodes": [
+        { "name": "span", "parent": null, "triangles": 66 },
+        { "name": "turns", "parent": null, "triangles": 128 }
+      ]
+    },
     "moose": {
       "kind": "animal",
       "source": "e93ece93e7ec9ab1",
@@ -4825,6 +4838,19 @@
         { "name": "wheel.fr", "parent": null, "triangles": 356 },
         { "name": "wheel.rl", "parent": null, "triangles": 392 },
         { "name": "wheel.rr", "parent": null, "triangles": 392 }
+      ]
+    },
+    "redtower": {
+      "kind": "prop",
+      "source": "b1889319816952fd",
+      "file": "f498869b2a2f1bf7",
+      "blender": "5.2.1",
+      "bytes": 148292,
+      "triangles": 2902,
+      "far": 630,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 630 },
+        { "name": "tower", "parent": null, "triangles": 2902 }
       ]
     },
     "rhino": {

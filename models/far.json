@@ -72,6 +72,7 @@
   "plough": { "apart": 0.55, "outline": 0.2 },
   "prospector": { "apart": 1.215, "outline": 0.608 },
   "pumpkin": { "apart": 0.035, "outline": 0.032 },
+  "redtower": { "apart": 0.387, "outline": 0.291 },
   "ridgetent/ends": { "apart": 0.12, "outline": 0.09 },
   "ridgetent/frame": { "apart": 0.059, "outline": 0.059 },
   "ridgetent/roof": { "apart": 0.029, "outline": 0.029 },

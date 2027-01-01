@@ -132,15 +132,30 @@ function rack(parts, obstacles, spot) {
  * to the side its piles and its bollards stand and how far in from an edge, how deep under the planks they end, and
  * how far its ramp reaches back and drops.
  */
-const STAGE = { bay: 2.2, pile: 0.8, bollard: 1.085, in: 0.18, deep: 3.6, ramp: 1.2, drop: 0.42 };
+const STAGE = { bay: 2.2, pile: 0.8, bollard: 1.085, in: 0.18, moor: 0.14, deep: 3.6, ramp: 1.2, drop: 0.42 };
 /** How high the jetty's planks are over the water, and how far back onto the beach its ramp reaches. */
 const JETTY = { deck: 0.9, ramp: 1.2 };
 
 /** What lies at the jetty: how far to its side and how far along it, and the paint of its hull. Bows to the shore but one. */
 const MOORED = [
-  { lx: -2.9, along: 13, hull: '#a5382b' },
-  { lx: 2.9, along: 22, hull: '#3f6f8f', out: true },
-  { lx: -2.9, along: 24, hull: '#4f7a5a' },
+  { lx: -2.9, along: 13, hull: '#a5382b', posts: [6.3, 17.9] },
+  { lx: 2.9, along: 22, hull: '#3f6f8f', out: true, posts: [17, 28.6] },
+  { lx: -2.9, along: 24, hull: '#4f7a5a', posts: [17.9, 29.5] },
+];
+/** The mooring posts on the jetty's edge between its ends: to which side and how far along. The two boats on the left share one. */
+const POSTS = [
+  [-1, 6.3],
+  [-1, 17.9],
+  [-1, 29.5],
+  [1, 17],
+  [1, 28.6],
+];
+/** How high up a post a line is made fast. */
+const TIED = 0.56;
+/** Where a fishing boat's lines come over its bulwark, at the bow and at the stern: how far from its middle, how far to its side, and how high over the water. */
+const CLEATS = [
+  [4.7, 0.55, 1.5],
+  [3.7, 1.04, 1.17],
 ];
 const ROWING = [
   { lx: 2.05, along: 14.2, hull: '#d8a43f' },
@@ -148,6 +163,21 @@ const ROWING = [
 ];
 /** How deep a rowing boat with nobody in it lies in the water. */
 const DRAUGHT = 0.12;
+
+/** A mooring line (models/mooringline.py) from round a post at `from` to a boat at `to`, each { x, y, z }. */
+function moor(parts, from, to) {
+  const line = building('mooringline');
+  if (!line) return;
+  const [dx, dy, dz] = [to.x - from.x, to.y - from.y, to.z - from.z];
+  const frame = new THREE.Matrix4().compose(
+    new THREE.Vector3(from.x, from.y, from.z),
+    new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0, 'YXZ'),
+    ),
+    new THREE.Vector3(1, 1, Math.hypot(dx, dy, dz)),
+  );
+  setDown(parts, line, frame, ['span']);
+}
 
 /** The jetty: planks on piles that stand in the bed, out from the beach, with fishing boats and rowing boats along it. */
 function* jetty(parts, obstacles) {
@@ -161,8 +191,8 @@ function* jetty(parts, obstacles) {
   const set = (names, along, mirrored = false) => stage?.add(parts, at(0, JETTY.deck, along), names, mirrored);
   // A pile and a bollard are the left ones of a pair: their mirror images are the right ones. Where the bed lies deeper
   // than one reaches, a pile is set down once more under it, drawn out as far as it takes.
-  const pair = (name, along) => {
-    for (const mirrored of [false, true]) {
+  const pair = (name, along, sides = [-1, 1]) => {
+    for (const mirrored of sides.map(side => side > 0)) {
       set([name], along, mirrored);
       const lx = (mirrored ? 1 : -1) * (name === 'pile' ? STAGE.pile : STAGE.bollard);
       const lz = along + (name === 'pile' ? STAGE.in : -STAGE.in);
@@ -200,6 +230,20 @@ function* jetty(parts, obstacles) {
     rotation,
     radius: 0,
   });
+  for (const [side, along] of POSTS) {
+    pair('bollard', along + STAGE.moor, [side]);
+    building('mooringline')?.add(parts, at(side * STAGE.bollard, JETTY.deck + TIED, along), ['turns'], side > 0);
+  }
+  for (const { lx, along, out, posts } of MOORED) {
+    const side = Math.sign(lx);
+    posts.forEach((post, i) => {
+      // Bows to the shore the boat's bow is at the nearer of its two posts.
+      const [reach, half, up] = CLEATS[out ? 1 - i : i];
+      const made = { ...local(side * STAGE.bollard, post), y: FJORD.level + JETTY.deck + TIED };
+      const fast = { ...local(lx - side * half, along + (i ? reach : -reach)), y: FJORD.level + up };
+      moor(parts, made, fast);
+    });
+  }
   // Each boat is solid from its stern to its stem, which reaches further out from its middle: a car can wade out in the
   // shallows as far as the first of them.
   for (const { lx, along, hull, out } of MOORED) {
@@ -221,11 +265,20 @@ const ASHORE = [
   { bearing: -11, hull: '#a5382b' },
 ];
 
-/** The small iron light on the knoll at the end of the shore (see models/ironlight.py), its ladder up its left side. */
-function light(parts, obstacles) {
+/** Where the quay's small light stands: to the right of the ramp's hinge as one drives down to it, at the water's edge, so near the quay that no car gets between. */
+const QUAY_LIGHT = { lx: 8.7, lz: 0.2 };
+
+/**
+ * The two lights of the shore: the tall red iron tower on the knoll at its end (models/redtower.py), which one steers by
+ * from across the bay, its door to the water, and a small white one beside the ferry quay (models/ironlight.py).
+ */
+function lights(parts, obstacles) {
   const { x, z } = LOFOTEN.lighthouse;
-  building('ironlight')?.add(parts, framer(LOFOTEN.lighthouse).at(0, 0, 0));
-  obstacles.push({ x, z, radius: 1.6 });
+  building('redtower')?.add(parts, framer(LOFOTEN.lighthouse).at(0, 0, 0));
+  obstacles.push({ x, z, radius: 2.9 });
+  const quay = framer(LOFOTEN_QUAY);
+  building('ironlight')?.add(parts, quay.at(QUAY_LIGHT.lx, 0, QUAY_LIGHT.lz));
+  obstacles.push({ ...quay.local(QUAY_LIGHT.lx, QUAY_LIGHT.lz), radius: 1.6 });
 }
 
 /** The roads of packed snow: two pale ruts either side of a trodden middle, in one mesh. */
@@ -269,7 +322,7 @@ export function* lofotenSlices(scene, obstacles) {
   yield 'lofoten';
   for (const { bearing, hull } of ASHORE) laidUp(parts, obstacles, LOFOTEN.shore(bearing, 156), 0, 0, 0.2, hull);
   yield 'lofoten';
-  light(parts, obstacles);
+  lights(parts, obstacles);
   yield 'lofoten';
   snowOver(parts);
   yield 'lofoten';
