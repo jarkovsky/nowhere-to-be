@@ -3,7 +3,8 @@
 # the roof, tilted up a little, so that the sails, four lattices of laths, lean clear of the tower's foot.
 #
 # Its places are those of the mill in src/world/landmarks/windmill.js, about the middle of its tower (see
-# kit/house). `sails` turns about its own front: the game tilts it as the shaft lies.
+# kit/house). `sails` turns about its own front: the game tilts it as the shaft lies. `far.body` is the tower with its
+# roof from far away; the sails turn, so they have none.
 import math
 import os
 import sys
@@ -14,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import DARK, PANES, House, Opening, Place, rect, toned, window
 from kit.works.base import bake_shade, darken_low
 
@@ -125,4 +127,17 @@ sails = house.node('sails', HUB)
 bake_shade([body], reach=1.2, darkest=0.55)
 bake_shade([sails], reach=0.5, darkest=0.7, floor=False)
 darken_low(body, 0.2, 2.6, 0.08)
+
+# --- From far away: the tower, the door's block with its step, the bell of the roof and the housing of the shaft (see
+# "The far shape of a building" in the readme). The panes are the game's to set. -----------------------------------
+plain = House()
+plain.lathe((0, 0, 0), [(4.6, 0, STONE), (4.42, 0.36, WALL), (4.28, 0.85), (3.56, 4.2), (2.94, TOP + 0.05)], WALL, 10)
+plain.box((-0.9, 0.3, -1.4), (0.9, 2.86, 0.03), WALL, door, top=SHINGLE[2])
+plain.box((-0.6, 0.4, -0.05), (0.6, 2.42, 0.06), GREEN, door)
+plain.box((-1.0, 0, -0.6), (1.0, 0.36, 0.6), STONE, door)
+plain.lathe((0, 0, 0), [(3.18, TOP - 0.06), (2.16, TOP + 1.3), (1.12, TOP + 2.6), (0.12, TOP + 3.9)], SHINGLE[0], 10, 30)
+hood = [(-0.68, 8.28), (0.68, 8.28), (0.76, 9.72), (0, 10.4), (-0.76, 9.72)]
+plain.loft([[Vector((x, y, z)) for x, y in hood] for z in (Z0, Z1 + 0.16)], [OAK, OAK, SHINGLE[0], SHINGLE[0], OAK], ends=OAK)
+plain.pipe([HUB - shaft * 1.5, HUB + shaft * 0.1], 0.3, LATH, 5)
+seen_as([far_node(plain, 'far.body')], [body])
 export('prop', __file__)
