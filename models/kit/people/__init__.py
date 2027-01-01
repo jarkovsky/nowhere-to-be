@@ -28,6 +28,7 @@ def person(source, build):
 
     shell, bands = figure.vest(build)
     sack, straps = figure.rucksack(build)
+    round_hem, round_sleeve, round_leg = figure.bands(build)
     shapes = {
         'shirt.top': (figure.trunk(build), 'body'),
         'jacket.top': (figure.jacket(build), 'body'),
@@ -41,11 +42,15 @@ def person(source, build):
         'braces.dyed': (figure.braces(build), 'body'),
         'rucksack.dyed': (sack, 'body'),
         'rucksack': (straps, 'body'),
+        'bands': (round_hem, 'body'),
+        'belt': (figure.belt(build), 'body'),
         'arm.l.top': (figure.upper_arm(build), 'arm.l'),
         'forearm.l.top': (figure.forearm(build), 'forearm.l'),
         'forearm.l.skin': (figure.hand(build), 'forearm.l'),
+        'forearm.l.band': (round_sleeve, 'forearm.l'),
         'leg.l.bottom': (figure.thigh(build), 'leg.l'),
         'shin.l.bottom': (figure.shin(build), 'shin.l'),
+        'shin.l.band': (round_leg, 'shin.l'),
         'foot.l.shoe': (figure.shoe(build), 'foot.l'),
     }
     # A shoulder slopes away from the neck, so each side has its own; every other limb is the same
@@ -72,6 +77,10 @@ def person(source, build):
         'braces.dyed': ['shirt.top'],
         'rucksack.dyed': ['shirt.top', 'rucksack'],
         'rucksack': ['shirt.top', 'rucksack.dyed'],
+        'bands': ['jacket.top'],
+        'belt': ['jacket.top'],
+        'forearm.l.band': ['forearm.l.top'],
+        'shin.l.band': ['shin.l.bottom'],
         'forearm.l.skin': ['forearm.l.top'],
         'shin.l.bottom': ['foot.l.shoe'],
         'foot.l.shoe': ['shin.l.bottom'],
@@ -92,6 +101,7 @@ def headwear(source):
         'straw.dyed': heads.straw_hat(), 'cap.dyed': heads.flat_cap(), 'beanie.dyed': heads.beanie(),
         'hardhat.dyed': heads.hard_hat(), 'climbing.dyed': heads.climbing_helmet(),
         'fire.dyed': helmet, 'fire': shield, 'officer.dyed': cap, 'officer': peak, 'lamp': heads.lamp(),
+        'goggles': heads.goggles(),
     }
     wide, deep, tall = heads.STYLE
     for shape in shapes.values():
@@ -99,7 +109,8 @@ def headwear(source):
             point.x, point.y, point.z = point.x * wide, point.y * deep, point.z * tall + heads.LIFT
     # Hair and hats are shaded by the head they sit on, and the head by none of them.
     among = {one: ['head.skin'] for one in shapes if one not in ('head', 'head.skin')}
-    among.update({'head': ['head.skin'], 'fire': ['fire.dyed'], 'officer': ['officer.dyed'], 'lamp': ['hardhat.dyed']})
+    among.update({'head': ['head.skin'], 'fire': ['fire.dyed'], 'officer': ['officer.dyed'], 'lamp': ['hardhat.dyed'],
+                  'goggles': ['beanie.dyed']})
     far = heads.far()
     for point in far.points:
         point.x, point.y, point.z = point.x * wide, point.y * deep, point.z * tall + heads.LIFT

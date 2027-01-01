@@ -216,5 +216,14 @@ def lamp():
     return skin(Shape(), rings, slot)
 
 
+def goggles():
+    """A skier's goggles pushed up on the brow of a woolly hat or a helmet: the strap round it
+    and the lens to the front."""
+    shape = Shape()
+    skin(shape, [ring(z, 0.104, 0.115, 0.125, sides=8, turn=0, n=2.1) for z in (0.196, 0.226)], BLACK)
+    box(shape, (-0.064, 0.106, 0.186), (0.064, 0.132, 0.236), LENS, taper=0.9)
+    return shape
+
+
 __all__ = ['CROWN', 'LIFT', 'STYLE', 'beanie', 'beard', 'bun_hair', 'climbing_helmet', 'fire_helmet', 'flat_cap', 'hard_hat',
-           'far', 'head', 'lamp', 'long_hair', 'officer_cap', 'short_hair', 'straw_hat']
+           'far', 'goggles', 'head', 'lamp', 'long_hair', 'officer_cap', 'short_hair', 'straw_hat']

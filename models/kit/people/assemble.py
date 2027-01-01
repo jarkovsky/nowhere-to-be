@@ -28,10 +28,12 @@ from ..surface import paint
 CREASE = 52
 
 
-def _mesh(name, shape, colours, origin, parent=None):
+def _mesh(name, shape, colours, origin, parent=None, rounded_off=False):
     """A mesh node from a shape: round where its faces meet gently, crisp where they meet at
     more than CREASE degrees and wherever two colours meet, each face the colour of its slot.
-    A shape may say otherwise for some of its edges (see `mark` in forms.py)."""
+    A shape may say otherwise for some of its edges (see `mark` in forms.py). `rounded_off` leaves
+    no edge crisp that runs more up than along: a far shape's blocks are lit as the round limbs
+    they stand for, and the file is the smaller for it."""
     solid = bmesh.new()
     points = [solid.verts.new(point) for point in shape.points]
     number = {point: index for index, point in enumerate(points)}
@@ -49,10 +51,12 @@ def _mesh(name, shape, colours, origin, parent=None):
     node = add_mesh(name, solid, origin, parent)
     crisp = [edge.use_edge_sharp for edge in node.data.edges]
     node.data.set_sharp_from_angle(angle=math.radians(CREASE))
+    corners = node.data.vertices
     for edge, sharp in zip(node.data.edges, crisp):
+        along = corners[edge.vertices[1]].co - corners[edge.vertices[0]].co
         if sharp:
             edge.use_edge_sharp = True
-        elif edge.use_seam:
+        elif edge.use_seam or (rounded_off and abs(along.z) > 0.6 * math.hypot(along.x, along.y)):
             edge.use_edge_sharp = False
         edge.use_seam = False
     paint(node, colours)
@@ -100,10 +104,11 @@ def assemble(source, colours, joints, shapes, copies=None, among=None, points=No
         shade_by_rays(meshes[one], others, floor=one in floor, **options)
 
     for one in sorted(far):
-        nodes[one] = _mesh(one, far[one], colours, (0, 0, 0))
+        nodes[one] = _mesh(one, far[one], colours, (0, 0, 0), rounded_off=True)
     distant = [nodes[one] for one in sorted(far)]
+    # Each is shaded by itself alone, as the limbs it stands for are: or the far shape would be the darker of the two.
     for node in distant:
-        shade_by_rays(node, distant, rays=24, darkest=0.7, reach=0.3)
+        shade_by_rays(node, [], rays=24, darkest=0.7, reach=0.3)
 
     near = sum(triangle_count(node) for one, node in nodes.items() if node.type == 'MESH' and one not in far)
     away = sum(triangle_count(node) for node in distant)

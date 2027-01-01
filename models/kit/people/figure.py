@@ -8,18 +8,20 @@ metres, taken from a figure-drawing chart, and `person` makes every node of the 
       trousers.bottom  skirt.bottom  lapskirt.bottom      and round the hips: one of them, the last a skirt sitting down
       body.skin               the neck
       vest.dyed vest  apron.dyed  braces.dyed  rucksack.dyed rucksack     worn over those, or not
+      bands  belt             over a jacket: the bands of someone who has to be seen, and a belt
       head                    a point: where the head turns, with `crown` over it for its size
       arm.l                   turns at the shoulder
         arm.l.top
         forearm.l             turns at the elbow, and carries the hand: `hand.l` is its palm
-          forearm.l.top  forearm.l.skin
+          forearm.l.top  forearm.l.skin  forearm.l.band
       leg.l                   turns at the hip
         leg.l.bottom
         shin.l                turns at the knee
-          shin.l.bottom
+          shin.l.bottom  shin.l.band
           foot.l              turns at the ankle
             foot.l.shoe
-    far.top far.bottom far.skin far.hair        the whole person as one simple shape
+    far.top far.arms far.bottom far.skin far.hair       the whole person as a few plain blocks,
+    far.skirt far.apron far.sack                        and those three for whoever wears one
 
 The last word of a mesh's name says whose colour it takes: its faces are white and greys, and
 the game multiplies them by the person's skin, hair, top, bottom or shoe colour, or by a colour
@@ -365,37 +367,104 @@ def rucksack(build):
     return sack, straps
 
 
+def _between(rows, z):
+    """A row of a limb's table at height `z`, between the two rows it lies between."""
+    for high, low in zip(rows, rows[1:]):
+        if z >= low[0]:
+            t = (z - low[0]) / (high[0] - low[0])
+            return (z,) + tuple(low[i] + (high[i] - low[i]) * t for i in (1, 2, 3))
+    return (z,) + tuple(rows[-1][1:4])
+
+
+def bands(build):
+    """The bands of someone who has to be seen in smoke or in the dark: one round the jacket
+    above its hem, one round each sleeve above the cuff and one round each leg below the knee.
+    Returns the jacket's, the left forearm's and the left shin's; they keep a colour of their own."""
+    low, high = build['jacket']
+    more = 0.015 + 0.005
+    trunk = Shape()
+    rings = []
+    for t in (0.2, 0.86):
+        z, w, front, back = (low[i] + (high[i] - low[i]) * t for i in range(4))
+        rings.append(ring(z, w + more, front + more, back + more, n=2.8))
+    skin(trunk, rings, LENS)
+    sleeve, leg = Shape(), Shape()
+    cuff = build['forearm'][-1][0]
+    skin(sleeve, [_ring(_between(build['forearm'], cuff + up), 6, x=LEFT * build['shoulder'][0], grow=0.005)
+                  for up in (0.04, 0.085)], LENS)
+    hem = build['shin'][1][0]
+    skin(leg, [_ring(_between(build['shin'][:2], hem + up), 6, x=LEFT * build['hip'][0], grow=0.005)
+               for up in (0.08, 0.135)], LENS)
+    return trunk, sleeve, leg
+
+
+def belt(build):
+    """A belt worn over a jacket at the waist, with its buckle: both keep colours of their own."""
+    low, chest = build['jacket'][1], build['torso'][1]
+    z = build['pelvis'][0][0] - 0.02
+    more = 0.015 + 0.006
+    shape = Shape()
+    rings = []
+    for up in (-0.024, 0.024):
+        t = (z + up - low[0]) / (chest[0] - low[0])
+        w, front, back = (low[i] + (chest[i] - low[i]) * t for i in (1, 2, 3))
+        rings.append(ring(z + up, w + more, front + more, back + more, n=2.7))
+    skin(shape, rings, BLACK)
+    out = max(point.y for point in rings[0])
+    box(shape, (-0.026, out - 0.004, z - 0.03), (0.026, out + 0.008, z + 0.03), SILVER)
+    return shape
+
+
 # --- Far away ---------------------------------------------------------------------------------
 
 def far(build):
-    """The whole person as a few plain solids, by whose colour each takes: the trunk and arms,
-    the legs, the head, and its hair or hat."""
-    top, bottom, bare, hair = Shape(), Shape(), Shape(), Shape()
-    waist = build['pelvis'][0]
-    chest = build['torso'][1]
-    shoulder = build['torso'][-2]
-    skin(top, [ring(waist[0] - 0.03, waist[1], waist[2], waist[3], sides=4, n=3), ring(shoulder[0], shoulder[1], chest[2], chest[3], sides=4, n=3)],
-         end=(0, 0, build['torso'][-1][0] + 0.02))
+    """The whole person as a few plain blocks with the outline the person has, by whose colour
+    each takes: the trunk, the arms, the legs, the head and its hair or hat, and for those who
+    wear one a skirt, an apron and a rucksack. They are as wide and as deep as what they stand
+    for, so that from where they are drawn nothing is seen to change."""
+    top, arms, bottom, wrap, bib, sack, bare, hair = (Shape() for _ in range(8))
+
+    def block(row, z=None, wide=0.95, deep=0.84, x=0.0):
+        # As wide as the row and nearly as deep: a block's corners stand out where a round thing has none.
+        return _rect(row[0] if z is None else z, row[1] * wide, (row[2] + row[3]) / 2 * deep, x, (row[2] - row[3]) / 2)
+
+    waist, hip = build['pelvis'][0], build['pelvis'][1]
+    chest, shoulder, collar = build['torso'][1], build['torso'][-2], build['torso'][-1]
+    skin(top, [block(waist, waist[0] - 0.03), block(chest), block(shoulder, deep=0.92)],
+         end=(0, build['neck'][0] * 0.5, collar[0] + 0.016))
     sx, sz = build['shoulder']
-    tip = build['hand'][2]
     hx, hz = build['hip']
+    tip = build['hand'][2]
+    upper, wrist = build['arm'][0], build['forearm'][-1]
+    foot = build['foot']
     for side in (LEFT, RIGHT):
-        arm = build['arm'][0]
-        skin(top, [ring(sz + 0.03, arm[1], arm[2], arm[3], x=side * sx, sides=3, turn=0.25 * side)],
-             end=(side * (sx + 0.02), 0.01, tip + 0.04))
+        # Three sides to an arm, made as much wider as three sides look narrower than a round one.
+        skin(arms, [ring(sz + 0.03, upper[1] * 1.15, x=side * sx, sides=3, turn=0.25 * side),
+                    ring(tip + 0.03, wrist[1] * 1.15, x=side * sx, y=0.012, sides=3, turn=0.25 * side)])
         leg = build['thigh'][0]
-        foot = build['foot']
-        skin(bottom, [ring(waist[0] - 0.03, leg[1], leg[2], leg[3], x=side * hx, sides=4, n=3),
-                      ring(0.0, foot[2], foot[1] * 0.6, foot[0], x=side * hx, sides=4, n=3)])
+        long = (foot[0] + foot[1] * 0.62) / 2
+        skin(bottom, [block(leg, waist[0] - 0.012, x=side * hx),
+                      _rect(0.0, foot[2] * 1.05, long, side * hx, long - foot[0])])
+    hem = build['skirt'][-1]
+    skin(wrap, [block(waist, wide=0.98), block(hip, wide=0.98), block(hem, wide=0.9, deep=0.86)])
+    # An apron down the front, from the chest to the thigh, and a rucksack on the back.
+    low = hz - (hz - build['shin'][0][0]) * 0.45
+    box(bib, (-hip[1] * 0.72, chest[2] * 0.5, low), (hip[1] * 0.72, max(chest[2], hip[2]) + 0.03, chest[0] + 0.04), taper=0.62)
+    box(sack, (-chest[1] * 0.74, -chest[3] - 0.15, waist[0] - 0.03), (chest[1] * 0.74, -chest[3] * 0.5, shoulder[0] - 0.02),
+        taper=0.9)
     crown, chin = build['crown'], build['chin']
     y = build['neck'][0]
     size = (crown - chin) / 0.28
-    mid = chin + (crown - chin) * 0.5
-    skin(bare, [ring(mid, 0.1 * size, 0.108 * size, 0.08 * size, y=y + 0.01, sides=4, n=2.6)],
-         start=(0, y + 0.02, chin - 0.04), end=(0, y, mid + 0.03))
-    skin(hair, [ring(mid + 0.02 * size, 0.108 * size, 0.08 * size, 0.122 * size, y=y, sides=4, n=2.6)],
-         start=(0, y - 0.03, mid - 0.02), end=(0, y - 0.005, crown + 0.02 * size))
-    return {'far.top': top, 'far.bottom': bottom, 'far.skin': bare, 'far.hair': hair}
+    tall = crown - chin
+    skin(bare, [_rect(chin + 0.012, 0.074 * size, 0.082 * size, 0, y + 0.012),
+                _rect(chin + tall * 0.42, 0.105 * size, 0.104 * size, 0, y + 0.004),
+                _rect(chin + tall * 0.7, 0.103 * size, 0.104 * size, 0, y)])
+    # The hair, or a hat: a cap on the top of the head and down the back of it.
+    skin(hair, [_rect(chin + tall * 0.6, 0.111 * size, 0.07 * size, 0, y - 0.05 * size),
+                _rect(chin + tall * 0.72, 0.112 * size, 0.114 * size, 0, y - 0.006 * size),
+                _rect(crown + 0.004 * size, 0.086 * size, 0.09 * size, 0, y - 0.008 * size)])
+    return {'far.top': top, 'far.arms': arms, 'far.bottom': bottom, 'far.skirt': wrap, 'far.apron': bib, 'far.sack': sack,
+            'far.skin': bare, 'far.hair': hair}
 
 
 __all__ = ['COLOURS', 'apron', 'braces', 'far', 'forearm', 'hand', 'hips', 'jacket', 'lap_skirt', 'neck', 'rucksack',
