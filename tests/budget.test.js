@@ -271,6 +271,8 @@ function drivePast(name, metres) {
       frame.calls += Array.isArray(material) ? geometry.groups.length : 1;
       frame.triangles += (corners / 3) * (object.isInstancedMesh ? object.count : 1);
     };
+    // As the renderer does: of what is drawn plainly from far off, one of its shapes is there.
+    scene.traverseVisible(object => object.isLOD && object.update(camera));
     scene.traverseVisible(add);
     // What casts into the wide shadow maps isn't in the scene, and is sent like the rest.
     for (const map of shadows.maps.slice(1)) scenery.casters(map).traverseVisible(add);
@@ -326,7 +328,7 @@ const LIMITS = {
   valley: { sent: 23.4, most: 4.2, refills: 3700, calls: 240, triangles: 825, shaded: 46, atOnce: 162 },
   forest: { sent: 8.3, most: 0.4, refills: 3260, calls: 122, triangles: 620, shaded: 48, atOnce: 169 },
   gorge: { sent: 20.3, most: 2.5, refills: 4540, calls: 280, triangles: 1280, shaded: 71, atOnce: 185 },
-  newtown: { sent: 17.3, most: 4.4, refills: 7230, calls: 178, triangles: 1000, shaded: 146, atOnce: 350 },
+  newtown: { sent: 19.9, most: 4.4, refills: 7230, calls: 178, triangles: 1000, shaded: 146, atOnce: 350 },
   winter: { sent: 24.1, most: 18.6, refills: 3940, calls: 297, triangles: 1230, shaded: 35.6, atOnce: 161 },
 };
 

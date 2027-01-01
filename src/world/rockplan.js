@@ -242,6 +242,12 @@ const piece = (kind, shape, x, z, yaw, sxz, sy, district, random) => ({
 });
 
 const random = createRandom(4311);
+/**
+ * The heath's rocks stand far apart, so each quarter of it is a district of its own: taken together they would
+ * reach all the way to where the game starts, and have to be there before it can.
+ */
+const heathAt = (x, z) => `heath${(x < 830 ? 0 : 1) + (z < -800 ? 0 : 2)}`;
+
 /** A tower of a random shape and size, heights from 8 to 28 m, widths from 4 to 9 m across. */
 function anyTower(x, z, district, { shapes = [0, 1, 2, 3, 4], tall = 0 } = {}) {
   const shape = shapes[Math.floor(random() * shapes.length)];
@@ -472,10 +478,10 @@ function buildOutliers() {
           random() * 6.3,
           0.9 + random() * 0.5,
           0.9 + random() * 0.3,
-          'heath',
+          heathAt(x, z),
           random,
         )
-      : anyTower(x, z, 'heath', { shapes: [0, 1, 2, 4] });
+      : anyTower(x, z, heathAt(x, z), { shapes: [0, 1, 2, 4] });
     item.x = x;
     item.z = z;
     // Lone: nothing else within 45 m.
@@ -494,7 +500,7 @@ function buildOutliers() {
       [72, 12],
     ]) {
       const p = road.offset(road.length - back, side * (out + 3.6));
-      const gate = piece('tower', side > 0 ? 0 : 4, p.x, p.z, random() * 6.28, 1.15, 1.18, 'heath', random);
+      const gate = piece('tower', side > 0 ? 0 : 4, p.x, p.z, random() * 6.28, 1.15, 1.18, heathAt(p.x, p.z), random);
       if (place(gate)) break;
     }
   }
@@ -583,6 +589,8 @@ function buildCastle() {
     const bridgeTower = place(item);
     if (!bridgeTower) continue;
     bridgeTower.landing = { x, z, y: ground + height, r: TOWER_RADIUS[shape] * item.sxz };
+    // Its left, where its ledge is, towards the bridge.
+    bridgeTower.yaw = Math.atan2(-Math.sin(angle), Math.cos(angle));
     CASTLE_ROCK.bridgeAngle = angle;
     CASTLE_ROCK.bridgeReach = r;
     break;
@@ -646,6 +654,106 @@ buildPortals();
 
 /** Every piece of sandstone, with its solid. */
 export const ROCK_PIECES = pieces;
+
+/**
+ * The shapes the rocks are made in (models/rocktowers.py, rockstacks.py and rockwalls.py), by kind and by the plan's own
+ * shape: the node and how wide, high and deep each was made. Where there are two, they go by turns. The files they are in
+ * are named where they are drawn (see landmarks/rocktowers.js), so that they wait with the rock town.
+ */
+const SHAPES = {
+  tower: [
+    [
+      { node: 'tower.slender', made: [2.5, 23, 2.5] },
+      { node: 'tower.parted', made: [2.5, 23, 2.5] },
+    ],
+    [{ node: 'tower.broad', made: [3.95, 14, 3.95] }],
+    [{ node: 'tower.clustered', made: [3.2, 18, 3.2] }],
+    [{ node: 'tower.low', made: [4.35, 9, 4.35] }],
+    [
+      { node: 'tower.stepped', made: [2.85, 20, 2.85] },
+      { node: 'tower.stepped', made: [2.85, 20, 2.85] },
+      { node: 'tower.parted', made: [2.5, 23, 2.5] },
+    ],
+  ],
+  buttress: [[{ node: 'wall.short', made: [17.6, 34, 3.75] }], [{ node: 'wall.long', made: [22.4, 36, 3.75] }]],
+  mushroom: [0, 1].map(() => [{ node: 'rock.mushroom', made: [1, 1, 1] }]),
+  balanced: [[{ node: 'rock.balanced', made: [1, 1, 1] }]],
+};
+
+/** The shape a rock is drawn in. */
+export function rockShape(piece) {
+  // By the falls a falcon has its ledge on one (see critterhomes.js), which wants a straight side high up.
+  if (piece.district === 'falls') return SHAPES.tower[0][0];
+  const shapes = SHAPES[piece.kind][piece.shape];
+  return shapes[pieces.indexOf(piece) % shapes.length];
+}
+
+/** How a rock is stretched from the size it was made in to the one the plan gives it: to its right, upwards and to its front. */
+export function stretchOf(piece) {
+  const [right, up, front] = rockShape(piece).made;
+  // The one a bridge comes over to is as high as makes its ledge level with the bridge.
+  if (piece.landing) {
+    const wide = (TOWER_RADIUS[piece.shape] * piece.sxz) / right;
+    return [wide, (piece.landing.y - lowestUnder(piece) + BURIED) / LEDGE, wide];
+  }
+  const [wide, high, deep] = {
+    tower: () => [TOWER_RADIUS[piece.shape], TOWER_HEIGHT[piece.shape], TOWER_RADIUS[piece.shape]],
+    buttress: () => [BUTTRESS[piece.shape].width, BUTTRESS[piece.shape].height, BUTTRESS[piece.shape].radius],
+  }[piece.kind]?.() ?? [1, 1, 1];
+  return [(wide * piece.sxz) / right, (high * piece.sy) / up, (deep * piece.sxz) / front];
+}
+
+/** How far into the ground the foot of each shape goes. */
+export const SUNK = 1.4;
+
+/** And how far its own 0 is under the lowest ground beneath it, so that its foot is in the slope all round. */
+const BURIED = 0.2;
+/** How high the ledge is that the castle rock's footbridge ends on, on the left of the broad tower as it is made. */
+const LEDGE = 11.4;
+
+/** The lowest ground under a piece's footprint. */
+function lowestUnder(piece) {
+  const { solid } = piece;
+  const wall = piece.kind === 'buttress';
+  const [x0, z0, x1, z1] = ends(solid);
+  let low = Infinity;
+  for (const t of wall ? [0, 0.5, 1] : [0]) {
+    const [x, z] = [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
+    for (const k of wall ? [0, 1, 2, 3] : [0, 1, 2, 3, 4]) {
+      const angle = (k * Math.PI) / 2;
+      const r = k === 4 ? 0 : solid.radius * 0.75;
+      low = Math.min(low, terrainHeight(x + Math.cos(angle) * r, z + Math.sin(angle) * r));
+    }
+  }
+  return low;
+}
+
+/** How high a rock's own 0 stands. A squashed one has less of its foot to bury. */
+export const footOf = piece => lowestUnder(piece) - Math.max(0, SUNK * (1 - stretchOf(piece)[1])) - BURIED;
+
+const topOf = piece => terrainHeight(piece.x, piece.z) + TOWER_HEIGHT[piece.shape] * piece.sy;
+
+/** The two towers the rope bridge hangs between: one on either side of the street, near its middle. Worked out once. */
+export function ropeBridgeTowers() {
+  if (bridged) return bridged;
+  const towers = pieces.filter(one => one.district === 'town' && one.kind === 'tower');
+  const beside = one => LOOP.nearest(one.x, one.z);
+  let most = -Infinity;
+  bridged = [];
+  for (const a of towers) {
+    for (const b of towers) {
+      if (a === b || beside(a).side < 0 || beside(b).side > 0) continue;
+      const apart = Math.hypot(a.x - b.x, a.z - b.z);
+      const [ta, tb] = [topOf(a), topOf(b)];
+      if (apart < 15 || apart > 24 || Math.abs(beside(a).s - beside(b).s) > 5) continue;
+      if (Math.min(ta, tb) < terrainHeight(a.x, a.z) + 15) continue;
+      const score = Math.min(ta, tb) - Math.abs(ta - tb) * 2 - apart * 0.3;
+      if (score > most) [most, bridged] = [score, [a, b]];
+    }
+  }
+  return bridged;
+}
+let bridged = null;
 
 /** True where one of the sandstone pieces is, or is within `room` metres of: scenery is kept out of it. */
 export function rockTaken(x, z, room) {

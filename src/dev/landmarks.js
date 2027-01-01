@@ -22,7 +22,7 @@ import { buildChapel } from '../world/landmarks/chapel.js';
 import { buildSummit } from '../world/landmarks/summit.js';
 import { buildFarmsteadYard, buildFields } from '../world/landmarks/fields.js';
 import { buildAirfield } from '../world/landmarks/airfield.js';
-import { buildRockGate } from '../world/landmarks/rockgate.js';
+import { buildRockArch, buildRockGate } from '../world/landmarks/rockgate.js';
 import { buildFjord } from '../world/landmarks/fjord.js';
 import { buildLofoten } from '../world/landmarks/lofoten.js';
 import { buildFarm as buildOutlandFarm } from '../world/landmarks/farms.js';
@@ -166,6 +166,7 @@ export const LANDMARKS = {
   farmsteadyard: buildFarmsteadYard,
   airfield: buildAirfield,
   rockgate: buildRockGate,
+  rockarch: buildRockArch,
   fjord: buildFjord,
   ...Object.fromEntries(
     FARMS.map(({ id }) => [`farm-${id}`, (group, obstacles) => buildOutlandFarm(id, group, obstacles)]),

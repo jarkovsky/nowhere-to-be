@@ -422,6 +422,7 @@ test('it is all cheap: few draw calls, seen no further than it can be made out, 
   }
   assert.ok(calls <= 30, `${calls} meshes`);
   // 112,500 without its people and animals. The animals come to 7,850 more as models than they did built of blocks, and the
-  // people to 4,776: each counts twice, near and in the far shape, of which only one is ever drawn.
-  assert.ok(triangles < 125150, `${Math.round(triangles)} triangles`);
+  // people to 4,776: each counts twice, near and in the far shape, of which only one is ever drawn. The wreck, the boat and
+  // the driftwood are models as well, and come to 2,400 more.
+  assert.ok(triangles < 127550, `${Math.round(triangles)} triangles`);
 });

@@ -7846,11 +7846,11 @@ export const ROCKCAMP = (() => {
       /** Moored at the jetty, and pulled up on the sand. */
       boats: [
         { ...onBeach(-7.6, 7.5), rotation: waterYaw, radius: 1.0, afloat: true },
-        { ...onBeach(0, -4.5), rotation: beachYaw, a: onBeach(-0.8, -4.5), b: onBeach(0.8, -4.5), radius: 0.9 },
+        { ...onBeach(0, -4.5), rotation: beachYaw, a: onBeach(-1.5, -4.5), b: onBeach(1.5, -4.5), radius: 0.8 },
       ],
       /** Three small striped huts side by side at the back of the sand. */
       huts: { a: onBeach(18, -9.5), b: onBeach(24, -9.5), radius: 1.1 },
-      chair: { ...onBeach(31, -6.5), radius: 0.6, rotation: waterYaw },
+      chair: { ...onBeach(31, -6.5), radius: 0.8, rotation: waterYaw },
       /** Two deckchairs under a sunshade. */
       shade: { ...onBeach(-22, -5.5), radius: 1.7, rotation: waterYaw },
       castle: { ...onBeach(-33, -4.5), radius: 1.2 },

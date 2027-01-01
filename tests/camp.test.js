@@ -73,8 +73,11 @@ test('everything the camp, the beach and the sand pit make solid is off the ways
       assert.ok(OUTER_ROAD.nearest(x, z).distance > 50, `${where} is by the outer road`);
     }
   }
-  // Dry but for the boat moored at the jetty and its posts.
-  for (const o of mine.filter(o => !(o.radius === 1 && o.x !== undefined && waterDepth(o.x, o.z) > 0))) {
+  // Dry but for the boat moored at the jetty, solid along its length.
+  const [moored] = beach.boats;
+  const afloat = mine.filter(o => Math.hypot((o.ax + o.bx) / 2 - moored.x, (o.az + o.bz) / 2 - moored.z) < 0.1);
+  assert.equal(afloat.length, 1, 'the moored boat is solid');
+  for (const o of mine.filter(o => !afloat.includes(o))) {
     for (const [x, z] of ends(o)) assert.equal(waterDepth(x, z), 0, `wet ${x.toFixed(0)}, ${z.toFixed(0)}`);
   }
 });
@@ -413,7 +416,9 @@ test('the camp, the beach and the sand pit are a few draw calls and few triangle
     place.group.traverse(o => {
       if (!o.isMesh) return;
       calls++;
-      triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      const { index, attributes, drawRange } = o.geometry;
+      // What it draws now: one with a far shape too holds both, and draws one of them.
+      triangles += Math.min(index ? index.count : attributes.position.count, drawRange.count) / 3;
     });
     assert.equal(place.sight, sight, `${name} is drawn from ${sight} m`);
     assert.ok(
@@ -430,8 +435,10 @@ test('the camp, the beach and the sand pit are a few draw calls and few triangle
     camped.calls <= 6 && shore.calls <= 2 && pitted.calls <= 5,
     `${camped.calls}, ${shore.calls} and ${pitted.calls} calls`,
   );
-  // Nine thousand of them are the machine's, drawn only from near by.
-  assert.ok(camped.triangles + shore.triangles + pitted.triangles < 49000, 'few triangles');
+  // Nine thousand of them are the machine's, drawn only from near by, and most of the rest the models' of the camp and the
+  // beach, which from further off are drawn as their far shapes.
+  const triangles = camped.triangles + shore.triangles + pitted.triangles;
+  assert.ok(triangles < 57000, `${Math.round(triangles)} triangles`);
   for (const name of ['critter-lizards', 'critter-falcons'])
     assert.equal(landmarks.places[name].group.children.length, 1, `${name} is one mesh`);
 });

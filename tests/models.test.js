@@ -50,7 +50,17 @@ const LONG = [
   ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
   ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
   ...['loghotel', 'mountainhut'],
-  ...['craggate', 'cragkeep', 'cragpalace', 'damcrest'],
+  ...[
+    'craggate',
+    'cragkeep',
+    'cragpalace',
+    'damcrest',
+    'rocktowers',
+    'rockwalls',
+    'rockarch',
+    'rockpassage',
+    'shipwreck',
+  ],
   // The gables and the roofs of two halls, 20 and 25 m across.
   ...['goodsshed', 'yardhall'],
 ];
