@@ -173,9 +173,11 @@ const kits = new Map();
  * joint it hangs from and where it is in that one, parents first; and its measures, in metres.
  */
 function kitOf(build) {
-  if (kits.has(build)) return kits.get(build);
+  // The models are asked for each time, whatever is remembered: which pack they come in goes by who asks for them.
   const body = model(build);
   const heads = model('headwear');
+  const known = kits.get(build);
+  if (known && known.body === body && known.heads === heads) return known;
   let kit = null;
   if (body && heads) {
     const joints = new Map();
