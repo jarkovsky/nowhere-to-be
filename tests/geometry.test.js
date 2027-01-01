@@ -2,22 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import './dom.js';
-import { checkEverything, findingKey } from '../src/dev/checks.js';
+import { faultsEverywhere } from '../scripts/faults.mjs';
 
 const baseline = JSON.parse(readFileSync(new URL('./geometry-baseline.json', import.meta.url), 'utf8'));
 
-test('every geometry fault in the world is one recorded in the baseline, and every one recorded is still there', () => {
+test('every geometry fault in the world is one recorded in the baseline, and every one recorded is still there', async () => {
   const unexpected = [];
   const gone = [];
-  const results = checkEverything();
+  const results = await faultsEverywhere();
   for (const id of Object.keys(baseline)) if (!(id in results)) gone.push(`${id}: no such landmark or model`);
   for (const [id, issues] of Object.entries(results)) {
     const known = baseline[id] ?? {};
     const keys = new Set();
-    for (const issue of issues) {
-      const key = findingKey(issue);
+    for (const { key, kind, message } of issues) {
       keys.add(key);
-      if (!(key in known)) unexpected.push(`${id}: ${issue.kind} ${issue.message}`);
+      if (!(key in known)) unexpected.push(`${id}: ${kind} ${message}`);
     }
     for (const key of Object.keys(known)) if (!keys.has(key)) gone.push(`${id}: ${key}`);
   }
@@ -276,4 +275,48 @@ test('a wall that stands out past the obstacles round it is found', async () => 
   // A circle round its middle leaves the corners out; a box round its walls doesn't.
   assert.equal(found([{ x: 0, z: 0, radius: 4 }]).length, 1);
   assert.deepEqual(found([{ x: 0, z: 0, halfX: 4.1, halfZ: 2.6, rotation: 0, radius: 0 }]), []);
+});
+
+test('a quay whose car is held by its edge, a stone in deep water and a wall with the ground level behind it are no faults', async () => {
+  const { inspect } = await import('../src/dev/inspect.js');
+  const { PartsBuilder } = await import('../src/world/build.js');
+  const { createObstacleIndex } = await import('../src/core/collision.js');
+  const kinds = (build, { obstacles = [], ...how }) =>
+    inspect(build(new PartsBuilder()).mesh(), { obstacles: createObstacleIndex(obstacles), ...how }).map(i => i.kind);
+  // Ice on water 10 m deep: a car would sink to the bed, but is never let out there.
+  const floe = parts => parts.box(6, 1, 6, '#fff', { y: 0 });
+  const water = { ground: () => 0, drivable: () => -10 };
+  assert.deepEqual(kinds(floe, water), ['sinks']);
+  assert.deepEqual(kinds(floe, { ...water, allowed: () => false }), []);
+  // The kerb of a quay 4 m up, on the line that holds a car on the quay and not a boat under it.
+  const kerb = parts => parts.box(6, 4, 6, '#fff', { y: 2 }).box(4, 0.3, 0.4, '#888', { y: 4.15 });
+  const quay = { ground: () => 4, drivable: () => 4 };
+  const edge = { ax: -3, az: 0, bx: 3, bz: 0, radius: 0.3, base: 2 };
+  assert.deepEqual(kinds(kerb, quay), ['sinks']);
+  assert.deepEqual(kinds(kerb, { ...quay, obstacles: [edge] }), []);
+  // A wall: met from the low ground, from nowhere, and not where the ground is level with its top.
+  const wall = parts => parts.box(8, 3, 3, '#fff', { y: 1.5 });
+  assert.deepEqual(kinds(wall, { ground: () => 0 }), ['drive-in']);
+  assert.deepEqual(kinds(wall, { ground: () => 0, allowed: () => false }), []);
+  const rail = { ax: -5, az: 1.5, bx: 5, bz: 1.5, radius: 0.3 };
+  assert.deepEqual(kinds(wall, { ground: (x, z) => (z < 1.4 ? 3 : 0), obstacles: [rail] }), []);
+});
+
+test('the back of a surface is a fault only where somebody can see it', async () => {
+  const THREE = await import('three');
+  const { inspect } = await import('../src/dev/inspect.js');
+  const { PartsBuilder } = await import('../src/world/build.js');
+  // A crate of sheets that run past each other at the corners and share no edge; without `lid`, one can look in.
+  const crate = lid => {
+    const parts = new PartsBuilder();
+    const sheet = (wide, high, place) => parts.add(new THREE.PlaneGeometry(wide, high), '#a53', place);
+    for (const k of [0, 1, 2, 3]) {
+      const turn = (k * Math.PI) / 2;
+      sheet(2.1, 2.1, { x: Math.sin(turn), y: 1, z: Math.cos(turn), ry: turn });
+    }
+    if (lid) sheet(2.06, 2.06, { y: 1.98, rx: -Math.PI / 2 });
+    return inspect(parts.mesh(), { ground: () => 0 }).filter(i => i.kind === 'one-sided').length;
+  };
+  assert.equal(crate(true), 0);
+  assert.equal(crate(false), 4);
 });

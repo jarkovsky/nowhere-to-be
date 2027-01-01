@@ -16,6 +16,9 @@ export const FAR = 850;
 /** And it is built by the time the camera comes this near it, or as near as it can be seen from, if that is nearer. */
 export const NEAR = 700;
 
+/** One the camera need only go this much nearer to for it to have to be there has its models sent for before the vehicles' (see unready). */
+export const SOON = 100;
+
 /** How far (x, z) may go, in metres, before the places that wait are all looked at again: what is known of them till then is less by as much. */
 const AGAIN = 8;
 
@@ -131,11 +134,12 @@ export function createLater(
     },
     /**
      * The places that can't be begun yet, the one that must be there soonest for (x, z) first: with `near`, only
-     * those the camera there would be too near to be without.
+     * those the camera there would be too near to be without, and with `soon` also those it very nearly is.
      */
-    unready(x, z, { near = false } = {}) {
+    unready(x, z, { near = false, soon = false } = {}) {
       const room = place => distance(place, x, z) - place.near;
-      return waiting.filter(place => !ready(place) && (!near || room(place) < 0)).sort((a, b) => room(a) - room(b));
+      const most = near ? 0 : soon ? SOON : Infinity;
+      return waiting.filter(place => !ready(place) && room(place) < most).sort((a, b) => room(a) - room(b));
     },
     /** Has the places looked at again: one that was not ready may be now. */
     look() {

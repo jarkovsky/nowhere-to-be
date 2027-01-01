@@ -197,8 +197,13 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // world/placepacks.js): the garage's as the picker shows them, then the traffic's road by road. They are sent
   // for at once, a few at a time, while the world is built, so on most connections they are here before it is.
   const vehiclePacks = { needs: placePacks.named([...VEHICLES.map(carPack), ...Object.keys(ROADS).map(roadPack)]) };
+  // Before them, with the line to themselves, come those that must be here for the car to be put down in the village:
+  // it is the first place many go to, by road or by a tap on the map as soon as the game begins. The village's own
+  // are known at once, and those of what stands round it once it is known what is left for later.
+  const village = arrivalAt(MAP_PLACES.find(place => place.id === 'village'));
+  const villagePacks = { needs: placePacks.needs(compiled?.landmarks?.village.models), alone: true };
   /** Has the next packs sent for: the vehicles', after those of the places the car is too near to be without, and before the rest. */
-  let wantPacks = () => placePacks.want(() => [vehiclePacks]);
+  let wantPacks = () => placePacks.want(() => [villagePacks, vehiclePacks]);
   placePacks.whenHere(() => wantPacks());
   wantPacks();
   // The one vehicle the page goes on in is waited for, and nothing else is: its pack is sent for beside the
@@ -225,12 +230,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The places far from the start, which are built once the game is under way (see world/later.js).
   const notBuilt = (name, error) => console.error(`${name} could not be built`, error);
   const later = createLater((root, added, away) => builtLater(root, added, away), notBuilt);
+  /** What the places that a camera put at (x, z) is too near to be without are still waiting for (see world/placepacks.js). */
+  const needsAt = ({ x, z }) => [...new Set(later.unready(x, z, { near: true }).flatMap(place => place.needs ?? []))];
   // Without the census nothing is left for later, so the models of the places that would have waited must all be here first (see world/placepacks.js).
   if (!compiled?.landmarks) await placePacks.all();
   const scenery = await buildSceneryInSlices(scene, stage, later);
   await stage('scenery');
   const obstacles = [...scenery.obstacles];
   const landmarks = await buildLandmarksInSlices(scene, obstacles, stage, later);
+  villagePacks.needs = needsAt(village);
+  wantPacks();
   await stage('landmarks');
   // The lands out past the mountains, each built only as the car comes near it (see world/farbuild.js).
   const farLands = createFarLands(scene, {
@@ -299,10 +308,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The car as it drives: where it is and how it is going, and its body on its springs.
   const ride = createRide(journal.get().camp ? CAMP : SPAWN);
   const { state, chassis } = ride;
-  // From here on the packs are sent for by where the car is: first those of the places it is too near to be without.
+  // From here on the packs are sent for by where the car is: first those of the places it is, or very nearly is, too near to be without.
   wantPacks = () =>
     placePacks.want(() => [
-      ...later.unready(state.x, state.z, { near: true }),
+      villagePacks,
+      ...later.unready(state.x, state.z, { soon: true }),
       vehiclePacks,
       ...later.unready(state.x, state.z),
     ]);
@@ -760,7 +770,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     twoFramesOn(async () => {
       // The models of the places that will be built round it on arrival come first: there is nothing else to build
       // them from, and they stay once they are here.
-      const models = placePacks.fetch(nearbyNeeds(arrival));
+      const models = placePacks.fetch(needsAt(arrival));
       if (models && !(await patient(models))) return stay();
       // Only now, and the car is moved as soon as it is here: a pack is let go of in any frame that is drawn far from its land.
       const fetching = farLands.fetch(arrival.x, arrival.z);
@@ -768,11 +778,6 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       patient(fetching).then(go);
     });
   }
-
-  /** What the places that a camera put at (x, z) is too near to be without are still waiting for (see world/placepacks.js). */
-  const nearbyNeeds = ({ x, z }) => [
-    ...new Set(later.unready(x, z, { near: true }).flatMap(place => place.needs ?? [])),
-  ];
 
   /** What the page after this one goes on from: where the car is, or is bound `to`, and which it is, how it cruises and the time of day. The rest is as at any start. */
   function whereabouts(to = null) {

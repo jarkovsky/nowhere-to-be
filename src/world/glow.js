@@ -144,37 +144,55 @@ export const WINDOW_GLOW = glowMaterial('#ff9c3c', 0.05);
 
 const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
+/** How near two lit triangles are, in metres, that are of one light, and how many lights back one may have begun. */
+const ONE_LIGHT = { apart: 0.05, back: 40 };
+
 /**
- * The glows of the lit panes in `geometry`, each in front of its pane and a good deal wider: the
- * triangles that follow one another, come on in the same turn and face the same way are one pane.
+ * The lights in `geometry`: the lit triangles that touch and come on in the same turn are one, whichever way each of
+ * them faces and in whatever order they come, so a pane counts once with its edges, and so does a lamp's glass with all
+ * its sides. Each has the `box` round it, and the way it faces: none for one that shines all round.
  */
-export function windowGlow(geometry) {
-  const { position, glow } = geometry.attributes;
-  const panes = [];
-  let last = null;
+function lightsIn({ attributes: { position, glow }, userData }) {
+  const lights = [];
   // The far shapes at the end of a shape (see farshapes.js) have the same panes over again.
-  const count = geometry.userData.near ?? position.count;
+  const count = userData.near ?? position.count;
   for (let i = 0; i < count; i += 3) {
     const lit = glow.getX(i);
-    if (lit <= 0) {
-      last = null;
-      continue;
-    }
+    if (lit <= 0) continue;
     a.fromBufferAttribute(position, i);
     b.fromBufferAttribute(position, i + 1);
     c.fromBufferAttribute(position, i + 2);
-    const facing = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
-    if (
-      !last ||
-      last.turn !== Math.floor(lit) ||
-      last.facing.dot(facing) < 0.99 ||
-      last.box.distanceToPoint(a) > 0.05
-    ) {
-      last = { turn: Math.floor(lit), facing, box: new THREE.Box3() };
-      panes.push(last);
+    let light = {
+      turn: Math.floor(lit),
+      box: new THREE.Box3().setFromPoints([a, b, c]),
+      // As long as it is large, so that a pane's face outweighs its edges.
+      facing: new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)),
+      area: 0,
+    };
+    light.area = light.facing.length();
+    // It may be what joins two that were apart until now.
+    const near = light.box.clone().expandByScalar(ONE_LIGHT.apart);
+    for (let k = lights.length - 1, first = Math.max(0, lights.length - ONE_LIGHT.back); k >= first; k--) {
+      const other = lights[k];
+      if (other.turn !== light.turn || !near.intersectsBox(other.box)) continue;
+      other.box.union(light.box);
+      other.facing.add(light.facing);
+      other.area += light.area;
+      light = other;
+      lights.splice(k, 1);
     }
-    for (const corner of [a, b, c]) last.box.expandByPoint(corner);
+    lights.push(light);
   }
+  for (const light of lights) {
+    if (light.facing.length() < light.area * 0.3) light.facing.set(0, 0, 0);
+    else light.facing.normalize();
+  }
+  return lights;
+}
+
+/** The glows of the lit panes in `geometry`, each in front of its pane and a good deal wider. */
+export function windowGlow(geometry) {
+  const panes = lightsIn(geometry);
   const spots = panes.map(({ facing, box }) => ({
     at: box.getCenter(new THREE.Vector3()).addScaledVector(facing, 0.12).toArray(),
     facing: facing.toArray(),

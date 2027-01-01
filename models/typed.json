@@ -1,6 +1,9 @@
 {
   "about": "The shapes still typed in code, file by file: read \"The record of typed shapes\" in models/README.md before changing this. The numbers only go down (npm run typed -- --lower). A number raised, or a file added, needs its reason beside it.",
-  "start": { "on": "2026-12-31", "shapes": 9013 },
+  "start": {
+    "on": "2026-12-31",
+    "shapes": 9013
+  },
   "thing": {
     "src/core/arm.js": 1,
     "src/game.js": 27,
@@ -27,7 +30,7 @@
     "src/world/gorgecritters.js": 91,
     "src/world/icebreaker.js": 80,
     "src/world/islandferry.js": 42,
-    "src/world/landmarks/alpinehut.js": 144,
+    "src/world/landmarks/alpinehut.js": 47,
     "src/world/landmarks/alpinewild.js": 28,
     "src/world/landmarks/arcticwild.js": 27,
     "src/world/landmarks/baseanswer.js": 2,
@@ -39,7 +42,7 @@
     "src/world/landmarks/bridgekit.js": 59,
     "src/world/landmarks/camp.js": 23,
     "src/world/landmarks/campkit.js": 1,
-    "src/world/landmarks/chairlift.js": 64,
+    "src/world/landmarks/chairlift.js": 16,
     "src/world/landmarks/containers.js": 26,
     "src/world/landmarks/footchateau.js": 102,
     "src/world/landmarks/footfarm.js": 39,
@@ -61,7 +64,7 @@
     "src/world/landmarks/island.js": 6,
     "src/world/landmarks/islandtown.js": 50,
     "src/world/landmarks/jetty.js": 4,
-    "src/world/landmarks/lofoten.js": 77,
+    "src/world/landmarks/lofoten.js": 4,
     "src/world/landmarks/logging.js": 71,
     "src/world/landmarks/mine.js": 73,
     "src/world/landmarks/newtownhouses.js": 120,
@@ -90,7 +93,7 @@
     "src/world/landmarks/signs.js": 36,
     "src/world/landmarks/snowman.js": 18,
     "src/world/landmarks/spans.js": 63,
-    "src/world/landmarks/summittop.js": 51,
+    "src/world/landmarks/summittop.js": 6,
     "src/world/landmarks/swampsites.js": 61,
     "src/world/landmarks/swampwild.js": 9,
     "src/world/landmarks/wayside.js": 52,
@@ -146,7 +149,10 @@
       "shapes": 2,
       "why": "the slab the rattlesnake lies on is rock; the bats are things, typed in a land that opened the day the record began"
     },
-    "src/world/landmarks/crash.js": { "shapes": 49, "why": "the scar in the meadow is land; the wreck is a thing" },
+    "src/world/landmarks/crash.js": {
+      "shapes": 49,
+      "why": "the scar in the meadow is land; the wreck is a thing"
+    },
     "src/world/landmarks/crew.js": {
       "shapes": 28,
       "why": "the strip of new tarmac is land; the cones, the signs and the crew are things"
@@ -155,7 +161,10 @@
       "shapes": 7,
       "why": "the rocks and the trees are land; the nest on its pole and the lodge are things"
     },
-    "src/world/landmarks/depot.js": { "shapes": 32, "why": "the painted bays are land; the rest is things" },
+    "src/world/landmarks/depot.js": {
+      "shapes": 32,
+      "why": "the painted bays are land; the rest is things"
+    },
     "src/world/landmarks/desert.js": {
       "shapes": 66,
       "why": "the buttes and the oasis are land; the well, the tents and the filling station are things"
@@ -177,8 +186,14 @@
       "shapes": 9,
       "why": "the water, the rock and the waterfalls are land; the village is things"
     },
-    "src/world/landmarks/footdam.js": { "shapes": 66, "why": "the water is land; the dam is a thing" },
-    "src/world/landmarks/footfields.js": { "shapes": 14, "why": "the crops are land; the machines are things" },
+    "src/world/landmarks/footdam.js": {
+      "shapes": 66,
+      "why": "the water is land; the dam is a thing"
+    },
+    "src/world/landmarks/footfields.js": {
+      "shapes": 14,
+      "why": "the crops are land; the machines are things"
+    },
     "src/world/landmarks/footline.js": {
       "shapes": 45,
       "why": "the ballast is land; the track, the poles, the hut and the viaduct are things"
@@ -207,9 +222,12 @@
       "shapes": 80,
       "why": "the ice road is land; the quay, the boathouse and the boats are things"
     },
-    "src/world/landmarks/gorgedam.js": { "shapes": 71, "why": "the water is land; the dam is a thing" },
+    "src/world/landmarks/gorgedam.js": {
+      "shapes": 43,
+      "why": "the water is land; the dam is a thing"
+    },
     "src/world/landmarks/gorgesites.js": {
-      "shapes": 54,
+      "shapes": 18,
       "why": "the cable is land; the landings, the hut, the lodge and the dam are things"
     },
     "src/world/landmarks/harbour.js": {
@@ -252,17 +270,26 @@
       "shapes": 95,
       "why": "the spoil heap is land; the yard and what stands in it are things"
     },
-    "src/world/landmarks/newtownkit.js": { "shapes": 22, "why": "the ground of a plot is land; the rest is things" },
+    "src/world/landmarks/newtownkit.js": {
+      "shapes": 22,
+      "why": "the ground of a plot is land; the rest is things"
+    },
     "src/world/landmarks/newtownstreets.js": {
       "shapes": 65,
       "why": "the streets and their painted lines are land; kerbs, lamps and signs are things"
     },
-    "src/world/landmarks/northwoods-kit.js": { "shapes": 3, "why": "the fire is land; skins on ribs are things" },
+    "src/world/landmarks/northwoods-kit.js": {
+      "shapes": 3,
+      "why": "the fire is land; skins on ribs are things"
+    },
     "src/world/landmarks/northwoods-trail.js": {
       "shapes": 1,
       "why": "the worn stones are land; the logs laid across the peat are things"
     },
-    "src/world/landmarks/northwoods.js": { "shapes": 1, "why": "what grows is land; what stands is things" },
+    "src/world/landmarks/northwoods.js": {
+      "shapes": 1,
+      "why": "what grows is land; what stands is things"
+    },
     "src/world/landmarks/oldtunnel.js": {
       "shapes": 85,
       "why": "the mound over the cutting is land; the linings, portals and props are things"
@@ -279,7 +306,10 @@
       "shapes": 2,
       "why": "the rock and what grows on it are land; the fences and the signs are things"
     },
-    "src/world/landmarks/plough.js": { "shapes": 31, "why": "the ridges of snow are land; the plough is a thing" },
+    "src/world/landmarks/plough.js": {
+      "shapes": 31,
+      "why": "the ridges of snow are land; the plough is a thing"
+    },
     "src/world/landmarks/quarry.js": {
       "shapes": 103,
       "why": "the faces of stone and the heaps are land; the plant, the sheds and the signs are things"
@@ -292,7 +322,10 @@
       "shapes": 2,
       "why": "bark, roots, moss and ferns are land; worn blocks of stone are things"
     },
-    "src/world/landmarks/rainforest.js": { "shapes": 6, "why": "what grows is land; what stands is things" },
+    "src/world/landmarks/rainforest.js": {
+      "shapes": 6,
+      "why": "what grows is land; what stands is things"
+    },
     "src/world/landmarks/roadworks.js": {
       "shapes": 100,
       "why": "the road, its gravel and its lines are land; machines, cones, barriers and the hut are things"
@@ -317,13 +350,22 @@
       "shapes": 2,
       "why": "the earth the meerkats have thrown up is land; every animal is modelled"
     },
-    "src/world/landmarks/swamp.js": { "shapes": 1, "why": "what grows is land; what stands is things" },
-    "src/world/landmarks/timber.js": { "shapes": 8, "why": "driftwood is land; sawn timber and cord are things" },
+    "src/world/landmarks/swamp.js": {
+      "shapes": 1,
+      "why": "what grows is land; what stands is things"
+    },
+    "src/world/landmarks/timber.js": {
+      "shapes": 8,
+      "why": "driftwood is land; sawn timber and cord are things"
+    },
     "src/world/landmarks/trail.js": {
       "shapes": 35,
       "why": "the broken rock and the streaks are land; the gates, boards and posts are things"
     },
-    "src/world/landmarks/tunnel.js": { "shapes": 5, "why": "the mountain is land; the portals are things" },
+    "src/world/landmarks/tunnel.js": {
+      "shapes": 5,
+      "why": "the mountain is land; the portals are things"
+    },
     "src/world/landmarks/vallavik.js": {
       "shapes": 31,
       "why": "the mountain is land; the linings, the lamps and the roundabout are things"
@@ -344,7 +386,10 @@
       "shapes": 93,
       "why": "land but for the fences, the signs and what stands by the trail, which are things"
     },
-    "src/world/stranded.js": { "shapes": 16, "why": "the rope is land; the rest is things" },
+    "src/world/stranded.js": {
+      "shapes": 16,
+      "why": "the rope is land; the rest is things"
+    },
     "src/world/stucklorry.js": {
       "shapes": 81,
       "why": "the drift of snow is land; the lorry, its driver and the shovel are things"
@@ -353,16 +398,28 @@
       "shapes": 8,
       "why": "the rope and the ring on the ground are land; the cars are things, each asked for by itself as its model comes (one more than when they were made by a map over the list, which is not counted)"
     },
-    "src/world/wayside.js": { "shapes": 2, "why": "the strip of gravel is land; the fence is a thing" },
-    "src/world/winch.js": { "shapes": 16, "why": "the rope is land; the hook, the straps and the rings are things" }
+    "src/world/wayside.js": {
+      "shapes": 2,
+      "why": "the strip of gravel is land; the fence is a thing"
+    },
+    "src/world/winch.js": {
+      "shapes": 16,
+      "why": "the rope is land; the hook, the straps and the rings are things"
+    }
   },
   "fallback": {
     "src/vehicles/car.js": {
       "shapes": 845,
       "why": "the garage's vehicles, every one of which is in MODELLED (modelled.js)"
     },
-    "src/vehicles/outings.js": { "shapes": 137, "why": "more travellers, each drawn from its model" },
-    "src/vehicles/racers.js": { "shapes": 99, "why": "the racing coupe and the dune buggy, both in MODELLED" },
+    "src/vehicles/outings.js": {
+      "shapes": 137,
+      "why": "more travellers, each drawn from its model"
+    },
+    "src/vehicles/racers.js": {
+      "shapes": 99,
+      "why": "the racing coupe and the dune buggy, both in MODELLED"
+    },
     "src/vehicles/shell.js": {
       "shapes": 1,
       "why": "the shell of a body shaped like the real thing, for the typed cars"
@@ -375,17 +432,29 @@
       "shapes": 132,
       "why": "the travellers of the roads, each drawn from its model; the load on a roof and the lamps typed onto a model are things still (three more since the vehicles came in packs, and no shape with them: a traveller is asked for in three more places, as its model comes)"
     },
-    "src/vehicles/travellers.js": { "shapes": 122, "why": "more travellers, each drawn from its model" },
-    "src/world/herds.js": { "shapes": 188, "why": "the herds, every animal of which has a model" },
+    "src/vehicles/travellers.js": {
+      "shapes": 122,
+      "why": "more travellers, each drawn from its model"
+    },
+    "src/world/herds.js": {
+      "shapes": 188,
+      "why": "the herds, every animal of which has a model"
+    },
     "src/world/landmarks/northwoods-animals.js": {
       "shapes": 65,
       "why": "the northwoods' animals, every one of which has a model"
     }
   },
   "fallbackIn": {
-    "src/vehicles/helicopter.js": { "plainHelicopter": "the helicopters (airambulance, mountainheli)" },
-    "src/vehicles/steamtrain.js": { "builtTrain": "the steam train (steamengine, branchcoach, brakevan)" },
-    "src/vehicles/train.js": { "builtRailbus": "the local train (railbus)" },
+    "src/vehicles/helicopter.js": {
+      "plainHelicopter": "the helicopters (airambulance, mountainheli)"
+    },
+    "src/vehicles/steamtrain.js": {
+      "builtTrain": "the steam train (steamengine, branchcoach, brakevan)"
+    },
+    "src/vehicles/train.js": {
+      "builtRailbus": "the local train (railbus)"
+    },
     "src/world/critterparts.js": {
       "swan": "the swans (swan, cygnet)",
       "beaverSwimming": "the beaver (beaver)",
@@ -396,24 +465,44 @@
       "plainHangar": "the hangar (hangar)",
       "plainTower": "the control tower (controltower)"
     },
-    "src/world/landmarks/camp.js": { "cabinInCode": "the cabin (cabin)" },
-    "src/world/landmarks/depot.js": { "depotInCode": "the depot (depot)" },
+    "src/world/landmarks/camp.js": {
+      "cabinInCode": "the cabin (cabin)"
+    },
+    "src/world/landmarks/depot.js": {
+      "depotInCode": "the depot (depot)"
+    },
     "src/world/landmarks/desert.js": {
       "plainStation": "the filling station in the desert (fuelcanopy, fuelpump, kiosk)"
     },
-    "src/world/landmarks/fields.js": { "builtCombine": "the combine harvester (combine)" },
-    "src/world/landmarks/footchateau.js": { "house": "the chateau (chateau)" },
-    "src/world/landmarks/foothouses.js": { "plainChurch": "the village church (villagechurch)" },
-    "src/world/landmarks/footstation.js": { "plainStationHouse": "the station house (stationhouse)" },
-    "src/world/landmarks/hay.js": { "balerInCode": "the baler (baler)" },
-    "src/world/landmarks/mine.js": { "headframeInCode": "the old mine (oldmine)" },
+    "src/world/landmarks/fields.js": {
+      "builtCombine": "the combine harvester (combine)"
+    },
+    "src/world/landmarks/footchateau.js": {
+      "house": "the chateau (chateau)"
+    },
+    "src/world/landmarks/foothouses.js": {
+      "plainChurch": "the village church (villagechurch)"
+    },
+    "src/world/landmarks/footstation.js": {
+      "plainStationHouse": "the station house (stationhouse)"
+    },
+    "src/world/landmarks/hay.js": {
+      "balerInCode": "the baler (baler)"
+    },
+    "src/world/landmarks/mine.js": {
+      "headframeInCode": "the old mine (oldmine)"
+    },
     "src/world/landmarks/mtnyard.js": {
       "headframeInCode": "the headframe (headframe)",
       "windingHouseInCode": "the winding house (windinghouse)",
       "shedInCode": "the shed of the mine (mineshed)"
     },
-    "src/world/landmarks/newtownstation.js": { "plainEmergencyEntrance": "the front of the hospital (hospitalfront)" },
-    "src/world/landmarks/plough.js": { "ploughInCode": "the snow plough (snowplough, plough)" },
+    "src/world/landmarks/newtownstation.js": {
+      "plainEmergencyEntrance": "the front of the hospital (hospitalfront)"
+    },
+    "src/world/landmarks/plough.js": {
+      "ploughInCode": "the snow plough (snowplough, plough)"
+    },
     "src/world/landmarks/port.js": {
       "shipInCode": "the container ship (boxship)",
       "carrierInCode": "the bulk carrier (boxship)"
@@ -422,14 +511,30 @@
       "lighthouseInCode": "the lighthouse (lighthouse)",
       "boatInCode": "the boats at their berths (fishingboat, trawler, tug)"
     },
-    "src/world/landmarks/quarry.js": { "crusherInCode": "the crusher (crusher)" },
-    "src/world/landmarks/quaystores.js": { "forkliftInCode": "the forklift (forklift)" },
-    "src/world/landmarks/railway.js": { "plainHalt": "the halt (halt)" },
-    "src/world/landmarks/signs.js": { "mapBoardInCode": "the map board (mapboard)" },
-    "src/world/landmarks/village.js": { "hallInCode": "the fire station (firestation)" },
-    "src/world/landmarks/wayside.js": { "barnInCode": "the hay barn (haybarn)" },
-    "src/world/landmarks/windmill.js": { "millInCode": "the windmill (windmill)" },
-    "src/world/stucklorry.js": { "lorryInCode": "the lorry stuck in the snow (sixwheeler)" },
+    "src/world/landmarks/quarry.js": {
+      "crusherInCode": "the crusher (crusher)"
+    },
+    "src/world/landmarks/quaystores.js": {
+      "forkliftInCode": "the forklift (forklift)"
+    },
+    "src/world/landmarks/railway.js": {
+      "plainHalt": "the halt (halt)"
+    },
+    "src/world/landmarks/signs.js": {
+      "mapBoardInCode": "the map board (mapboard)"
+    },
+    "src/world/landmarks/village.js": {
+      "hallInCode": "the fire station (firestation)"
+    },
+    "src/world/landmarks/wayside.js": {
+      "barnInCode": "the hay barn (haybarn)"
+    },
+    "src/world/landmarks/windmill.js": {
+      "millInCode": "the windmill (windmill)"
+    },
+    "src/world/stucklorry.js": {
+      "lorryInCode": "the lorry stuck in the snow (sixwheeler)"
+    },
     "src/world/wildlife.js": {
       "deer": "the deer (deer)",
       "duck": "the ducks (duck)",
@@ -528,14 +633,22 @@
     "src/core/camera.js": {
       "cutUp": "what hides the car from the camera, cut into pieces for the camera to feel its way by"
     },
-    "src/vehicles/copies.js": { "add": "a friend's vehicle, copied from the garage's own" },
-    "src/vehicles/modelled.js": { "farPanes": "a model's panes, set a little proud for its far shape" },
+    "src/vehicles/copies.js": {
+      "add": "a friend's vehicle, copied from the garage's own"
+    },
+    "src/vehicles/modelled.js": {
+      "farPanes": "a model's panes, set a little proud for its far shape"
+    },
     "src/vehicles/modelledtraveller.js": {
       "bare": "a model's shape without its colours",
       "halves": "a model's shape cut into its left and right halves"
     },
-    "src/world/animals.js": { "joined": "a model's parts joined into one shape" },
-    "src/world/casting.js": { "makingPlainer": "a shape with fewer of its own triangles, to cast its shadow with" },
+    "src/world/animals.js": {
+      "joined": "a model's parts joined into one shape"
+    },
+    "src/world/casting.js": {
+      "makingPlainer": "a shape with fewer of its own triangles, to cast its shadow with"
+    },
     "src/world/landmarks/homes.js": {
       "litShape": "a model's triangles in another order, its lit panes together",
       "glassOn": "the glass of a model's near shape, set on the walls of its far shape"
@@ -544,11 +657,17 @@
       "darkPanes": "a model's panes, set a little proud",
       "bothFaces": "a model's panes, seen from both sides"
     },
-    "src/world/landmarks/rainforest-troupe.js": { "createTroupe": "creatures built elsewhere, drawn as one mesh" },
+    "src/world/landmarks/rainforest-troupe.js": {
+      "createTroupe": "creatures built elsewhere, drawn as one mesh"
+    },
     "src/world/landmarks/savanna-beasts.js": {
       "createBeasts": "a modelled animal's own corners, shared by its herd, or for a calf with the horns drawn in"
     },
-    "src/world/posed.js": { "createPosedMesh": "pieces built elsewhere, set down afresh as one mesh" },
-    "src/world/trailers.js": { "mergeBuffers": "shapes made elsewhere, merged" }
+    "src/world/posed.js": {
+      "createPosedMesh": "pieces built elsewhere, set down afresh as one mesh"
+    },
+    "src/world/trailers.js": {
+      "mergeBuffers": "shapes made elsewhere, merged"
+    }
   }
 }

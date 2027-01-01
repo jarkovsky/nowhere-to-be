@@ -9,7 +9,7 @@
 # its crown, comes out over the stones by 0.05 and hangs down over them, with tussocks on it.
 #
 # `one`, `two` and `three` lie along X, 1.3 m from the middle of one to the middle of the next, and fit each other in any order: the courses
-# of each stop where those of the next begin, a different way in or out for every course. `end` closes a wall that comes from -X. `far` is any of
+# of each stop where those of the next begin, a different way in or out for every course. `end` closes a wall that comes from -X. `far.one` is any of
 # the three from further off, and `far.end` the end.
 #
 # Blender -b --factory-startup -P models/stonewall.py
@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.highlands.stone import put  # noqa: E402
 from kit.house import House, chance  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
@@ -182,10 +183,10 @@ for n, (one, two) in enumerate(zip(sections, sections[1:])):
         j = (i + 1) % 8
         faces.append(([one[i], one[j], two[j], two[i]], tones[i]))
 simple.solid(faces)
-far = [simple.node('far')]
+far = [far_node(simple, 'far.one')]
 simple = House()
-simple.loft([[Vector((x, y, z)) for z, y in ((-half(0), -0.3), (-half(1), HIGH), (half(1), HIGH), (half(0), -0.3))] for x in (-0.3, 0.27)], STONE[2])
-far.append(put(simple, 'far.end', (SPOTS['end'], 0, 0)))
-for node in far:
-    bake_shade([node], reach=0.6, darkest=0.55)
+simple.loft([[Vector((x, y, z)) for z, y in ((-half(0), -0.3), (-half(1), HIGH), (half(1), HIGH), (half(0), -0.3))] for x in (SPOTS['end'] - 0.3, SPOTS['end'] + 0.27)], STONE[2])
+far.append(far_node(simple, 'far.end', origin=(SPOTS['end'], 0, 0)))
+seen_as([far[0]], [near[0]])
+seen_as([far[1]], [near[3]])
 export('prop', __file__)

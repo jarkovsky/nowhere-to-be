@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Matrix, Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.highlands.stone import between, chance, drift
 from kit.house import TO_MODEL, House, toned
 from kit.works.base import bake_shade
@@ -266,40 +267,43 @@ turn = Matrix.Translation((0, -SINK, MIDDLE - 14.0)) @ Matrix.Rotation(math.radi
 house.shape.transform(TO_MODEL.to_4x4() @ turn @ TO_MODEL.to_4x4().inverted())
 
 
-def drift_of(x, z, wide, long, high, spin, tone=SAND):
+def drift_of(x, z, wide, long, high, spin, tone=SAND, plain=False):
     """A bank of blown sand, low and smooth, its edge under the ground."""
     rings = []
-    for t, y in ((1.0, -0.3), (0.72, high * 0.45), (0.36, high * 0.9)):
+    for t, y in ((1.0, -0.3), (0.5, high * 0.8)) if plain else ((1.0, -0.3), (0.72, high * 0.45), (0.36, high * 0.9)):
         rings.append([Vector((x + t * (math.cos(a) * wide * math.cos(spin) - math.sin(a) * long * math.sin(spin)), y, z + t * (math.cos(a) * wide * math.sin(spin) + math.sin(a) * long * math.cos(spin)))) for a in (math.tau * (k + 0.3 * chance(k, x)) / 9 for k in range(9))])
     house.loft(rings, tone, 70)
 
 
-# Sand has blown in over the floor at the back, and lies in banks against it and over the wings' blades.
-drift_of(0.1, MIDDLE - 13.6, 0.95, 2.3, 0.36, 0.0)
-drift_of(1.25, MIDDLE - 12.6, 0.75, 2.6, 0.3, 0.05)
-drift_of(-1.3, MIDDLE - 11.6, 0.7, 3.4, 0.42, -0.04, DUST)
-drift_of(2.9, MIDDLE - 8.9, 1.7, 0.75, 0.34, 0.1)
-drift_of(-3.0, MIDDLE - 8.8, 1.6, 0.8, 0.4, -0.12)
+def banks(plain=False):
+    """Sand has blown in over the floor at the back, and lies in banks against it and over the wings' blades."""
+    drift_of(0.1, MIDDLE - 13.6, 0.95, 2.3, 0.36, 0.0, plain=plain)
+    drift_of(1.25, MIDDLE - 12.6, 0.75, 2.6, 0.3, 0.05, plain=plain)
+    drift_of(-1.3, MIDDLE - 11.6, 0.7, 3.4, 0.42, -0.04, DUST, plain=plain)
+    drift_of(2.9, MIDDLE - 8.9, 1.7, 0.75, 0.34, 0.1, plain=plain)
+    drift_of(-3.0, MIDDLE - 8.8, 1.6, 0.8, 0.4, -0.12, plain=plain)
+
+
+banks()
 
 body = house.node('body')
 bake_shade([body], reach=1.2, darkest=0.4)
 
-# From far away: a plain tube with dark windows, dark at both ends, the engines' walls and the wings.
+# From far away: the same tube in fewer plates, those over its cargo door, the crew's door and the windscreen as dark inside as the holes
+# are, dark windows, both open ends, the engines, the wings and the banks of sand.
 house = simple = House()
-rings = []
-for d in (0.9, 1.5, 2.3, 4.5, 11.4, 14.9):
-    half, low, high = between(LINES, d)
-    rings.append([Vector((half * math.sin(math.pi * k / 4 + 0.2), (low + high) / 2 + (high - low) / 2 * math.cos(math.pi * k / 4 + 0.2), MIDDLE - d)) for k in range(8)])
-simple.loft(rings, [toned(SKIN[k % 5], 1.0 if k in (0, 7, 1) else 0.86) for k in range(8)], 60, SOOT)
+# At the back its belly is torn off further in than its flanks.
+rings = [[on(d + (-0.45 if 100 < a < 260 else 0.2) if d > 14 else d, a) for a in (8, 46, 84, 106, 150, 210, 254, 276, 314, 352)] for d in (0.9, 1.5, 2.3, 2.75, 3.3, 7.5, 11.75, 13.45, 14.95)]
+simple.loft(rings, SKIN[0], 60, INSIDE[0])
 for side in (-1, 1):
     for k in range(8):
         patch(FIRST + k * PITCH + WIDE / 2, side * 72 % 360, WIDE, 0.44, SOOT, 0.1, 4, 0.05, 0.3)
     x = side * 2.72
-    simple.box((min(side * 1.0, side * 4.0), 0.42, MIDDLE - 9.0), (max(side * 1.0, side * 4.0), 0.8, MIDDLE - 5.8), SKIN[2])
-    simple.loft([[Vector((x + math.sin(math.pi * k / 4) * r, 0.78 + math.cos(math.pi * k / 4) * r, MIDDLE - d)) for k in range(8)] for d, r in ((5.35, 0.76), (7.2, 0.66), (8.4, 0.2))], SKIN[0], 60, WALL)
-    simple.box((min(side * 0.1, side * 0.9), 1.66, MIDDLE - 1.7), (max(side * 0.1, side * 0.9), 2.02, MIDDLE - 1.3), SOOT)
-patch(12.6, 88, 1.7, 1.7, SOOT, 0.1, 4, 0.06, 0.3)
+    wing = ((-1.7, 0.1), (-1.1, 0.38), (0.0, 0.4), (2.1, 0.03), (0.2, -0.22), (-1.3, -0.17))
+    simple.loft([[Vector((side * far, 0.52 + v, MIDDLE - 7.4 - u)) for u, v in wing] for far in (1.0, 2.0, 4.15)], SKIN[2], 60)
+    simple.loft([[Vector((x + math.sin(math.pi * k / 4) * r, 0.78 + math.cos(math.pi * k / 4) * r, MIDDLE - d)) for k in range(8)] for d, r in ((5.35, 0.78), (7.2, 0.68), (8.4, 0.2))], SKIN[0], 60, WALL)
 simple.box((-0.05, 2.45, MIDDLE - 14.9), (0.05, 3.2, MIDDLE - 12.4), SKIN[3])
 simple.shape.transform(TO_MODEL.to_4x4() @ turn @ TO_MODEL.to_4x4().inverted())
-bake_shade([simple.node('far')], reach=1.2, darkest=0.5)
+banks(plain=True)
+seen_as([far_node(simple, 'far')], [body], reach=3.5)
 export('machine', __file__)

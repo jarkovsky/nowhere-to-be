@@ -78,7 +78,7 @@ def seen_as(nodes, among, reach=1.0, proud=0.3, painted=(), hollow=0.6, fine=0.3
 
     def samples_of(surface, matrix, drawn):
         """What is seen before `surface`, a list of its faces: a list of (what the screen shows, colour, how light it
-        is in its shade, patch), the middle of where that is, and which way the surface faces."""
+        is in its shade, patch, the area it stands for), the middle of where that is, and which way the surface faces."""
         turn = matrix.to_3x3()
         facing = (turn @ surface[0].normal).normalized()
         across = facing.orthogonal().normalized()
@@ -111,9 +111,9 @@ def seen_as(nodes, among, reach=1.0, proud=0.3, painted=(), hollow=0.6, fine=0.3
                     tone, shade = shown_at(number, at) if at is not None else (drawn, hollow)
                     shown = Vector([_screen(channel * shade) for channel in tone])
                     patch = (math.floor(spot.dot(across) / fine), math.floor(spot.dot(along) / fine))
-                    samples.append((shown, tone, _light(tone) * shade, patch))
-                    middle += spot
-        return samples, middle / max(len(samples), 1), facing
+                    samples.append((shown, tone, _light(tone) * shade, patch, area / each))
+                    middle += spot * (area / each)
+        return samples, middle / max(sum(each[4] for each in samples), 1e-9), facing
 
     unlike = []
     for node in nodes:
@@ -132,24 +132,29 @@ def seen_as(nodes, among, reach=1.0, proud=0.3, painted=(), hollow=0.6, fine=0.3
             def like(one, those):
                 return [each for each in those if max(abs(a - b) for a, b in zip(each[0], one)) <= near]
 
+            def area(those):
+                return sum(each[-1] for each in those)
+
             # The colour most of it is like: of all those seen, a few of 255 apart, the one with the most like it, and
-            # then the middle of those if that has no fewer.
+            # then the middle of those if that has no less.
             kinds = {}
-            for shown, *_ in samples:
-                kinds.setdefault(tuple(round(channel / 6) for channel in shown), []).append(shown)
-            kinds = [(some[0], len(some)) for some in kinds.values()]
-            centre = max(kinds, key=lambda kind: sum(count for _, count in like(kind[0], kinds)))[0]
+            for shown, *_, size in samples:
+                kind = kinds.setdefault(tuple(round(channel / 6) for channel in shown), [shown, 0.0])
+                kind[1] += size
+            centre = max(kinds.values(), key=lambda kind: area(like(kind[0], kinds.values())))[0]
             those = like(centre, samples)
-            those = max(those, like(sum((each[0] for each in those), Vector((0, 0, 0))) / len(those), samples), key=len)
-            plain = sum((each[1] for each in those), Vector((0, 0, 0))) / len(those)
+            mean = sum((each[0] * each[4] for each in those), Vector((0, 0, 0))) / area(those)
+            those = max(those, like(mean, samples), key=area)
+            plain = sum((each[1] * each[4] for each in those), Vector((0, 0, 0))) / area(those)
             patches = {}
-            for *_, patch in samples:
-                patches.setdefault(patch, [0, 0])[0] += 1
-            for *_, patch in those:
-                patches[patch][1] += 1
-            odd = sum(1 for all_, alike in patches.values() if all_ >= 3 and alike < all_ / 2)
+            for *_, patch, size in samples:
+                patches.setdefault(patch, [0.0, 0.0])[0] += size
+            for *_, patch, size in those:
+                patches[patch][1] += size
+            full = max(seen for seen, _ in patches.values())
+            odd = sum(1 for seen, alike in patches.values() if seen > full / 4 and alike < seen / 2)
             own = drawn if node in painted else plain
-            value = min(1.0, sum(each[2] for each in those) / len(those) / max(_light(own), 1e-6))
+            value = min(1.0, sum(each[2] * each[4] for each in those) / area(those) / max(_light(own), 1e-6))
             unlike.append((odd, len(patches), node.name, middle, facing))
             for face in surface:
                 for i in face.loop_indices:

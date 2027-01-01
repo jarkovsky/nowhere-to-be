@@ -16,6 +16,7 @@ import { buildFarm } from '../src/world/landmarks/farm.js';
 import { buildWindmill } from '../src/world/landmarks/windmill.js';
 import { buildDepot } from '../src/world/landmarks/depot.js';
 import { buildVillage } from '../src/world/landmarks/village.js';
+import { litAtNight } from '../src/world/landmarks/house.js';
 
 const HOMES = ['cabin', 'farmhouse', 'barn', 'silo', 'windmill', 'firestation', 'depot'];
 const WITH_WINDOWS = HOMES.filter(name => name !== 'silo');
@@ -67,6 +68,28 @@ test('each lit window of a model has one glow round it, however its pane is cut 
   const [points] = parts.mesh().children;
   // Of the three windows in the end wall two are lit.
   assert.equal(points.geometry.attributes.position.count, 2);
+});
+
+test('a pane with its edges, and a lamp with all its sides, have one glow each, the pane towards its front and the lamp all round', () => {
+  const lit = geometry => litAtNight(geometry, 1, 1);
+  const pane = new THREE.BoxGeometry(0.3, 0.3, 0.04).toNonIndexed();
+  // Without the face at its back, as a plate on a wall is made: the last but one of a box's six sides is its front.
+  const front = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize }] of Object.entries(pane.attributes))
+    front.setAttribute(name, new THREE.BufferAttribute(array.slice(0, 30 * itemSize), itemSize));
+  const parts = new PartsBuilder();
+  parts.add(lit(front), '#ffffff', { x: 0, y: 1, z: 0 });
+  parts.add(lit(new THREE.CylinderGeometry(0.08, 0.08, 0.2, 8)), '#ffffff', { x: 3, y: 1, z: 0 });
+  const [points] = parts.mesh().children;
+  const { position, facing } = points.geometry.attributes;
+  assert.equal(position.count, 2);
+  const faces = [0, 1].map(i =>
+    [facing.getX(i), facing.getY(i), facing.getZ(i)].map(v => Math.round(v * 100) / 100 + 0),
+  );
+  assert.deepEqual(faces, [
+    [0, 0, 1],
+    [0, 0, 0],
+  ]);
 });
 
 test('the front of a model is the front of the place it is put in, and its mirror image is the right way out', () => {
