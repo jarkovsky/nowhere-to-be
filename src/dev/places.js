@@ -486,13 +486,13 @@ export const PLACES = [
   // The forest: the lodge, the tower, the meadow, the charcoal burner's and the glassworks, the
   // boardwalk, and the canal from its head on the river to the pool at its end.
   { id: 'forest.lodge', name: "Forester's lodge", landmark: 'forestsites', ...FOREST.lodge, radius: 22 },
-  { id: 'forest.tower', name: 'Lookout tower', landmark: 'forestsites', ...FOREST.tower, radius: 18 },
+  { id: 'forest.tower', name: 'Lookout tower', landmark: 'foresttower', ...FOREST.tower, radius: 18 },
   { id: 'forest.meadow', name: 'Meadow with the high seat', landmark: 'forestsites', ...FOREST.meadow, radius: 40 },
   { id: 'forest.charcoal', name: "Charcoal burner's mound", landmark: 'forestsites', ...FOREST.charcoal, radius: 14 },
   { id: 'forest.glassworks', name: 'Ruined glassworks', landmark: 'forestsites', ...FOREST.glassworks, radius: 16 },
   {
     id: 'forest.boardwalk',
-    name: 'Boardwalk over the bog',
+    name: 'Boardwalk and lookout over the bog',
     landmark: 'forestsites',
     ...FOREST.boardwalk.platform,
     radius: 30,

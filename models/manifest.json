@@ -355,21 +355,32 @@
         { "name": "wheel.rr", "parent": null, "triangles": 468 }
       ]
     },
+    "boglookout": {
+      "kind": "landmark",
+      "source": "6c058eaf25ac3f0e",
+      "file": "ed8de9775dda42ad",
+      "blender": "5.2.1",
+      "bytes": 230200,
+      "triangles": 2932,
+      "far": 912,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 2932 },
+        { "name": "far", "parent": null, "triangles": 912 }
+      ]
+    },
     "bogwalk": {
       "kind": "prop",
-      "source": "e6f92f7dff83a044",
-      "file": "19491316e7542718",
+      "source": "50f6cc0336934d56",
+      "file": "77621b0e5918da34",
       "blender": "5.2.1",
-      "bytes": 141372,
-      "triangles": 1484,
-      "far": 552,
+      "bytes": 27800,
+      "triangles": 212,
+      "far": 96,
       "nodes": [
-        { "name": "far.lookout", "parent": null, "triangles": 456 },
         { "name": "far.pole", "parent": null, "triangles": 12 },
         { "name": "far.post", "parent": null, "triangles": 12 },
         { "name": "far.trestle", "parent": null, "triangles": 36 },
         { "name": "far.walk", "parent": null, "triangles": 36 },
-        { "name": "lookout", "parent": null, "triangles": 1272 },
         { "name": "pole", "parent": null, "triangles": 24 },
         { "name": "post", "parent": null, "triangles": 24 },
         { "name": "trestle", "parent": null, "triangles": 52 },
@@ -2364,30 +2375,28 @@
     },
     "forestlodge": {
       "kind": "landmark",
-      "source": "47f1d459ea9b9814",
-      "file": "0738a3e1292429cf",
+      "source": "725c6f6fdfdff92e",
+      "file": "c557c6053a45b30d",
       "blender": "5.2.1",
-      "bytes": 355668,
-      "triangles": 5332,
-      "far": 640,
+      "bytes": 357440,
+      "triangles": 6040,
+      "far": 404,
       "nodes": [
-        { "name": "far.house", "parent": null, "triangles": 568 },
-        { "name": "far.shed", "parent": null, "triangles": 72 },
-        { "name": "house", "parent": null, "triangles": 4828 },
-        { "name": "shed", "parent": null, "triangles": 504 }
+        { "name": "far.house", "parent": null, "triangles": 404 },
+        { "name": "house", "parent": null, "triangles": 6040 }
       ]
     },
     "foresttower": {
       "kind": "landmark",
-      "source": "72c95c751592c5fe",
-      "file": "ed8de9775dda42ad",
+      "source": "7bfbe85ea37c2711",
+      "file": "5c5141a5d425d4cb",
       "blender": "5.2.1",
-      "bytes": 230200,
-      "triangles": 2932,
+      "bytes": 125188,
+      "triangles": 2556,
       "far": 912,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 2932 },
-        { "name": "far", "parent": null, "triangles": 912 }
+        { "name": "far", "parent": null, "triangles": 912 },
+        { "name": "foresttower", "parent": null, "triangles": 2556 }
       ]
     },
     "forklift": {

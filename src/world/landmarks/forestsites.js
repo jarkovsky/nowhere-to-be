@@ -1,9 +1,10 @@
-// The forest's sites: the forester's lodge in its yard, a plastered house under a hipped roof of red tiles with antlers
-// over its porch, firewood by its shed, the forester's pickup in the yard and his dog by the steps; the wooden lookout
-// tower on its knoll; the hunters' high seat at the edge of the deer's meadow, with a hay rack and salt licks out in it;
-// the ruin of the old glassworks among the trees; the charcoal burner's mound smoking gently in its clearing; the
-// boardwalk out over the bog; the hikers' waymarks along the hard trail, and a big spruce fallen beside it that the
-// trail goes round. The buildings and what stands about them are modelled (see models/): this sets them down.
+// The forest's sites: the hunting lodge in its yard, a tall house of logs over an arcade, with antlers over its door,
+// firewood along the end that faces the track, the forester's pickup in the yard and his dog before the door; the timber
+// lookout tower on its knoll, which stands over the trees; the hunters' high seat at the edge of the deer's meadow, with a
+// hay rack and salt licks out in it; the ruin of the old glassworks among the trees; the charcoal burner's mound smoking
+// gently in its clearing; the boardwalk out over the bog to a small lookout of logs; the hikers' waymarks along the hard
+// trail, and a big spruce fallen beside it that the trail goes round. The buildings and what stands about them are modelled
+// (see models/): this sets them down.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
@@ -47,20 +48,18 @@ function foresterPickup() {
 }
 
 /**
- * The lodge (see forestlodge.py), in metres to the right of its middle and out of its front: how far out from the
- * middle of the yard it stands, half its walls' width and depth, its porch, the middle of its shed, and its chimneys,
- * the first of which smokes.
+ * The lodge (see forestlodge.py), in metres to the right of the middle of its roof and out of its front: how far out from
+ * the middle of the yard it stands, half its width and depth with its arcade and gallery, the stairs up its right end, the
+ * top of its stack, the firewood along its left end, the bench under its arcade and the dog before its door.
  */
 const LODGE = {
-  out: 17.4,
-  halfX: 7.6,
-  halfZ: 4.5,
-  porch: { halfX: 2.5, from: 4.5, to: 7.4 },
-  chimney: [3.6, 8.7, 1.0],
-  shed: { x: -11.2, z: -1.2, halfX: 2.7, halfZ: 1.7 },
-  wood: { x: -11.2, z: 1.1, apart: 1.86, halfX: 1.85, halfZ: 0.4 },
-  bench: { x: 5.2, z: 4.95, halfX: 1.0, halfZ: 0.35 },
-  dog: { x: 3.4, z: 6.3 },
+  out: 15.5,
+  solid: { x: 0, z: -0.1, halfX: 5.75, halfZ: 3.7 },
+  stairs: { x: 6.2, z: 0.7, halfX: 0.6, halfZ: 2.9 },
+  chimney: [-2.5, 11, -1.25],
+  wood: { x: -6.1, z: -1.4, apart: 1.86, halfX: 0.45, halfZ: 1.85 },
+  bench: [-2.1, 0.1, 1.35],
+  dog: { x: 0.9, z: 4.5 },
 };
 
 /** The forester's lodge, its yard, the pickup and the dog. Returns what moves. */
@@ -71,30 +70,22 @@ function lodge(group, obstacles) {
   const floor = terrainHeight(centre.x, centre.z);
   const frame = framer({ ...spot, rotation: Math.atan2(centre.x - spot.x, centre.z - spot.z) }, floor);
   const { at } = frame;
-  const house = building('forestlodge');
-  house.add(parts, at(0, 0, 0), ['house']);
-  const { shed, wood, bench } = LODGE;
-  house.add(parts, at(shed.x, frame.ground(shed.x, shed.z) - floor, shed.z), ['shed']);
-  // Two stacks of firewood in front of the shed, and a bench under the window by the porch.
+  building('forestlodge').add(parts, at(0, 0, 0));
+  // Two stacks of firewood along the end that the track comes past, and a bench under the arcade.
+  const { solid, stairs, wood, bench } = LODGE;
   for (const side of [-0.5, 0.5]) {
-    const stack = frame.local(wood.x + side * wood.apart, wood.z);
-    setDown(parts, building('logpile'), lying(stack.x, stack.z, frame.rotation, { halfX: 0.8, halfZ: 0.3 }));
+    const stack = frame.local(wood.x, wood.z + side * wood.apart);
+    const faces = frame.rotation - Math.PI / 2;
+    setDown(parts, building('logpile'), lying(stack.x, stack.z, faces, { halfX: 0.8, halfZ: 0.3 }));
   }
-  building('parkbench').add(parts, at(bench.x, frame.ground(bench.x, bench.z) - floor, bench.z));
+  building('parkbench').add(parts, at(...bench));
   group.add(parts.mesh());
   const [cx, cy, cz] = LODGE.chimney;
   const pot = frame.local(cx, cz);
   const smoke = createSmoke(group, new THREE.Vector3(pot.x, floor + cy, pot.z), { rise: 7, size: 0.45, rate: 0.08 });
-  const { halfX, halfZ, porch } = LODGE;
-  obstacles.push(
-    block(frame, 0, 0, halfX, halfZ),
-    block(frame, 0, (porch.from + porch.to) / 2, porch.halfX, (porch.to - porch.from) / 2),
-    block(frame, shed.x, shed.z, shed.halfX, shed.halfZ),
-    block(frame, wood.x, wood.z, wood.halfX, wood.halfZ),
-    block(frame, bench.x, bench.z, bench.halfX, bench.halfZ),
-  );
+  for (const { x, z, halfX, halfZ } of [solid, stairs, wood]) obstacles.push(block(frame, x, z, halfX, halfZ));
 
-  // The dog stands by the steps, looking about now and then.
+  // The dog stands before the door, looking about now and then.
   const dogAt = frame.local(LODGE.dog.x, LODGE.dog.z);
   const dog = createFlock(group, animalKit('dog'), 1, { seed: 7173 });
   const pose = {
@@ -149,24 +140,24 @@ function lodge(group, obstacles) {
   };
 }
 
-/** How far the tower's middle stands off its track, and how far from it the stones about its feet and its stairs reach. */
-const TOWER = { off: 9.6, feet: 3.1, stairs: [2.2, 5.7] };
+/** How far the tower's middle stands off its track, and how far round it the stones under its legs reach. */
+const TOWER = { off: 9.6, feet: 3.7 };
 
-/** The wooden lookout tower on its knoll, its stairs coming down towards the track that passes it. */
-function tower(parts, obstacles) {
+/** The timber lookout tower on its knoll, over the trees, the foot of its stairs towards the track that passes it. */
+export const buildForestTower = (group, obstacles) => runToEnd(forestTowerSlices(group, obstacles));
+
+/** The same, a slice at a time (see core/slices.js). */
+export function* forestTowerSlices(group, obstacles) {
+  const parts = new PartsBuilder();
   const path = trackPath('forest-tower');
   const { s, side } = path.nearest(FOREST.tower.x, FOREST.tower.z);
-  const out = side >= 0 ? 1 : -1;
-  const spot = path.offset(s, out * TOWER.off);
+  const spot = path.offset(s, (side >= 0 ? 1 : -1) * TOWER.off);
   const way = path.at(s);
   const frame = framer({ x: spot.x, z: spot.z, rotation: Math.atan2(way.x - spot.x, way.z - spot.z) });
   building('foresttower').add(parts, frame.at(0, 0, 0));
-  const [near, far] = TOWER.stairs;
-  // The car comes no nearer than the stones about its legs and the foot of its stairs.
-  obstacles.push(
-    { x: spot.x, z: spot.z, radius: TOWER.feet },
-    block(frame, 0, (near + far) / 2, 0.7, (far - near) / 2),
-  );
+  yield 'forest';
+  group.add(parts.mesh());
+  obstacles.push({ x: spot.x, z: spot.z, radius: TOWER.feet });
 }
 
 /** The hunters' high seat at the meadow's edge, the hay rack and the salt licks out in it. */
@@ -287,21 +278,27 @@ function charcoal(parts, group, obstacles) {
   return time => smoke.update(time);
 }
 
-/** The boardwalk: how long a piece of it is, every how many there is a trestle, and how high over the ground it is where it begins and out over the bog. */
-const WALK = { piece: 0.6, trestle: 3, first: 0.22, over: 0.42 };
+/**
+ * The boardwalk: how long a piece of it is, every how many there is a trestle, and how high over the ground it is where it
+ * begins, out over the bog and where it ends. It ends at the foot of the stairs of the lookout (see boglookout.py), so
+ * far from its middle; the stones under that one's legs reach `feet` round it.
+ */
+const WALK = { piece: 0.6, trestle: 3, first: 0.22, over: 0.42, last: 0.16, stairs: 5.75, feet: 3.1 };
 
-/** The boardwalk out over the bog on stilts, to a railed lookout with a bench by the pool. */
+/** The boardwalk out over the bog on stilts, to a small lookout tower of logs at the edge of the pool. */
 function boardwalk(parts, obstacles) {
   const { path, halfWidth, platform } = FOREST.boardwalk;
   let deck = terrainHeight(platform.x, platform.z) + WALK.over;
   for (const p of path.samples) deck = Math.max(deck, terrainHeight(p.x, p.z) + WALK.over);
   const walk = building('bogwalk');
-  // It comes up off the bank over the first few metres, and is level from there.
+  const end = path.at(path.length);
+  const reach = path.length + Math.hypot(platform.x - end.x, platform.z - end.z) - WALK.stairs;
+  // It comes up off the bank over the first few metres, is level from there, and comes down to the foot of the stairs.
   const height = s => {
     const p = path.at(Math.max(0, Math.min(path.length, s)));
-    return Math.min(deck, terrainHeight(p.x, p.z) + WALK.first + (s / path.length) * 4);
+    const ground = terrainHeight(p.x, p.z);
+    return Math.min(deck, ground + WALK.first + (s / path.length) * 4, ground + WALK.last + (reach - s) * 0.12);
   };
-  const reach = path.length - platform.half;
   const count = Math.ceil(reach / WALK.piece);
   for (let k = 0; k < count; k++) {
     const s = reach - (count - 1 - k + 0.5) * WALK.piece;
@@ -314,14 +311,14 @@ function boardwalk(parts, obstacles) {
     setDown(parts, walk, standing({ x: p.x, y, z: p.z, ry: turn }).multiply(climb), ['walk']);
     if (k % WALK.trestle === 1) walk.add(parts, { x: p.x, y: y - 0.004, z: p.z, ry: turn }, ['trestle']);
   }
-  const end = path.at(path.length);
-  const yaw = Math.atan2(end.dx, end.dz);
-  walk.add(parts, { x: platform.x, y: deck, z: platform.z, ry: yaw }, ['lookout']);
+  const foot = path.at(reach);
+  const tower = framer({ ...platform, rotation: Math.atan2(foot.x - platform.x, foot.z - platform.z) });
+  building('boglookout').add(parts, tower.at(0, 0, 0));
   for (let s = 0; s < path.length - 0.1; s += 3) {
     const [a, b] = [path.at(s), path.at(Math.min(path.length, s + 3))];
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: halfWidth + 0.2 });
   }
-  obstacles.push({ x: platform.x, z: platform.z, radius: platform.half + 0.3 });
+  obstacles.push({ x: platform.x, z: platform.z, radius: WALK.feet });
 }
 
 /** The hikers' waymarks along the hard trail, a stake with its band of red every so often, one side then the other. */
@@ -362,6 +359,8 @@ function rails(parts, obstacles) {
           ry: Math.atan2(-dz, dx),
         });
         lie.multiply(new THREE.Matrix4().makeRotationZ(Math.asin(dy / length)));
+        // And rolled a little on, so that no side of it lies in the other's.
+        lie.multiply(new THREE.Matrix4().makeRotationX(0.45 * (k % 2)));
         lie.multiply(stretched(length / RAIL.length, 1 - 0.15 * pole, 1 - 0.15 * pole));
         setDown(parts, kit, lie, ['pole']);
       });
@@ -432,7 +431,6 @@ export function* forestSitesSlices(group, obstacles) {
     yield 'forest';
     return moving;
   };
-  yield* site(parts => tower(parts, obstacles));
   yield* site(parts => meadow(parts, obstacles));
   yield* site(parts => glassworks(parts, obstacles));
   const smoking = yield* site(parts => charcoal(parts, group, obstacles));

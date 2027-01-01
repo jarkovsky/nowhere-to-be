@@ -19,7 +19,7 @@ import { quarrySlices } from './quarry.js';
 import { buildScrapyard } from './scrapyard.js';
 import { footFarmSlices } from './footfarm.js';
 import { forestCanalSlices } from './forestcanal.js';
-import { forestSitesSlices } from './forestsites.js';
+import { forestSitesSlices, forestTowerSlices } from './forestsites.js';
 import { arcticWildSlices } from './arcticwild.js';
 import { glacierSlices, iceHarbourSlices, iceShoreSlices } from './frozensea.js';
 import { gorgeCastleSlices } from './gorgecastle.js';
@@ -244,7 +244,16 @@ const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.tes
  * These lie nearer the start than that, but behind its hills: no part of them is to be seen before the car has gone a
  * good way, and then from half a kilometre off or more (held in tests/later.test.js). So they wait too.
  */
-export const BEHIND_HILLS = new Set(['fjord', 'village', 'fishing', 'crash', 'logging', 'mine']);
+export const BEHIND_HILLS = new Set([
+  'fjord',
+  'village',
+  'fishing',
+  'crash',
+  'logging',
+  'mine',
+  'forestcanal',
+  'forestsites',
+]);
 
 /** How far a sphere from the census (see landmarkCensus) lies from the nearer of the two places the game starts at. */
 export const fromStart = ({ x, z, radius }) =>
@@ -607,9 +616,11 @@ function* landmarkSlices(
   const mtnLake = own('mtnlake', frozenLakeSlices, 0, 700);
   const mtnWay = own('mtnway', waysideSlices, 0, 700);
   const mtnWild = own('mtnwild', alpineWildSlices, 0, 900);
-  // The forest's canal, with its logs, and its sites: the lodge, the tower, the meadow and the rest.
+  // The forest's canal, with its logs, and its sites: the lodge, the meadow and the rest; and the tower over its trees,
+  // which is by itself, as it alone is seen from where the game starts.
   const forestCanal = own('forestcanal', forestCanalSlices, 0, 700);
   const forestSites = own('forestsites', forestSitesSlices, 20, 900);
+  own('foresttower', forestTowerSlices, 0, 1400);
   // The gorge's dam with its power station, the castle on its crag, and its landings, the beavers'
   // lodge, the lookout, the jetty and the boats on the water.
   const gorgeDam = own('gorgedam', gorgeDamSlices, 0, 900);

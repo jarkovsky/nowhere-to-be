@@ -1,25 +1,24 @@
-# The forester's lodge: a long low plastered house under a hipped roof of red tiles, and before its door a porch on four
-# columns of granite, its gable boarded dark, with a pair of antlers on it. Green gutters, flowers in every window.
+# The forest's hunting lodge: a tall house of hewn logs, notched over each other at its corners. Its upper storey stands
+# out over an arcade of braced posts, with a boarded gallery hung before half of it, which is reached by stairs up the end
+# of the house; over it a steep roof of grey shingles, and antlers on the gallery over the door and up in the gable.
 #
-# Traced from the forester's house at Zaječiny by Kunvald in the Eagle Mountains (three photographs on Wikimedia Commons:
-# along its front from either side of the porch, and across the field). What was measured from them, its windows being
-# 0.95 m wide:
-#   the walls     3.85 m high on a footing of 0.55 with a green band over it; a white band of 0.65 under the eaves and
-#                 white strips at the corners and beside the porch; the windows 1.5 m high, in two lights and a top light
-#   the porch     5.9 m across and 3 m deep: columns of 0.42 m, thinner towards the top under a square capital, 3 m high;
-#                 over them boards upright from 3 m to the roof, cut in points along their foot, a small dark window in the
-#                 gable and the antlers under it; the door in an arch of sandstone
-#   the roof      38 degrees, hipped at both ends, the porch's ridge running back into it with a broad green valley on
-#                 either side; two stacks of pale brick, one with a lid on four legs
-#   the shed      of grey boards with two doors under patched sheets of tin, at the house's left
-# The real one has nine windows in a row and is 20 m long: here it has three fewer, to stand in its yard. Its back and its
-# left end are not in the photographs: they have the same windows, and a plank door at the back.
+# Traced from the Jagdhütte Bärnriedlau in the Sengsengebirge, Upper Austria (six photographs on Wikimedia Commons: its
+# front square on and from both sides, both its ends with its back, and its corner close to). What was measured from them,
+# the gallery's boards being 1.15 m high:
+#   the logs      hewn flat and laid dry, seven to a storey, 0.32 m each, their heads 0.25 m past the corners; the heads of
+#                 an inner wall's logs come through the front
+#   the arcade    1.8 m deep: posts of 0.24 m with a brace to each side under a beam, over which the floor beams run out
+#                 to carry the gallery
+#   the gallery   1 m deep, boards upright below and open between its posts above, its foot cut up between the beams
+#   the roof      49 degrees, its gables of upright boards, that stand out over the log walls, with a hatch in each
+#   the back      shingled up to a narrow roof under the upper storey; the stack clad in shingles too, with two pipes
+# The real one is seven bays long: here it is five, and the other way round, so that the plain end of logs, where the
+# firewood is stacked, faces the road.
 #
-#   house     all of it but
-#   shed      the shed, whose own ground it stands on
-#   far.*     the same walls and roofs in plain shapes, the porch on its columns
+#   house         all of it
+#   far.house     the same walls, gallery and roof in plain shapes
 #
-# Its origin is on the ground in the middle of the walls, which are 15.2 m by 9; the porch towards +Z.
+# Its origin is on the ground under the middle of the roof, the arcade towards +Z and the stairs at its right.
 #
 # Blender -b --factory-startup -P models/forestlodge.py
 import math
@@ -29,352 +28,251 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from mathutils import Vector  # noqa: E402
-
 from kit import export, start  # noqa: E402
 from kit.far import far_node, seen_as  # noqa: E402
-from kit.house import DARK, PANES, House, Opening, Place, chance, rect, toned, walls, window  # noqa: E402
-from kit.works.base import bake_shade  # noqa: E402
+from kit.house import DARK, PANES, House, Place, chance, toned  # noqa: E402
 
-PLASTER, WHITE, FOOTING, GREEN = '#ebe2bd', '#f4f0e4', '#a8a298', '#34704f'
-TILES, RIDGE, SOFFIT = ['#b9623f', '#c26b46', '#ad5a3a', '#bd6742'], '#a4593d', '#8f6f4e'
-BOARD, BATTEN, STONE, CAPITAL = '#43352c', '#35291f', '#aaa294', '#b5ad9f'
-SANDSTONE, DOOR, FRAME, BRICK, TIN = '#bfa67e', '#5c3a29', '#f2efe6', '#bfa684', '#5b5a57'
-ANTLER, SKULL = '#d9cdb6', '#ece5d5'
-LEAF, RED, PINK, POT, TROUGH = ['#4f7a3c', '#5f8a45', '#456d37'], '#c8392f', '#d9697c', '#b0663f', '#8d7a62'
-OLD, SHEET, RUST = ['#7b7066', '#857a6e', '#70665c'], '#9aa0a0', '#96705a'
+LOGS = ['#8a7863', '#7b6a57', '#96846d', '#84705a', '#8d7057', '#72634f']
+LOW_LOGS = ['#74644f', '#695a48', '#7f6e59', '#6f5b48']
+CORE, POST, BOARDS = '#2f2721', '#77695a', ['#85735f', '#937f69', '#79674f', '#8f7458', '#9c8a74']
+GABLE, UNDER = ['#5d4c3d', '#6a5644', '#54453a'], '#86694b'
+SHINGLE, CLAD = ['#8c8d8a', '#838583', '#939490', '#888781', '#7e807f'], ['#a8764d', '#9c6b45', '#b38358', '#8f6747']
+FRAME, SHUTTER, STONE = '#a67c52', '#b98a5c', ['#a39e92', '#948f84', '#b0aa9d']
+ANTLER, SKULL = '#cdbb98', '#ded2b8'
 
-W, D = 7.6, 4.5                    # half the walls
-BASE, EAVE, OVER = 0.55, 3.85, 0.5
-RISE = 0.78                        # how much the roof climbs for each metre in
-TOP = EAVE + RISE * (D + OVER)
-PX, PZ, HEAD = 2.95, D + 3.0, 3.0  # the porch: half its width, its front, the heads of its columns
-PSLOPE, PWIDE = 0.66, PX + 0.35
-PEAK = 5.95
-PLOW = PEAK - PSLOPE * PWIDE
-BACKTO = D + OVER - (PEAK - EAVE) / RISE
-Y = Vector((0, 1, 0))
-PLACES = walls(W * 2, D * 2)
-
+#: The log walls: half the house's length, the back, the front of each storey, and the heights.
+X, BACK, LOW_FRONT, FRONT, OUT = 5.3, -3.4, 0.75, 2.45, 3.5
+SOLE, FLOOR, TOP, COURSE = 0.22, 2.72, 4.98, 0.322
+#: The gallery's ends, the roof's foot and ridge, and how far the gables stand out.
+GALLERY, GX = (0.15, 5.55), 5.62
+HALF, EAVE = 3.75, 4.9
+RIDGE = EAVE + HALF * 1.14
+POSTS = (-5.2, -3.1, -1.0, 1.1, 3.2, 5.25)
+upright = (0, 0, 1)
 start()
 house = House()
 
 
-# --- The walls, with their windows and the ways in.
-def light(place, u, pick, v=2.05, width=0.95, height=1.5):
-    """One window: two lights and a top light in a white frame, set back in the plaster over a green sill."""
-    opening, finish = window(place, u, v, width, height, PANES[pick % len(PANES)] if pick is not None else DARK, FRAME, border=0.08, wall=toned(PLASTER, 0.9), deep=0.13, plain=True)
-
-    def both():
-        finish(house)
-        deep = -0.13
-        house.bar(place(u - width / 2, v + 0.3, deep), place(u + width / 2, v + 0.3, deep), place.out, 0.09, 0.05, FRAME)
-        house.bar(place(u, v - height / 2, deep), place(u, v + height / 2, deep), place.out, 0.07, 0.04, FRAME)
-        house.sill(place, u - width / 2 - 0.12, u + width / 2 + 0.12, v - height / 2 - 0.08, 0.1, GREEN, thick=0.05)
-    return opening, both
-
-
-def arch(u, low, width, spring, rise, steps=6):
-    half = width / 2
-    return [(u - half, low), (u + half, low)] + [(u + math.cos(math.pi * k / steps) * half, spring + math.sin(math.pi * k / steps) * rise) for k in range(steps + 1)]
-
-
-FRONT = [-6.45, -4.35, -1.75, 2.15, 4.35, 6.45]
-openings, finish = {n: [] for n in PLACES}, []
-for k, u in enumerate(FRONT):
-    opening, both = light(PLACES['front'], u, k)
-    openings['front'].append(opening)
-    finish.append(both)
-way = Opening(arch(0.35, BASE - 0.1, 1.12, 2.2, 0.56), [(0.2, 0.0, SANDSTONE), (0.2, 0.05, SANDSTONE), (0.0, 0.05, SANDSTONE), (0.0, -0.16, SANDSTONE)], DOOR, foot=False, arch=True)
-openings['front'].insert(3, way)
-for name, places in (('right', (-2.6, 0.3)), ('left', (-0.5, 2.6)), ('back', (-5.6, -3.2, 1.4, 5.2))):
-    for k, u in enumerate(places):
-        opening, both = light(PLACES[name], u, None if name == 'back' and k % 2 else k + 1)
-        openings[name].append(opening)
-        finish.append(both)
-plank = Opening(rect(3.0, BASE - 0.1, 3.95, 2.5), [(0.1, 0.0, WHITE), (0.1, 0.03, WHITE), (0.0, 0.03, WHITE), (0.0, -0.1, WHITE)], GREEN, foot=False)
-openings['back'].insert(3, plank)
-faces = []
-for name, place in PLACES.items():
-    half = W if name in ('front', 'back') else D
-    house.surface(faces, place, [(BASE - 0.1, -half, half), (EAVE, -half, half)], openings[name], PLASTER, ())
-for y, flip in ((BASE - 0.1, 1), (EAVE, -1)):
-    faces.append(([(-W, y, -D), (W, y, -D), (W, y, D), (-W, y, D)][::flip], PLASTER))
-house.solid([([Vector(p) for p in corners], tone) for corners, tone in faces])
-for both in finish:
-    both()
-
-
-def ring(out, low, high, tone, top=None):
-    house.box((-W - out, low, -D - out), (W + out, high, D + out), tone, top=top)
-
-
-ring(0.1, -1.35, BASE, FOOTING, toned(FOOTING, 1.08))
-ring(0.096, BASE, BASE + 0.07, GREEN)
-# The band under the eaves and its moulding, and the strips at the corners and beside the porch.
-ring(0.045, 3.2, EAVE - 0.01, WHITE)
-ring(0.11, 3.58, 3.7, toned(WHITE, 0.97))
-for name, place in PLACES.items():
-    half = W if name in ('front', 'back') else D
-    for u in [-half, half] + ([-PX - 0.1, PX + 0.1] if name == 'front' else []):
-        s = 1 if u > 0 else -1
-        near, far_ = (u - s * 0.4, u + s * 0.036) if abs(u) == half else (u - 0.17, u + 0.17)
-        house.box((min(near, far_), BASE + 0.05, -0.05), (max(near, far_), 3.25, 0.032), WHITE, place)
-# The door: its two leaves, a light over them and its step.
-front = PLACES['front']
-house.bar(front(0.35, BASE - 0.02, -0.16), front(0.35, 2.2, -0.16), front.out, 0.06, 0.05, toned(DOOR, 0.7))
-house.box((-0.24, 2.17, -0.16), (0.94, 2.27, -0.08), toned(DOOR, 1.25), front)
-for u in (0.07, 0.63):
-    for v0, v1 in ((BASE + 0.1, 1.15), (1.3, 2.05)):
-        house.box((u - 0.18, v0, -0.16), (u + 0.18, v1, -0.13), toned(DOOR, 1.2), front)
-house.lamp(front, 1.35, 2.5, '#2f2f2c')
-
-
-# --- The roofs.
-def slopes(into, length, reach, rise, over, courses, pieces, tones):
-    """A hipped roof over walls `length` and `reach` (half of each), its four slopes."""
-    half = {0: length + over, 1: reach + over}
-    slant = (reach + over) * math.hypot(1, rise)
-    for n, (right, out) in enumerate(((Vector((1, 0, 0)), Vector((0, 0, 1))), (Vector((0, 0, -1)), Vector((1, 0, 0))),
-                                      (Vector((-1, 0, 0)), Vector((0, 0, -1))), (Vector((0, 0, 1)), Vector((-1, 0, 0))))):
-        along, run = half[n % 2], reach + over
-        top = out * (half[1 - n % 2] - run) + Y * (EAVE - 0.02 + rise * run)
-        into.slope(top - right * along, right, out * run - Y * (rise * run), along * 2, slant, tones, courses, pieces=pieces[n % 2], thick=0.07, step=0.045,
-                   under=WHITE, edge=tones[2], salt=n * 7, trim=lambda s: run * (1 - s / slant))
-
-
-slopes(house, W, D, RISE, OVER, 8, (4, 2), TILES)
-# The round tiles on the ridge and down the hips.
-LIFT = 0.11
-ends = [Vector((s * (W - D), TOP + LIFT, 0)) for s in (-1, 1)]
-
-
-def round_tiles(a, b, count, size=0.13):
-    a, b = Vector(a), Vector(b)
-    along = (b - a).normalized()
-    side = along.cross(Y).normalized()
-    up = side.cross(along)
+def log_wall(a, b, low, count, tones, salt, past=0.27, thick=0.26):
+    """Hewn logs on each other from `a` to `b` (x, z), each a little other than the next."""
+    (x0, z0), (x1, z1) = a, b
+    long = math.hypot(x1 - x0, z1 - z0)
+    dx, dz = (x1 - x0) / long, (z1 - z0) / long
     for k in range(count):
-        rings = []
-        for t, r in ((k / count - 0.01, size), ((k + 1) / count + 0.01, size * 0.84)):
-            at = a + (b - a) * t
-            rings.append([at + side * math.cos(q * math.pi / 3) * r * 1.2 + up * (math.sin(q * math.pi / 3) * r - 0.05 - 0.012 * (k % 2)) for q in range(4)])
-        house.loft(rings, RIDGE if k % 2 else toned(RIDGE, 1.08), 70)
+        y = low + (k + 0.5) * COURSE
+        one, two = (past + 0.1 * (chance(k, salt, e) - 0.5) for e in (1, 2))
+        off = 0.035 * (chance(k, salt, 3) - 0.5)
+        house.beam((x0 - dx * one + dz * off, y, z0 - dz * one - dx * off), (x1 + dx * two + dz * off, y + 0.03 * (chance(k, salt, 4) - 0.5), z1 + dz * two - dx * off),
+                   thick + 0.05 * (chance(k, salt, 5) - 0.5), COURSE - 0.015 - 0.02 * chance(k, salt, 6), toned(tones[int(chance(k, salt, 7) * len(tones))], 0.94 + 0.12 * chance(k, salt, 8)))
 
 
-round_tiles(ends[0], ends[1], 5)
-for s, at in zip((-1, 1), ends):
-    for z in (-1, 1):
-        round_tiles((s * (W + OVER), EAVE + LIFT + 0.04, z * (D + OVER)), at, 4)
-# The porch's two slopes, running back under the tiles of the house.
-slant = PWIDE * math.hypot(1, PSLOPE)
-for s in (-1, 1):
-    house.slope((0, PEAK, BACKTO - 0.2), (0, 0, 1), (s * PWIDE, -PSLOPE * PWIDE, 0), PZ + 0.42 - BACKTO + 0.2, slant, TILES, 6, pieces=2, thick=0.07, step=0.045,
-                under=SOFFIT, edge=TILES[2], salt=30 + s)
-    # The green sheet in the valley, a fold on either roof.
-    low, high = Vector((s * (PEAK - EAVE) / PSLOPE, EAVE + 0.13, D + OVER)), Vector((0, PEAK + 0.13, BACKTO))
-    to_house, to_porch = Vector((s * 0.34, 0, 0)), Vector((-s * 0.3, PSLOPE * 0.3, 0))
-    rings = [[p + to_house + Y * 0.03, p - Y * 0.14, p + to_porch + Y * 0.03, p + Y * 0.05] for p in (low, high)]
-    house.loft(rings, GREEN)
-round_tiles((0, PEAK + LIFT - 0.01, BACKTO + 0.1), (0, PEAK + LIFT - 0.01, PZ + 0.44), 4, 0.12)
+# --- The ground floor: a sole of stones, log walls, and the floor of slabs under the arcade.
+for s in range(9):
+    for z, deep in ((FRONT + 0.1, 0.5),):
+        x = -X + 0.1 + (s + 0.5) * (2 * X - 0.2) / 9
+        house.box((x - 0.56, -0.75, z - deep / 2), (x + 0.56 + 0.03 * chance(s, z), 0.1 + 0.07 * chance(s, z, 2), z + deep / 2 + 0.06 * chance(s, z, 3)), STONE[int(chance(s, z, 4) * 3)])
+house.box((-X - 0.34, -0.75, BACK - 0.34), (X + 0.34, 0.09, FRONT), STONE[1])
+house.box((-X + 0.05, 0.05, BACK + 0.05), (X - 0.05, FLOOR - 0.05, LOW_FRONT - 0.05), CORE)
+courses = 7
+log_wall((-X, LOW_FRONT), (X, LOW_FRONT), 0.12, courses, LOW_LOGS, 11)
+log_wall((-X, BACK), (X, BACK), 0.12, courses, LOW_LOGS, 12)
+for side, salt in ((-1, 13), (1, 14)):
+    log_wall((side * X, BACK), (side * X, LOW_FRONT), 0.12 + COURSE / 2, courses, LOW_LOGS, salt)
+    house.box((side * X - 0.13, 0.05, BACK + 0.2), (side * X + 0.13, 0.12 + COURSE / 2, LOW_FRONT - 0.2), STONE[0])
 
-# --- The gutters and their pipes.
-for s in (-1, 1):
-    z = D + OVER
-    house.gutter((s * (W + OVER), EAVE + 0.02, z + 0.02), (s * (PWIDE + 0.02), EAVE + 0.02, z + 0.02), (0, 0, 1), GREEN, 0.075)
-    house.gutter((s * (W + OVER + 0.02), EAVE + 0.02, -z), (s * (W + OVER + 0.02), EAVE + 0.02, z), (s, 0, 0), GREEN, 0.075)
-    house.gutter((s * (PWIDE + 0.02), PLOW + 0.02, D + OVER - 0.1), (s * (PWIDE + 0.02), PLOW + 0.02, PZ + 0.44), (s, 0, 0), GREEN, 0.07)
-house.gutter((-W - OVER, EAVE + 0.02, -D - OVER - 0.02), (W + OVER, EAVE + 0.02, -D - OVER - 0.02), (0, 0, -1), GREEN, 0.075)
-for x, z, sz in ((W - 0.14, D, 1), (-W + 0.14, -D, -1), (PX + 0.34, D, 1)):
-    top = EAVE - 0.03 if abs(x) > 5 else PLOW
-    house.pipe([(x, top, z + sz * (OVER + 0.03)), (x, top - 0.25, z + sz * 0.3), (x, top - 0.55, z + sz * 0.13), (x, 0.25, z + sz * 0.13), (x, 0.1, z + sz * 0.3)], 0.05, GREEN, 6)
+# --- The upper storey, its logs out to the posts, and the heads of an inner wall's.
+house.box((-X + 0.05, FLOOR - 0.1, BACK + 0.05), (X - 0.05, TOP + 0.1, FRONT - 0.05), CORE)
+log_wall((-X, FRONT), (X, FRONT), FLOOR, courses, LOGS, 21)
+log_wall((-X, BACK), (X, BACK), FLOOR, courses, LOGS, 22)
+for side, salt in ((-1, 23), (1, 24)):
+    log_wall((side * X, BACK), (side * X, FRONT), FLOOR - COURSE / 2, courses, LOGS, salt)
+for k in range(courses - 1):
+    house.box((-1.72 + 0.02 * chance(k, 31), FLOOR + (k + 0.58) * COURSE, FRONT - 0.1), (-1.48 - 0.02 * chance(k, 32), FLOOR + (k + 1.4) * COURSE, FRONT + 0.3 + 0.07 * chance(k, 33)), toned(LOGS[k % 6], 0.9), soft=True)
 
-
-# --- The stacks.
-def stack(x, z, low, top, lid):
-    house.box((x - 0.5, low, z - 0.36), (x + 0.5, top - 0.14, z + 0.36), BRICK)
-    house.box((x - 0.56, top - 0.16, z - 0.42), (x + 0.56, top, z + 0.42), toned(BRICK, 1.08), top='#3a3531')
-    if lid:
-        for sx in (-1, 1):
-            for sz in (-1, 1):
-                house.box((x + sx * 0.44 - 0.025, top - 0.02, z + sz * 0.3 - 0.025), (x + sx * 0.44 + 0.025, top + 0.3, z + sz * 0.3 + 0.025), TIN)
-        house.loft([[(x - 0.66, top + 0.28, z - 0.5), (x + 0.66, top + 0.28, z - 0.5), (x + 0.66, top + 0.28, z + 0.5), (x - 0.66, top + 0.28, z + 0.5)],
-                    [(x - 0.3, top + 0.42, z - 0.15), (x + 0.3, top + 0.42, z - 0.15), (x + 0.3, top + 0.42, z + 0.15), (x - 0.3, top + 0.42, z + 0.15)]], TIN)
-    # The green sheet round its foot.
-    y = EAVE + RISE * (D + OVER - abs(z) - 0.36) + 0.1
-    s = 1 if z > 0 else -1
-    house.box((x - 0.6, y - 0.28, z - 0.46), (x + 0.6, y + 0.12, z + 0.46), GREEN)
-
-
-stack(3.6, 1.0, 5.6, TOP + 0.75, True)
-stack(-3.4, -0.9, 5.6, TOP + 0.6, False)
-
-# --- The porch: columns, the boards over them, and a floor of slabs.
-for x in (-2.62, -0.95, 0.95, 2.62):
-    z = PZ - 0.22
-    house.lathe((x, 0, z), [(0.25, -0.5), (0.25, 0.16), (0.215, 0.2), (0.215, 1.1), (0.185, HEAD - 0.2), (0.215, HEAD - 0.17), (0.215, HEAD - 0.12)], STONE, 9, 42)
-    house.box((x - 0.29, HEAD - 0.12, z - 0.29), (x + 0.29, HEAD + 0.03, z + 0.29), CAPITAL, bevel=0.03)
-house.box((-PX - 0.05, -0.5, D), (PX + 0.05, 0.16, PZ + 0.1), toned(FOOTING, 1.02), top='#b7b1a4')
-house.box((-PX + 0.03, HEAD + 0.035, D - 0.05), (PX - 0.03, HEAD + 0.12, PZ - 0.05), SOFFIT)
-gable = Place((0, 0, PZ), (1, 0, 0))
-TEETH = 13
-each = PX * 2 / TEETH
-foot = []
-for k in range(TEETH):
-    u = -PX + each * k
-    foot += [(u, HEAD + 0.04), (u + each / 2, HEAD - 0.07)]
-foot.append((PX, HEAD + 0.04))
-under = lambda u: PEAK - PSLOPE * abs(u) - 0.03
-house.plate(gable, foot + [(PX, under(PX)), (0, under(0)), (-PX, under(PX))], -0.07, 0.0, BOARD)
-for k in range(1, TEETH):
-    u = -PX + each * k
-    top = under(u) - 0.06
-    for v0, v1 in ([(HEAD + 0.06, top)] if abs(u) > 0.42 else [(HEAD + 0.06, 4.38), (5.12, top)]):
-        house.bar(gable(u, v0), gable(u, v1), gable.out, 0.05, 0.02, BATTEN)
-for s in (-1, 1):
-    side = Place((s * PX, 0, 0), (0, 0, -s))
-    house.box((0.06 - PZ if s > 0 else D, HEAD + 0.02, -0.078), (-D if s > 0 else PZ - 0.06, PLOW + 0.22, -0.008), BOARD, side)
-    for k in range(1, 7):
-        u = -s * (D + (PZ - D) * k / 7)
-        house.bar(side(u, HEAD + 0.05), side(u, PLOW + 0.1), side.out, 0.05, 0.02, BATTEN)
-    # The tiles' edge up the gable, on a board.
-    low, high = Vector((s * (PWIDE - 0.02), PLOW - 0.1, PZ + 0.36)), Vector((0, PEAK - 0.1, PZ + 0.36))
-    house.loft([[p, p + Vector((0, 0, 0.05)), p + Vector((0, 0.17, 0.05)), p + Y * 0.17] for p in (low, high)], BATTEN)
-# The little window in the gable, and the antlers on their shield under it.
-house.box((-0.34, 4.4, 0.0), (0.34, 5.1, 0.05), '#4c5b48', gable)
-house.plate(gable, rect(-0.27, 4.47, 0.27, 5.03), 0.04, 0.06, '#4c5b48', face=DARK)
-house.bar(gable(0, 4.47, 0.055), gable(0, 5.03, 0.055), gable.out, 0.05, 0.03, '#4c5b48')
-house.plate(gable, [(0, 3.5), (0.15, 3.68), (0.16, 3.95), (0, 4.05), (-0.16, 3.95), (-0.15, 3.68)], 0.0, 0.05, '#6a4a32')
-house.loft([[gable(u, v, d) for u, v in ((-0.06, 3.62), (0.06, 3.62), (0.085, 3.86), (-0.085, 3.86))] for d in (0.03, 0.14)], SKULL, 60)
-for s in (-1, 1):
-    beam = [(0.05, 3.84, 0.1), (0.2, 3.9, 0.2), (0.42, 4.02, 0.28), (0.58, 4.2, 0.26), (0.64, 4.42, 0.2)]
-    house.pipe([gable(s * u, v, d) for u, v, d in beam], 0.026, ANTLER, 5)
-    for a, b in (((0.14, 3.88, 0.17), (0.17, 4.06, 0.34)), ((0.33, 3.97, 0.26), (0.36, 4.2, 0.36)), ((0.56, 4.18, 0.26), (0.77, 4.32, 0.28))):
-        house.loft([[gable(s * (u + du), v + dv, d) for du, dv in ((-r, -r), (r, -r), (0, r))] for (u, v, d), r in ((a, 0.022), (b, 0.006))], ANTLER, 120)
-
-
-# --- The flowers: a box in each window of the front, pots along the wall, and hollowed logs between the columns.
-def plant(x, y, z, long, high, salt, bloom=RED, blooms=4, deep=0.2):
-    """A low heap of leaves `long` along X, with flowers standing out of it."""
-    rings = []
-    for k in range(4):
-        t = k / 3
-        r = (0.55, 1.0, 0.92, 0.5)[k]
-        rings.append([(x + (t - 0.5) * long, y + high * r * max(0.0, math.sin(a)) * (0.8 + 0.4 * chance(k, q, salt)), z + deep * r * math.cos(a) * (0.85 + 0.3 * chance(q, k, salt)))
-                      for q, a in enumerate((-0.4, 0.5, 1.5, 2.6, 3.54))])
-    house.loft(rings, [LEAF[(salt + q) % 3] for q in range(5)], 80)
-    for k in range(blooms):
-        t = (k + 0.5) / blooms
-        r = 0.55 + 0.42 * math.sin(math.pi * t)
-        at = Vector((x + (t - 0.5) * long * 0.85, y + high * r * (0.72 + 0.12 * chance(k, salt)), z + deep * r * (0.55 * chance(k, salt, 3) - 0.05)))
-        r = 0.045 + 0.02 * chance(k, salt, 5)
-        house.solid([([at + Vector(p) * r for p in tri], bloom) for tri in
-                     (((1, 0, 0), (0, 0, -1), (0, 1, 0)), ((0, 0, -1), (-1, 0, 0), (0, 1, 0)), ((-1, 0, 0), (0, 0, 1), (0, 1, 0)), ((0, 0, 1), (1, 0, 0), (0, 1, 0)), ((1, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1)))], 180)
-
-
-for k, u in enumerate(FRONT):
-    house.box((u - 0.42, 1.23, D + 0.03), (u + 0.42, 1.39, D + 0.21), '#6b4a34')
-    plant(u, 1.37, D + 0.13, 0.9, 0.26, k, PINK if k % 3 == 1 else RED, 3, 0.13)
-for k, (x, z) in enumerate(((3.55, D + 0.38), (4.2, D + 0.42), (5.3, D + 0.36), (-3.7, D + 0.4))):
-    r = 0.17 + 0.04 * chance(k, 6)
-    house.lathe((x, 0, z), [(r * 0.75, -0.1), (r, 0.26), (r * 0.8, 0.27)], POT if k % 2 else '#9a958a', 7, 40)
-    plant(x, 0.25, z, 0.46, 0.34, k + 9, RED, 2 * (k % 2), 0.2)
-for k, x in enumerate((-1.78, 1.78)):
-    y, z = 0.5, PZ - 0.25
+# --- The arcade: posts with two braces each under a beam, and the floor beams over it.
+house.beam((-X - 0.3, FLOOR - 0.37, FRONT), (X + 0.3, FLOOR - 0.37, FRONT), 0.22, 0.24, POST)
+for n, x in enumerate(POSTS):
+    house.beam((x, 0.05, FRONT), (x, FLOOR - 0.45, FRONT), 0.22, 0.22, toned(POST, 0.95 + 0.04 * (n % 3)), up=upright, soft=False)
     for s in (-1, 1):
-        house.box((x + s * 0.3 - 0.09, 0.14, z - 0.14), (x + s * 0.3 + 0.09, 0.32, z + 0.14), STONE)
-    house.pipe([(x - 0.48, y, z), (x + 0.48, y, z)], 0.21, TROUGH, 7)
-    plant(x, y + 0.13, z, 0.86, 0.3, k + 15, PINK if k else RED, 4, 0.17)
-body = house.node('house')
+        if abs(x + s * 0.7) < X + 0.2:
+            house.beam((x + s * 0.06, 1.62, FRONT + 0.03), (x + s * 0.68, FLOOR - 0.45, FRONT + 0.03), 0.1, 0.13, toned(POST, 1.1))
+joists = [-5.05, -4.2, -3.35, -2.5, -1.65, -0.8] + [GALLERY[0] + 0.12 + k * (GALLERY[1] - GALLERY[0] - 0.24) / 7 for k in range(8)]
+for n, x in enumerate(joists):
+    reach = OUT - 0.02 if x > 0.1 else FRONT + 0.4
+    y = FLOOR - 0.15
+    house.loft([[(x + w, h, z) for z, h in ((LOW_FRONT, y - 0.11), (reach - 0.25, y - 0.11), (reach, y + 0.02), (reach, y + 0.1), (LOW_FRONT, y + 0.1))] for w in (-0.1, 0.1)], toned(POST, 0.9 + 0.05 * (n % 3)), 60)
 
-# --- The shed: old boards, two doors and a roof of tin sheets, some of them rusted.
-SW, SD, SLOW, SHIGH = 2.6, 1.6, 2.15, 2.75
-shed = House()
-shed.solid([([Vector(p) for p in face], OLD[0]) for face in (
-    [(-SW, -0.5, SD), (SW, -0.5, SD), (SW, SHIGH, SD), (-SW, SHIGH, SD)], [(SW, -0.5, -SD), (-SW, -0.5, -SD), (-SW, SLOW, -SD), (SW, SLOW, -SD)],
-    [(SW, -0.5, SD), (SW, -0.5, -SD), (SW, SLOW, -SD), (SW, SHIGH, SD)], [(-SW, -0.5, -SD), (-SW, -0.5, SD), (-SW, SHIGH, SD), (-SW, SLOW, -SD)],
-    [(-SW, SHIGH, SD), (SW, SHIGH, SD), (SW, SLOW, -SD), (-SW, SLOW, -SD)], [(-SW, -0.5, -SD), (SW, -0.5, -SD), (SW, -0.5, SD), (-SW, -0.5, SD)])])
-for place, half, top, n in ((Place((0, 0, SD), (1, 0, 0)), SW, lambda u: SHIGH, 13), (Place((0, 0, -SD), (-1, 0, 0)), SW, lambda u: SLOW, 13),
-                            (Place((SW, 0, 0), (0, 0, -1)), SD, lambda u: (SHIGH + SLOW) / 2 - u / SD * (SHIGH - SLOW) / 2, 8),
-                            (Place((-SW, 0, 0), (0, 0, 1)), SD, lambda u: (SHIGH + SLOW) / 2 + u / SD * (SHIGH - SLOW) / 2, 8)):
-    wide = half * 2 / n
-    for k in range(n):
-        if k % 3 == 1:
-            continue
-        u0, u1 = -half + wide * k + 0.012, -half + wide * (k + 1) - 0.012
-        shed.plate(place, [(u0, -0.2), (u1, -0.2), (u1, top(u1) - 0.03), (u0, top(u0) - 0.03)], -0.01, 0.018 + 0.012 * chance(k, n), toned(OLD[k % 3], 0.94 + 0.12 * chance(k, half)))
-doors = Place((0, 0, SD), (1, 0, 0))
-for u in (-1.25, 1.2):
-    shed.box((u - 0.62, 0.05, 0.0), (u + 0.62, 2.1, 0.06), toned(OLD[1], 0.9), doors)
-    for v in (0.45, 1.65):
-        shed.box((u - 0.6, v - 0.06, 0.05), (u + 0.6, v + 0.06, 0.09), OLD[2], doors)
-    shed.box((u + 0.44, 1.02, 0.05), (u + 0.56, 1.1, 0.11), TIN, doors)
-fall = (SHIGH - SLOW) / (2 * SD)
+# --- The gallery: its floor, boards below, posts and a rail, and its boarded ends up to the roof.
+g0, g1 = GALLERY
+house.box((g0, FLOOR - 0.05, FRONT), (g1, FLOOR + 0.03, OUT - 0.03), UNDER)
+each = (g1 - g0) / 20
+for k in range(20):
+    x = g0 + (k + 0.5) * each
+    # The foot of the boards is cut up between one floor beam and the next.
+    near_beam = min(abs(x - j) for j in joists)
+    foot = FLOOR - 0.24 + min(0.17, 0.5 * max(0, near_beam - 0.1))
+    house.box((x - each / 2 + 0.008, foot, OUT - 0.02), (x + each / 2 - 0.008, FLOOR + 1.12 + 0.02 * chance(k, 41), OUT + 0.02 + 0.006 * (k % 2)), toned(BOARDS[int(chance(k, 42) * 5)], 0.92 + 0.16 * chance(k, 43)))
+house.beam((g0 - 0.05, FLOOR + 1.16, OUT + 0.01), (g1 + 0.05, FLOOR + 1.16, OUT + 0.01), 0.15, 0.08, POST)
+house.beam((g0 - 0.05, TOP - 0.1, OUT - 0.02), (g1 + 0.05, TOP - 0.1, OUT - 0.02), 0.14, 0.17, POST)
+for j in joists[6:]:
+    house.beam((j, FLOOR - 0.1, OUT + 0.035), (j, TOP - 0.1, OUT + 0.035), 0.1, 0.09, POST, up=upright)
+for x, tall in ((g0, True), (g1, False)):
+    for k in range(4):
+        z = FRONT + 0.14 + (k + 0.5) * (OUT - FRONT - 0.14) / 4
+        # The end by the stairs is open over the landing.
+        house.box((x - 0.02, FLOOR - 0.1, z - 0.11), (x + 0.02, TOP if tall or k > 2 else FLOOR - 0.02, z + 0.11), toned(BOARDS[(k * 2 + tall) % 5], 0.95), soft=True)
+
+# --- The stairs up the right end to the gallery.
+SX, (z0, y0), (z1, y1) = (5.72, 6.62), (-2.0, 0.0), (2.5, FLOOR)
+for k in range(12):
+    t = (k + 0.9) / 12
+    z, y = z0 + (z1 - z0) * t, y0 + (y1 - y0) * t
+    house.box((SX[0] + 0.03, y - 0.03, z - 0.17), (SX[1] - 0.03, y + 0.02, z + 0.17), toned(UNDER, 0.9 + 0.1 * (k % 2)), soft=True)
+for x in SX:
+    house.beam((x, y0 - 0.1, z0 - 0.15), (x, y1 - 0.1, z1 + 0.05), 0.06, 0.28, POST)
+for k in range(12):
+    t0, t1 = (k + 0.03) / 12, (k + 0.97) / 12
+    at = lambda t, up: (y0 + (y1 - y0) * t + up, z0 + (z1 - z0) * t)
+    (ya, za), (yb, zb) = at(t0, 0), at(t1, 0)
+    house.loft([[(x, ya + 0.05, za), (x, yb + 0.05, zb), (x, yb + 1.0, zb), (x, ya + 1.0, za)] for x in (SX[1] + 0.03, SX[1] + 0.06)], toned(BOARDS[(k * 3) % 5], 1.0), 180)
+house.beam((SX[1] + 0.045, y0 + 1.03, z0 - 0.05), (SX[1] + 0.045, y1 + 1.03, z1 + 0.05), 0.11, 0.08, POST)
+house.beam((SX[1] + 0.03, -0.3, z0 - 0.05), (SX[1] + 0.03, 1.1, z0 - 0.05), 0.13, 0.13, POST, up=upright)
+house.box((g1 - 0.05, FLOOR - 0.06, FRONT + 0.05), (SX[1] + 0.06, FLOOR + 0.02, OUT - 0.06), UNDER)
+for z in (OUT - 0.12,):
+    house.beam((SX[1], 0.0, z), (SX[1], FLOOR + 1.05, z), 0.16, 0.16, POST, up=upright)
 for k in range(5):
-    x0, x1 = -SW - 0.25 + (SW * 2 + 0.5) * k / 5, -SW - 0.25 + (SW * 2 + 0.5) * (k + 1) / 5 + 0.05
-    lift = 0.03 + 0.022 * (k % 2)
-    a, b = SD + 0.35 - 0.012 * (k % 2), -SD - 0.3 + 0.012 * (k % 2)
-    at = lambda z, by: SHIGH + (z - SD) * fall + lift + by
-    shed.loft([[(x, at(z, by), z) for z, by in ((a, -0.03), (b, -0.03), (b, 0.02), (a, 0.02))] for x in (x0, x1)], (SHEET, RUST, toned(SHEET, 0.9), SHEET, toned(RUST, 1.1))[k])
-shed_node = shed.node('shed')
-bake_shade([body], reach=1.1, darkest=0.58)
-bake_shade([shed_node], reach=1.0, darkest=0.58)
+    x = g1 + (k + 0.5) * (SX[1] - g1 + 0.06) / 5
+    house.box((x - 0.1, FLOOR - 0.12, OUT - 0.05), (x + 0.1, FLOOR + 1.1, OUT - 0.02), BOARDS[(k * 2 + 1) % 5], soft=True)
+for k in range(4):
+    z = FRONT + 0.25 + k * 0.25
+    house.box((SX[1] + 0.04, FLOOR - 0.12, z - 0.11), (SX[1] + 0.07, FLOOR + 1.08, z + 0.11), BOARDS[(k * 2) % 5], soft=True)
+
+# --- The roof space and its boarded gables, and the roof of shingles over them.
+slope = (RIDGE - EAVE) / HALF
+house.loft([[(x, y, z) for z, y in ((-HALF + 0.06, TOP), (HALF - 0.06, TOP), (0, RIDGE - 0.05))] for x in (-GX, GX)], [UNDER, GABLE[0], GABLE[0]], ends=GABLE[0])
+gables = {-1: Place((-GX, 0, 0), (0, 0, 1)), 1: Place((GX, 0, 0), (0, 0, -1))}
+for side, place in gables.items():
+    count = 16
+    for k in range(count):
+        u = -HALF + 0.1 + (k + 0.5) * (2 * HALF - 0.2) / count
+        half = (HALF - 0.1) / count - 0.008
+        peak = lambda a: max(TOP, RIDGE - 0.06 - abs(a) * slope)
+        foot = TOP - 0.12 - 0.03 * (k % 2)
+        house.plate(place, [(u - half, foot), (u + half, foot), (u + half, peak(u + half)), (u - half, peak(u - half))], 0.0, 0.03 + 0.012 * (k % 2), toned(GABLE[int(chance(k, side, 51) * 3)], 0.95 + 0.3 * chance(k, side, 52)))
+    house.box((-0.3, 6.35, 0.03), (0.3, 7.25, 0.075), toned(POST, 1.05), place)
+roof = house.gable_roof(2 * HALF, 2 * GX, EAVE, RIDGE, SHINGLE, 16, over=0.45, ends=0.4, axis='x', pieces=6, thick=0.1, step=0.035, under=UNDER, edge='#9a7350', salt=7)
+house.ridge_cap(roof, '#6e706e', wide=0.2, thick=0.05)
+house.barge(roof, '#a37a52', high=0.2, thick=0.04, up=-0.02)
+
+# --- The stack, clad in shingles, with its two pipes.
+SMOKE = (-2.5, RIDGE + 1.55, -1.25)
+x, _, z = SMOKE
+for k in range(6):
+    low, high = RIDGE - 2.0 + k * 0.5, RIDGE - 1.5 + k * 0.5 + 0.03
+    a, b = 0.46, 0.43
+    house.loft([[(x - w, y, z - w), (x + w, y, z - w), (x + w, y, z + w), (x - w, y, z + w)] for y, w in ((low, a), (high, b))], toned('#9a8571', 0.92 + 0.05 * (k % 3)))
+house.box((x - 0.5, RIDGE + 1.0, z - 0.5), (x + 0.5, RIDGE + 1.08, z + 0.5), '#6f6a62')
+for s in (-0.2, 0.2):
+    house.pipe([(x + s, RIDGE + 1.0, z), (x + s, SMOKE[1], z)], 0.1, '#8f9391', 7)
+
+# --- The back: shingled up to a narrow roof.
+def shingled(place, half, low, high, rows, pieces, salt):
+    for k in range(rows):
+        y0, y1 = low + (high - low) * k / rows, low + (high - low) * (k + 1) / rows
+        for p in range(pieces):
+            a, b = (-half + 2 * half * (p + q) / pieces for q in (0.004 + 0.003 * (k % 2), 0.996 - 0.003 * (k % 2)))
+            house.loft([[place(u, v, d) for v, d in ((y0, -0.01 * (k % 2)), (y0, 0.07), (y1 + 0.03, 0.035), (y1 + 0.03, -0.01 * (k % 2)))] for u in (a, b)], toned(CLAD[int(chance(k, p, salt) * 4)], 0.94 + 0.1 * chance(k, p, salt, 2)))
+
+
+back = Place((0, 0, BACK - 0.14), (-1, 0, 0))
+shingled(back, X - 0.15, 0.15, 2.2, 6, 5, 61)
+for x in (-4.9, -2.45, 0.0, 2.45, 4.9):
+    house.beam((x, -0.5, BACK - 0.3), (x, 2.45, BACK - 0.3), 0.18, 0.18, POST, up=upright)
+house.slope((-X - 0.1, 2.72, BACK - 0.1), (1, 0, 0), (0, -0.28, -0.5), 2 * X + 0.2, 0.62, CLAD, 2, pieces=7, thick=0.06, under=UNDER, salt=9)
+
+# --- Windows: a frame of new wood nailed onto the logs, and one shutter folded back.
+def light(place, u, v, glass, shutter=0, wide=0.62, high=0.84, out=0.24):
+    w, h = wide / 2, high / 2
+    for s in (-1, 1):
+        house.box((u + s * (w + 0.05) - 0.05, v - h - 0.1, 0.0), (u + s * (w + 0.05) + 0.05, v + h + 0.1, out), FRAME, place, soft=True)
+        house.box((u - w - 0.02, v + s * (h + 0.05) - 0.05, 0.0), (u + w + 0.02, v + s * (h + 0.05) + 0.05, out - 0.012), FRAME, place, soft=True)
+    house.box((u - w - 0.02, v - h - 0.02, 0.01), (u + w + 0.02, v + h + 0.02, out - 0.05), glass, place)
+    house.box((u - 0.025, v - h, 0.02), (u + 0.025, v + h, out - 0.02), FRAME, place, soft=True)
+    house.box((u - w, v + 0.08, 0.02), (u + w, v + 0.12, out - 0.025), FRAME, place, soft=True)
+    if shutter:
+        a, b = sorted((u + shutter * (w + 0.12), u + shutter * (w + 0.12 + wide * 0.8)))
+        house.box((a, v - h - 0.02, out - 0.03), (b, v + h + 0.02, out + 0.01), SHUTTER, place)
+
+
+front, lower = Place((0, 0, FRONT), (1, 0, 0)), Place((0, 0, LOW_FRONT), (1, 0, 0))
+left, right, rear = Place((-X, 0, 0), (0, 0, 1)), Place((X, 0, 0), (0, 0, -1)), Place((0, 0, BACK), (-1, 0, 0))
+light(front, -3.55, 3.85, PANES[0], 1)
+light(front, -0.55, 3.85, PANES[2], -1)
+light(left, 0.55, 3.85, PANES[1], -1)
+light(left, -2.0, 3.85, DARK, 0, 0.5, 0.6)
+light(rear, -2.6, 3.85, DARK, 1)
+light(rear, 1.6, 3.85, PANES[3], -1)
+light(right, 1.6, 3.85, PANES[1], 0, 0.5, 0.6)
+light(lower, -3.9, 1.45, PANES[2], 0, 0.6, 0.6)
+light(lower, -0.1, 1.45, PANES[0], 0, 0.6, 0.6)
+# The door, in the bay under the antlers, and the door onto the gallery over it.
+for place, u, low, high in ((lower, 2.15, 0.1, 2.0), (front, 3.9, FLOOR, FLOOR + 1.9)):
+    for s in (-1, 1):
+        house.box((u + s * 0.52 - 0.07, low, 0.0), (u + s * 0.52 + 0.07, high + 0.1, 0.19), FRAME, place, soft=True)
+    house.box((u - 0.6, high, 0.0), (u + 0.6, high + 0.14, 0.2), FRAME, place, soft=True)
+    for k in range(4):
+        house.box((u - 0.47 + k * 0.235, low, 0.02), (u - 0.245 + k * 0.235, high, 0.172), toned('#6b4e36', 0.95 + 0.08 * (k % 2)), place, soft=True)
+    house.box((u + 0.33, low + 0.95, 0.15), (u + 0.38, low + 1.1, 0.21), '#2f2c29', place, soft=True)
+house.lamp(lower.moved(d=0.13), 1.3, 1.85)
+
+
+def antlers(place, u, v, size):
+    """A pair of antlers on a skull and a shield."""
+    at = lambda a, b, d: place(u + a * size, v + b * size, d * size if d > 0.05 else d)
+    house.loft([[at(a, b, d) for a, b in ((0, -0.3), (0.16, -0.1), (0.17, 0.2), (0, 0.3), (-0.17, 0.2), (-0.16, -0.1))] for d in (0.0, 0.07)], '#6a4a32')
+    house.loft([[at(a, b, d) for a, b in ((-0.05, -0.16), (0.05, -0.16), (0.085, 0.12), (-0.085, 0.12))] for d in (0.055, 0.17)], SKULL, 60)
+    for s in (-1, 1):
+        beam = [(0.05, 0.1, 0.13), (0.22, 0.17, 0.24), (0.44, 0.33, 0.33), (0.57, 0.58, 0.3), (0.55, 0.88, 0.22)]
+        house.pipe([at(s * a, b, d) for a, b, d in beam], 0.03 * size, ANTLER, 5)
+        for a, b in (((0.14, 0.14, 0.2), (0.17, 0.36, 0.38)), ((0.36, 0.27, 0.3), (0.38, 0.55, 0.42)), ((0.56, 0.54, 0.3), (0.78, 0.74, 0.34)), ((0.56, 0.74, 0.26), (0.38, 0.95, 0.3))):
+            house.loft([[at(s * (p + dp), q + dq, d) for dp, dq in ((-r, -r), (r, -r), (0, r))] for (p, q, d), r in ((a, 0.028), (b, 0.007))], ANTLER, 120)
+
+
+antlers(Place((2.15, 0, OUT + 0.03), (1, 0, 0)), 0.0, FLOOR + 0.5, 1.0)
+antlers(gables[-1].moved(d=0.045), 0.0, 5.75, 0.9)
+body = house.node('house')
 
 # --- From far off.
 simple = House()
-patch = lambda outline, tone: Opening(outline, [(0, 0, tone)], tone)
-faces = []
-for name, place in PLACES.items():
-    half = W if name in ('front', 'back') else D
-    holes = []
-    for opening in openings[name]:
-        us, vs = zip(*opening.outer)
-        tone = SANDSTONE if opening is way else GREEN if opening is plank else FRAME
-        holes.append(patch(rect(min(us), max(min(vs), BASE + 0.02), max(us), max(vs)), tone))
-    simple.surface(faces, place, [(-1.35, -half, half), (BASE, -half, half)], [], FOOTING, ())
-    simple.surface(faces, place, [(BASE, -half, half), (3.2, -half, half)], holes, PLASTER, ())
-    simple.surface(faces, place, [(3.2, -half, half), (EAVE, -half, half)], [], WHITE, ())
-for y, flip in ((-1.35, 1), (EAVE, -1)):
-    faces.append(([(-W, y, -D), (W, y, -D), (W, y, D), (-W, y, D)][::flip], PLASTER))
-simple.solid([([Vector(p) for p in corners], tone) for corners, tone in faces])
-
-
-def lid(into, base, peak, tones, under, thick=0.12):
-    """A roof in plain slopes: `base` its four corners at the eaves from the front left round, `peak` the two ends of its ridge, left and right."""
-    (a, b, c, d), (l, r) = [Vector(p) for p in base], [Vector(p) for p in peak]
-    up = Y * thick
-    into.solid([([a + up, b + up, r + up, l + up], tones[0]), ([b + up, c + up, r + up], tones[1]), ([c + up, d + up, l + up, r + up], tones[0]), ([d + up, a + up, l + up], tones[1]),
-                ([a, b, b + up, a + up], GREEN), ([b, c, c + up, b + up], GREEN), ([c, d, d + up, c + up], GREEN), ([d, a, a + up, d + up], GREEN), ([d, c, b, a], under)])
-
-
-for sx in (-1, 1):
-    for sz in (-1, 1):
-        simple.box((min(sx * (W - 0.4), sx * (W + 0.036)), BASE, min(sz * (D - 0.4), sz * (D + 0.036))), (max(sx * (W - 0.4), sx * (W + 0.036)), 3.25, max(sz * (D - 0.4), sz * (D + 0.036))), WHITE)
-X, Z = W + OVER, D + OVER
-lid(simple, [(-X, EAVE, Z), (X, EAVE, Z), (X, EAVE, -Z), (-X, EAVE, -Z)], [(-(W - D), TOP, 0), (W - D, TOP, 0)], (TILES[0], TILES[3]), WHITE)
+simple.box((-X - 0.34, -0.75, BACK - 0.34), (X + 0.34, 0.12, FRONT + 0.3), STONE[1])
+simple.box((-X - 0.15, 0.1, BACK - 0.15), (X + 0.15, FLOOR - 0.1, LOW_FRONT + 0.13), LOW_LOGS[0])
+simple.box((-X - 0.13, FLOOR - 0.15, BACK - 0.13), (X + 0.13, TOP, FRONT + 0.13), LOGS[1])
+simple.box((-X + 0.15, 0.15, BACK - 0.2), (X - 0.15, 2.2, BACK), CLAD[1])
+simple.loft([[(x, y, z) for z, y in ((BACK, 2.3), (BACK - 0.63, 2.37), (BACK - 0.6, 2.47), (BACK, 2.8))] for x in (-X - 0.1, X + 0.1)], CLAD[0])
+for n, x in enumerate(POSTS):
+    simple.box((x - 0.12, 0.1, FRONT - 0.12), (x + 0.12, FLOOR, FRONT + 0.12), POST)
+simple.box((-X - 0.3, FLOOR - 0.5, FRONT - 0.1), (X + 0.3, FLOOR - 0.05, FRONT + 0.2), POST)
+simple.box((g0, FLOOR - 0.15, FRONT), (g1, FLOOR + 1.2, OUT + 0.04), BOARDS[0])
+simple.box((g0 - 0.05, FLOOR + 1.1, FRONT), (g0 + 0.02, TOP, OUT + 0.07), BOARDS[2])
+for x in (g0 + 0.06, (g0 + g1) / 2, g1 - 0.06):
+    simple.box((x - 0.08, FLOOR + 1.1, OUT - 0.08), (x + 0.08, TOP, OUT + 0.06), POST)
+simple.box((g1, FLOOR - 0.12, FRONT), (SX[1] + 0.07, FLOOR + 1.1, OUT - 0.02), BOARDS[1])
+for x in (SX[0] + 0.05, SX[1] - 0.1):
+    simple.loft([[(x + w, 0.0, z0), (x + w, y1 - 0.24, z1), (x + w, y1 + 0.04, z1), (x + w, 0.25, z0)] for w in (-0.05, 0.05)], UNDER)
+simple.loft([[(x, y0 - 0.1, z0 - 0.1), (x, y1 - 0.1, z1), (x, y1 + 1.05, z1), (x, y0 + 1.05, z0 - 0.1)] for x in (SX[1] + 0.02, SX[1] + 0.07)], BOARDS[1])
+simple.box((SX[1] - 0.08, 0, OUT - 0.2), (SX[1] + 0.08, FLOOR, OUT - 0.04), POST)
+simple.loft([[(x, y, z) for z, y in ((-HALF, TOP - 0.1), (HALF, TOP - 0.1), (0, RIDGE))] for x in (-GX - 0.04, GX + 0.04)], GABLE[1])
+down, lip = HALF + 0.3, 0.19
 for s in (-1, 1):
-    ring_ = [(0, PEAK), (s * PWIDE, PLOW), (s * PWIDE, PLOW + 0.12), (0, PEAK + 0.13)]
-    simple.loft([[(x, y, z) for x, y in ring_] for z in (BACKTO, PZ + 0.42)], [SOFFIT, GREEN, TILES[0], TILES[0]], ends=BATTEN)
-    low, high = Vector((s * (PEAK - EAVE) / PSLOPE, EAVE + 0.15, D + OVER)), Vector((0, PEAK + 0.15, BACKTO))
-    simple.loft([[p + Vector((s * 0.34, 0.03, 0)), p - Y * 0.2, p + Vector((-s * 0.3, PSLOPE * 0.3, 0)), p + Y * 0.05] for p in (low, high)], GREEN)
-simple.plate(gable, [(-PX, HEAD), (PX, HEAD), (PX, under(PX)), (0, under(0)), (-PX, under(PX))], -0.07, 0.01, BOARD)
-simple.box((-PX, HEAD, D - 0.05), (PX, PLOW + 0.2, PZ - 0.06), BOARD)
-for x in (-2.62, -0.95, 0.95, 2.62):
-    simple.lathe((x, 0, PZ - 0.22), [(0.24, -0.5), (0.2, HEAD)], STONE, 6, 70)
-simple.box((-PX - 0.05, -0.5, D), (PX + 0.05, 0.16, PZ + 0.1), FOOTING)
-for x, z, top in ((3.6, 1.0, TOP + 0.98), (-3.4, -0.9, TOP + 0.6)):
-    simple.box((x - 0.5, 5.6, z - 0.36), (x + 0.5, top, z + 0.36), BRICK)
-for k, u in enumerate(FRONT):
-    simple.box((u - 0.45, 1.24, D), (u + 0.45, 1.58, D + 0.24), LEAF[k % 3])
-for x in (-1.78, 1.78):
-    simple.box((x - 0.45, 0.16, PZ - 0.44), (x + 0.45, 0.9, PZ - 0.06), TROUGH, top=LEAF[0])
+    simple.loft([[(x, y, s * z) for z, y in ((0, RIDGE), (down, RIDGE - down * slope), (down, RIDGE - down * slope + lip), (0, RIDGE + lip + 0.02))] for x in (-GX - 0.43, GX + 0.43)], SHINGLE[1])
+x, _, z = SMOKE
+simple.box((x - 0.46, RIDGE - 2, z - 0.46), (x + 0.46, RIDGE + 1.08, z + 0.46), '#9a8571')
+simple.box((x - 0.28, RIDGE + 1.0, z - 0.09), (x + 0.28, SMOKE[1], z + 0.09), '#8f9391')
+for place, u, side in ((front, -3.55, 1), (front, -0.55, -1), (left, 0.55, -1), (rear, -2.6, 1), (rear, 1.6, -1)):
+    a, b = sorted((u + side * 0.43, u + side * 0.93))
+    simple.box((a, 3.41, 0.05), (b, 4.29, 0.24), SHUTTER, place)
+for place in gables.values():
+    simple.box((-0.3, 6.35, 0.0), (0.3, 7.25, 0.09), POST, place)
 far = far_node(simple, 'far.house')
-plain = House()
-plain.loft([[(x, y, z) for z, y in ((SD + 0.03, -0.5), (SD + 0.03, SHIGH), (-SD - 0.03, SLOW), (-SD - 0.03, -0.5))] for x in (-SW - 0.02, SW + 0.02)], OLD[0])
-for k in range(5):
-    x0, x1 = -SW - 0.25 + (SW * 2 + 0.5) * k / 5, -SW - 0.25 + (SW * 2 + 0.5) * (k + 1) / 5
-    plain.loft([[(x, SHIGH + (z - SD) * fall + by, z) for z, by in ((SD + 0.35, 0.01), (-SD - 0.3, 0.01), (-SD - 0.3, 0.07), (SD + 0.35, 0.07))] for x in (x0, x1)], (SHEET, RUST, SHEET, SHEET, RUST)[k])
-far_shed = far_node(plain, 'far.shed')
 seen_as([far], [body])
-seen_as([far_shed], [shed_node])
 export('landmark', __file__)

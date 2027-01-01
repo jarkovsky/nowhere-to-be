@@ -2226,8 +2226,8 @@ export const FOREST = (() => {
   })();
 
   /**
-   * The boardwalk out over the bog on low stilts, from beside the bog track to a little platform
-   * at the edge of its biggest pool, and the platform's middle and half its width.
+   * The boardwalk out over the bog on low stilts, from beside the bog track to the
+   * lookout tower at the edge of its biggest pool, and the tower's middle and half its width.
    */
   const boardwalk = {
     path: createPath(
