@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createFixedStep } from './core/clock.js';
 import { createChipTimer, createEvenTime, createPace } from './core/frames.js';
+import { patiently } from './core/patience.js';
 import { angleDelta, damp, lerp } from './core/math.js';
 import { createAudio } from './core/audio.js';
 import { createChaseCamera } from './core/camera.js';
@@ -170,9 +171,6 @@ function createLights(scene) {
  * Builds the game. `stage(name)` is called, and waited for, as each stage of the building is done,
  * so the page can show how far it has got and the browser can have a turn between stages.
  */
-/** How long what a far land is made from, or the vehicle a page goes on in, is waited for, in ms, before the game goes on without it. */
-const PATIENCE = 15000;
-
 export async function createGame(canvas, { stage = async () => {}, audio = null } = {}) {
   const renderer = createRenderer(canvas);
   const scene = new THREE.Scene();
@@ -213,8 +211,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // The one vehicle the page goes on in is waited for, and nothing else is: its pack is sent for beside the
   // rest. If it can't be had, the game starts in the vehicle a first visit does.
   const mine = placePacks.fetch(placePacks.needs(filesOf(journal.get().vehicle)));
-  const inTime = coming => Promise.race([coming, new Promise(resolve => setTimeout(resolve, PATIENCE, false))]);
-  if (mine && !(await inTime(mine))) journal.save({ vehicle: DEFAULTS.vehicle });
+  if (mine && !(await patiently(mine, placePacks.heard))) journal.save({ vehicle: DEFAULTS.vehicle });
   /** Whether a newer game is to be had for the difference called `other` (see core/renew.js): asked until it can be told. */
   async function newer(other) {
     for (;;) {
@@ -770,7 +767,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         if (!leaving && !bound) arrivals.hurry(state).finally(() => twoFramesOn(() => cover(false)));
       }
     };
-    const patient = coming => Promise.race([coming, new Promise(resolve => setTimeout(resolve, PATIENCE, false))]);
+    const patient = coming => patiently(coming, () => Math.max(placePacks.heard(), farLands.heard()));
     twoFramesOn(async () => {
       // The models of the places that will be built round it on arrival come first: there is nothing else to build
       // them from, and they stay once they are here.

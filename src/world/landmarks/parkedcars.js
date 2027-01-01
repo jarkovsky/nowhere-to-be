@@ -203,6 +203,8 @@ export const parkedCars = () => runToEnd(parkedCarsSlices());
 export function* parkedCarsSlices() {
   const kinds = [];
   for (const file of FILES) {
+    // Asked for before the shape is looked for, so that every place with such cars is heard asking for the model.
+    fileOf(file);
     if (!shapes.has(file)) shapes.set(file, yield* shapesOf(file));
     yield 'cars';
     kinds.push(shapes.get(file));
