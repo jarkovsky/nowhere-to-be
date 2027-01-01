@@ -644,7 +644,7 @@ function* landmarkSlices(
   const gorgeSites = own('gorgesites', gorgeSitesSlices, 30, 900);
   // The new town: its streets, its finished houses and flats and the people about them, its
   // building sites with their cranes, and the police station, the hospital and the supermarket.
-  const newtownStreets = own('newtownstreets', newtownStreetSlices, 0, 900);
+  own('newtownstreets', newtownStreetSlices, 0, 900);
   const newtownHouses = own('newtownhouses', newtownHouseSlices, 10, 900);
   const newtownSites = own('newtownsites', newtownSiteSlices, 30, 1100);
   const newtownStation = own('newtownstation', newtownStationSlices, 0, 900);
@@ -937,7 +937,6 @@ function* landmarkSlices(
       if (due(near.forestcanal)) forestCanal.update(owed);
       if (due(near.forestsites)) forestSites.update(time, night, owed, player);
       if (due(near.gorgesites)) gorgeSites.update(time);
-      if (due(near.newtownstreets)) newtownStreets.update?.(night);
       if (due(near.newtownhouses)) newtownHouses.update?.(time, night, player);
       if (due(near.newtownsites)) newtownSites.update?.(owed, night);
       if (due(near.newtownstation)) newtownStation.update?.(owed, night, player);

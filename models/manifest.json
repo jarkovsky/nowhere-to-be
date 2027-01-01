@@ -814,6 +814,20 @@
         { "name": "sock.3", "parent": "sock.2", "triangles": 320 }
       ]
     },
+    "busshelter": {
+      "kind": "landmark",
+      "source": "fa0c85dd137a9cea",
+      "file": "af50dbc2a819f322",
+      "blender": "5.2.1",
+      "bytes": 126424,
+      "triangles": 1368,
+      "far": 408,
+      "nodes": [
+        { "name": "far.shelter", "parent": null, "triangles": 408 },
+        { "name": "glass", "parent": null, "triangles": 48 },
+        { "name": "shelter", "parent": null, "triangles": 1320 }
+      ]
+    },
     "butterfly": {
       "kind": "animal",
       "source": "913c1e52031db5f5",
@@ -7886,6 +7900,25 @@
       "nodes": [
         { "name": "far", "parent": null, "triangles": 302 },
         { "name": "nest", "parent": null, "triangles": 1012 }
+      ]
+    },
+    "streetgear": {
+      "kind": "prop",
+      "source": "5824bbef7adc9808",
+      "file": "9a495ceab6a0191d",
+      "blender": "5.2.1",
+      "bytes": 92576,
+      "triangles": 984,
+      "far": 316,
+      "nodes": [
+        { "name": "bench", "parent": null, "triangles": 240 },
+        { "name": "bin", "parent": null, "triangles": 200 },
+        { "name": "far.bench", "parent": null, "triangles": 120 },
+        { "name": "far.bin", "parent": null, "triangles": 40 },
+        { "name": "far.guard", "parent": null, "triangles": 124 },
+        { "name": "far.lamp", "parent": null, "triangles": 32 },
+        { "name": "guard", "parent": null, "triangles": 388 },
+        { "name": "lamp", "parent": null, "triangles": 156 }
       ]
     },
     "streetlamp": {
