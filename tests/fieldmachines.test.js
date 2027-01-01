@@ -157,10 +157,15 @@ test('far off each machine is one simple shape in the room of the whole, and all
       assert.equal(lods(root).length, 0, name);
       assert.ok(drawn(root).length > 2, name);
     }
-    for (const build of [buildLogging, buildMine]) {
+    // The logging camp has its skidder in code. Of the mine there is nothing to see, but it is as solid.
+    for (const [build, meshes] of [
+      [buildLogging, 1],
+      [buildMine, 0],
+    ]) {
       const [scene, obstacles] = [new THREE.Scene(), []];
       build(scene, obstacles);
-      assert.equal(drawn(scene).length, 1);
+      assert.equal(drawn(scene).length, meshes);
+      assert.ok(obstacles.length > 5);
     }
   } finally {
     useModels(true);

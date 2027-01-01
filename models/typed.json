@@ -61,9 +61,8 @@
     "src/world/landmarks/island.js": 6,
     "src/world/landmarks/islandtown.js": 50,
     "src/world/landmarks/jetty.js": 4,
-    "src/world/landmarks/lofoten.js": 79,
+    "src/world/landmarks/lofoten.js": 77,
     "src/world/landmarks/logging.js": 71,
-    "src/world/landmarks/mine.js": 73,
     "src/world/landmarks/newtownhouses.js": 120,
     "src/world/landmarks/newtownsites.js": 143,
     "src/world/landmarks/newtownstation.js": 56,
@@ -406,7 +405,6 @@
     "src/world/landmarks/foothouses.js": { "plainChurch": "the village church (villagechurch)" },
     "src/world/landmarks/footstation.js": { "plainStationHouse": "the station house (stationhouse)" },
     "src/world/landmarks/hay.js": { "balerInCode": "the baler (baler)" },
-    "src/world/landmarks/mine.js": { "headframeInCode": "the old mine (oldmine)" },
     "src/world/landmarks/mtnyard.js": {
       "headframeInCode": "the headframe (headframe)",
       "windingHouseInCode": "the winding house (windinghouse)",

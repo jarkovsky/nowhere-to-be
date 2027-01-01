@@ -101,7 +101,7 @@ import { buildSnowman } from './snowman.js';
 import { buildLookout } from './lookout.js';
 import { buildFishing } from './fishing.js';
 import { buildCrash } from './crash.js';
-import { buildMine } from './mine.js';
+import { mineSlices } from './mine.js';
 import { buildLogging } from './logging.js';
 import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
@@ -471,7 +471,7 @@ function* landmarkSlices(
   own('lookout', buildLookout);
   own('fishing', buildFishing);
   own('crash', buildCrash, 0, 1000);
-  own('mine', buildMine);
+  own('mine', mineSlices);
   own('logging', buildLogging);
   own('roughground', buildRoughGround);
   yield 'rough';

@@ -1,4 +1,6 @@
 {
+  "adit/mouth": { "apart": 0.349, "outline": 0.21 },
+  "adit/spoil": { "apart": 0.33, "outline": 0.264 },
   "balancedrock": { "apart": 0.825, "outline": 0.354 },
   "baleloader": { "apart": 0.276, "outline": 0.276 },
   "beehive": { "apart": 0.307, "outline": 0.307 },
@@ -57,6 +59,8 @@
   "naturalbridge": { "apart": 1.652, "outline": 0.826 },
   "naust": { "apart": 0.226, "outline": 0.15 },
   "nordlandshus": { "apart": 0.33, "outline": 0.33 },
+  "oldmine/hut": { "apart": 0.219, "outline": 0.109 },
+  "oldmine/tower": { "apart": 0.293, "outline": 0.244 },
   "orecart": { "apart": 0.286, "outline": 0.208 },
   "parkbench": { "apart": 0.168, "outline": 0.168 },
   "pathlamp": { "apart": 0.162, "outline": 0.146 },

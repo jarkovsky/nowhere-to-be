@@ -1,5 +1,24 @@
 {
   "models": {
+    "adit": {
+      "kind": "landmark",
+      "source": "65e99caa452cb764",
+      "file": "456c7c018797e656",
+      "blender": "5.2.1",
+      "bytes": 226328,
+      "triangles": 3398,
+      "far": 320,
+      "nodes": [
+        { "name": "barrel", "parent": null, "triangles": 238 },
+        { "name": "buffer", "parent": null, "triangles": 84 },
+        { "name": "far.mouth", "parent": null, "triangles": 228 },
+        { "name": "far.spoil", "parent": null, "triangles": 92 },
+        { "name": "mouth", "parent": null, "triangles": 2380 },
+        { "name": "pick", "parent": null, "triangles": 52 },
+        { "name": "spoil", "parent": null, "triangles": 532 },
+        { "name": "track", "parent": null, "triangles": 112 }
+      ]
+    },
     "airambulance": {
       "kind": "machine",
       "source": "a159d9238981e81e",
@@ -3985,13 +4004,15 @@
     },
     "oldmine": {
       "kind": "prop",
-      "source": "1612fc6105cdb795",
-      "file": "49ea787ce75aabb0",
+      "source": "3b51d0f27588d5a1",
+      "file": "3e2c26ea1acd3c0a",
       "blender": "5.2.1",
-      "bytes": 91420,
+      "bytes": 140956,
       "triangles": 2044,
-      "far": 0,
+      "far": 608,
       "nodes": [
+        { "name": "far.hut", "parent": null, "triangles": 100 },
+        { "name": "far.tower", "parent": null, "triangles": 508 },
         { "name": "hut", "parent": null, "triangles": 868 },
         { "name": "tower", "parent": null, "triangles": 1176 }
       ]
