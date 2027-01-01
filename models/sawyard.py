@@ -43,16 +43,17 @@ from kit.valley import squared  # noqa: E402
 from kit.wayside import mound  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-BARKS = ['#6e5440', '#7a5f49', '#634b39', '#806650']
+BARKS = ['#6e5440', '#85776a', '#563f31', '#90694a']
 ENDS = ['#cba467', '#c6a064', '#ceaa6d']
 PLANKS = ['#ccaa71', '#c5a268', '#d2b077', '#c2a06a']
 POLE, GREY, SLABS = '#8b7459', '#8a7d6c', ['#8d8070', '#7f7364', '#998b78', '#857765']
 BEAM, IRON, STEEL, ENGINE, BELT, DUST = '#7c634a', '#46443f', '#bcc0bc', '#50664f', '#5b4634', '#dcc78f'
 
 
-def log(house, middle, length, radius, k, sides=8, flat=None):
-    """A round log along X with its bark on and its ends sawn. With `flat` its front is sawn off that far before
-    its middle, and is as pale as its ends."""
+def log(house, middle, length, radius, k, sides=10, flat=None, patched=False):
+    """A round log along X with its bark on and its ends sawn: the bark in strips, grey where the weather had it and
+    red-brown where it has come off in scales. With `flat` its front is sawn off that far before its middle, and is as
+    pale as its ends. With `patched` the strips of its bark break off on the way along it and go on as others."""
     x, y, z = middle
     turn = chance(k, 1.1)
     ring = []
@@ -60,15 +61,29 @@ def log(house, middle, length, radius, k, sides=8, flat=None):
         a = 2 * math.pi * (i + turn) / sides
         r = radius * (0.95 + 0.1 * chance(i, k, 2))
         ring.append([r * math.cos(a), r * math.sin(a)])
-    bark, end = BARKS[int(chance(k, 3) * 4)], ENDS[int(chance(k, 4) * 3)]
-    tones = [bark] * sides
+    end = ENDS[int(chance(k, 4) * 3)]
+    # Two or three sides at a time are of one tone.
+    tones, first = [], int(chance(k, 3) * 4)
+    while len(tones) < sides:
+        tones += [BARKS[(first + len(tones)) % 4]] * (2 + int(chance(k, len(tones), 5) * 2))
+    tones = tones[:sides]
     if flat is not None:
         # The corners past the cut are brought back to it, and the sides between two of those are sawn.
         past = [dz > flat for dz, _ in ring]
-        tones = [end if past[i] and past[(i + 1) % sides] else bark for i in range(sides)]
+        tones = [end if past[i] and past[(i + 1) % sides] else tones[i] for i in range(sides)]
         ring = [[min(dz, flat), dy] for dz, dy in ring]
     thin = 0.93 if flat is None else 1.0
-    house.loft([[(x + s * length / 2, y + dy * t, z + dz * t) for dz, dy in ring] for s, t in ((-1, 1.0), (1, thin))], tones, 60 if flat is None else None, ends=end)
+    at = lambda s, t: [(x + s * length / 2, y + dy * t, z + dz * t) for dz, dy in ring]
+    if not patched:
+        house.loft([at(-1, 1.0), at(1, thin)], tones, 60 if flat is None else None, ends=end)
+        return
+    cut = 0.7 * (chance(k, 8) - 0.5)
+    rings = [at(-1, 1.0), at(cut, 1.0 + (thin - 1.0) * (cut + 1) / 2), at(1, thin)]
+    other = [BARKS[(BARKS.index(tones[(i + 3) % sides]) + 1) % 4] for i in range(sides)]
+    faces = [(rings[0], end), (rings[2], end)]
+    for one, two, painted in zip(rings, rings[1:], (tones, other)):
+        faces += [([one[i], one[(i + 1) % sides], two[(i + 1) % sides], two[i]], painted[i]) for i in range(sides)]
+    house.solid(faces, 60)
 
 
 def stacked(house, count, salt):
@@ -82,7 +97,7 @@ def stacked(house, count, salt):
         for k in range(count - row):
             mark = salt + row * 11 + k
             length = 4.05 + 0.4 * chance(mark, 5)
-            log(house, (0.2 * (chance(mark, 6) - 0.5), 0.15 + radius + row * pitch * 0.87, (k - (count - row - 1) / 2) * pitch), length, radius * (0.93 + 0.12 * chance(mark, 7)), mark)
+            log(house, (0.2 * (chance(mark, 6) - 0.5), 0.15 + radius + row * pitch * 0.87, (k - (count - row - 1) / 2) * pitch), length, radius * (0.93 + 0.12 * chance(mark, 7)), mark, patched=k in (0, count - row - 1))
     for x in (-1.5, 1.48):
         for side in (-1, 1):
             z = side * (pitch * count / 2 + 0.08)
@@ -204,7 +219,7 @@ for x in (-2.2, 0.0):
     house.box((x - 0.07, 0.5, -1.05), (x + 0.07, 0.58, -0.2), IRON)
     house.box((x - 0.06, 0.58, -1.0), (x + 0.06, 1.12, -0.88), IRON)
     house.beam((x, 1.1, -0.94), (x, 1.14, -0.5), 0.05, 0.05, IRON)
-log(house, (-1.05, 0.86, -0.56), 3.5, 0.3, 14, 10, flat=0.2)
+log(house, (-1.05, 0.86, -0.56), 3.5, 0.3, 14, flat=0.2)
 # The sawyer's lever, and the dust that has run down under the saw.
 house.beam((-0.08, 0.42, 0.75), (-0.5, 1.25, 0.72), 0.05, 0.05, POLE, up=(0, 0, 1))
 mound(house, (0.95, 0.0, 0.05), (0.85, 0.34, 0.5), DUST, 3, 9)

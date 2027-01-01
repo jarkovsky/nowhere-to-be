@@ -4976,10 +4976,10 @@
     },
     "railcrossing": {
       "kind": "prop",
-      "source": "5302702a44f45547",
-      "file": "843c1eecc1b3dd3d",
+      "source": "f77c52649245a7a4",
+      "file": "6265a595b37ad837",
       "blender": "5.2.1",
-      "bytes": 124812,
+      "bytes": 123804,
       "triangles": 1852,
       "far": 108,
       "nodes": [
@@ -5445,11 +5445,11 @@
     },
     "sawyard": {
       "kind": "landmark",
-      "source": "69091d87b2decd0a",
-      "file": "1e5c947e195b2a9a",
+      "source": "57fc7f459b01aca9",
+      "file": "7f4e1f28852b92ff",
       "blender": "5.2.1",
-      "bytes": 319240,
-      "triangles": 4342,
+      "bytes": 349344,
+      "triangles": 4870,
       "far": 700,
       "nodes": [
         { "name": "bench", "parent": null, "triangles": 1524 },
@@ -5459,11 +5459,11 @@
         { "name": "far.planks", "parent": null, "triangles": 12 },
         { "name": "far.shed", "parent": null, "triangles": 96 },
         { "name": "far.stack", "parent": null, "triangles": 124 },
-        { "name": "log", "parent": null, "triangles": 28 },
-        { "name": "pile", "parent": null, "triangles": 384 },
+        { "name": "log", "parent": null, "triangles": 36 },
+        { "name": "pile", "parent": null, "triangles": 604 },
         { "name": "planks", "parent": null, "triangles": 660 },
         { "name": "shed", "parent": null, "triangles": 904 },
-        { "name": "stack", "parent": null, "triangles": 524 },
+        { "name": "stack", "parent": null, "triangles": 824 },
         { "name": "stump", "parent": null, "triangles": 88 }
       ]
     },
@@ -5523,6 +5523,16 @@
         { "name": "far", "parent": null, "triangles": 72 },
         { "name": "far.coat", "parent": null, "triangles": 40 }
       ]
+    },
+    "shortlog": {
+      "kind": "prop",
+      "source": "9fb5faab9b9c168b",
+      "file": "934711c740374dc4",
+      "blender": "5.2.1",
+      "bytes": 9440,
+      "triangles": 176,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 176 }]
     },
     "shorty": {
       "kind": "garage",

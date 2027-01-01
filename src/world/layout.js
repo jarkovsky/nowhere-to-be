@@ -7861,7 +7861,7 @@ export const CARGO_SITES = [
   { id: 'goats-hay', kind: 'hay', stop: { x: 235.6, z: -754.4 }, stock: { x: 238.7, z: -753.6, heading: 2.84 } },
   { id: 'foothills-hay', kind: 'hay', stop: { x: -998.7, z: 774.2 }, stock: { x: -999.9, z: 771.2, heading: 2.37 } },
   { id: 'orchard-apples', kind: 'apples', stop: { x: -287, z: 447 }, stock: { x: -284.3, z: 448.7, heading: -0.54 } },
-  { id: 'mine-stone', kind: 'stone', stop: { x: -237, z: -616 }, stock: { x: -240.1, z: -616.9, heading: 0.25 } },
+  { id: 'mine-stone', kind: 'stone', stop: { x: -237, z: -616 }, stock: { x: -239.7, z: -617.8, heading: 0.25 } },
   { id: 'roadworks-sacks', kind: 'sacks', stop: { x: -512, z: 186 }, stock: { x: -509, z: 187, heading: -1.39 } },
   { id: 'sandpit-sacks', kind: 'sacks', stop: { x: 776, z: -888.8 }, stock: { x: 776, z: -892, heading: -1.52 } },
   {

@@ -67,13 +67,14 @@ def words(house, text, x, y, z, high, pitch):
 
 
 def hood(house, x, y, z, radius, deep):
-    """The visor over a lamp: a shell round the upper two thirds of it, longer at its top."""
-    turns = [math.radians(-28 + 236 * i / 8) for i in range(9)]
+    """The visor over a lamp: a shell round the upper half of it, deep at its top and run out to nothing at its
+    sides, so that the whole of the glass is seen from the road."""
+    turns = [math.pi * i / 8 for i in range(9)]
     for t0, t1 in zip(turns, turns[1:]):
         ring = []
         for t, r in ((t0, radius), (t1, radius), (t1, radius + 0.012), (t0, radius + 0.012)):
-            ring.append((x + r * math.cos(t), y + r * math.sin(t), max(0.0, math.sin(t))))
-        house.loft([[(px, py, z) for px, py, _ in ring], [(px, py, z + deep * (0.45 + 0.55 * s)) for px, py, s in ring]], [INNER, BLACK, BLACK, BLACK])
+            ring.append((x + r * math.cos(t), y + r * math.sin(t), math.sin(t)))
+        house.loft([[(px, py, z) for px, py, _ in ring], [(px, py, z + 0.015 + deep * max(0.0, s)) for px, py, s in ring]], [INNER, BLACK, BLACK, BLACK])
 
 
 start()
@@ -103,7 +104,7 @@ house.box((-0.31, 2.06, 0.19), (0.31, 2.66, 0.25), BLACK)
 house.box((-0.325, 2.045, 0.17), (0.325, 2.675, 0.2), GREY)
 for x, y, r in ((-0.15, 2.47, 0.13), (0.15, 2.47, 0.13), (0, 2.24, 0.12)):
     house.loft([circle(x, y, 0.245, r), circle(x, y, 0.3, r)], BLACK, 50, ends=INNER)
-    hood(house, x, y, 0.29, r, 0.2)
+    hood(house, x, y, 0.29, r, 0.15)
 for side in (-1, 1):
     for k in range(3):
         y = 2.27 - k * 0.045
@@ -156,9 +157,9 @@ for x in (-0.95, -1.5):
 arm = house.node('arm')
 
 # --- The lenses -------------------------------------------------------------------------------------
-for name, radius in (('red', 0.118), ('white', 0.108)):
+for name, radius in (('red', 0.116), ('white', 0.106)):
     house = House()
-    house.loft([circle(0, 0, -0.02, radius), circle(0, 0, 0.004, radius), circle(0, 0, 0.018, radius * 0.55)], '#ffffff', 60)
+    house.loft([circle(0, 0, -0.02, radius), circle(0, 0, 0.006, radius), circle(0, 0, 0.022, radius * 0.6)], '#ffffff', 60)
     house.node(name)
 
 bake_shade([signal], reach=0.5, darkest=0.55)
