@@ -211,14 +211,16 @@ function faceColour(x, y, z) {
 /**
  * A corner of the downstream face `turn` round and `out` downstream. Where the ground, drawn more
  * coarsely, comes up a little over the face, as it does at the crest's edge, the face is laid just
- * over it; where the hillside rises well over it, the face goes on under the hillside.
+ * over it; where the hillside rises well over it, or the crest has no railing (north of `bare`, round the dam), the
+ * face goes on under the ground.
  */
-function faceCorner(turn, out) {
+function faceCorner(turn, out, bare) {
   const p = dam.at(turn, out);
   let y = faceY(out);
   const g = ground(p);
   // Only where the ground falls away below with the face, not where it runs on level onto a yard or the valley's floor.
-  if (g > y - 0.12 && g < y + 1.2 && ground(dam.at(turn, out + 3)) < faceY(out + 3) + 0.3) y = g + 0.12;
+  if (g > y - 0.12 && g < y + 1.2 && ground(dam.at(turn, out + 3)) < faceY(out + 3) + 0.3)
+    y = turn < bare ? Math.min(y, g - 0.25) : g + 0.12;
   return [p.x, y, p.z];
 }
 
@@ -226,7 +228,7 @@ function faceCorner(turn, out) {
  * The downstream face, either side of the spillway, which has faces of its own. A skirt hangs from
  * all round its edge down into the ground, closing it.
  */
-function downstreamFace(faces) {
+function downstreamFace(faces, bare) {
   const levels = levelsDown(TOP, FOOT);
   const columns = 26;
   for (const side of [-1, 1]) {
@@ -235,7 +237,7 @@ function downstreamFace(faces) {
       const out = faceOut(y);
       const edge = Math.asin(SPILLWAY.outer / (dam.r - out));
       return Array.from({ length: columns + 1 }, (_, j) =>
-        faceCorner(side * (edge + ((END - edge) * j) / columns), out),
+        faceCorner(side * (edge + ((END - edge) * j) / columns), out, bare),
       );
     });
     for (let row = 0; row < levels.length - 1; row++) {
@@ -678,16 +680,16 @@ export function* gorgeDamSlices(group, obstacles) {
   const build = new PartsBuilder({ bevel: 0.06 });
   const water = [];
 
-  downstreamFace(faces);
+  const house = keepersHouse(build, obstacles);
+  const downstreamFrom = downstreamStart(house);
+  const pillar = road.offset(downstreamFrom, -PARAPET);
+  downstreamFace(faces, dam.local(pillar.x, pillar.z).turn);
   yield 'gorgedam';
   upstreamFace(faces);
   yield 'gorgedam';
   parts.add(faces.geometry(), faceColour);
   yield 'gorgedam';
 
-  const house = keepersHouse(build, obstacles);
-  const downstreamFrom = downstreamStart(house);
-  yield 'gorgedam';
   walkways(kerbs, downstreamFrom);
   yield 'gorgedam';
   railings(walls, copings, build, obstacles, downstreamFrom);

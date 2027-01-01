@@ -304,7 +304,7 @@
     },
     "boatshed": {
       "kind": "prop",
-      "source": "93d7b51b49d74393",
+      "source": "c187188cf686d11e",
       "file": "fcf7998e8bf44f50",
       "blender": "5.2.1",
       "bytes": 113764,
@@ -580,14 +580,14 @@
     },
     "cabinboat": {
       "kind": "prop",
-      "source": "ea5b7d1bd4efe647",
-      "file": "e728777efb63f685",
+      "source": "f410f4d1ba1c345c",
+      "file": "3cf0e73a3124b92b",
       "blender": "5.2.1",
-      "bytes": 86084,
-      "triangles": 1138,
+      "bytes": 90788,
+      "triangles": 1226,
       "far": 258,
       "nodes": [
-        { "name": "boat", "parent": null, "triangles": 1138 },
+        { "name": "boat", "parent": null, "triangles": 1226 },
         { "name": "far", "parent": null, "triangles": 258 }
       ]
     },
@@ -610,7 +610,7 @@
     },
     "cablebridge": {
       "kind": "landmark",
-      "source": "02ad40a1895dfe1b",
+      "source": "2905a2050ff1d393",
       "file": "4a922746ac4e5156",
       "blender": "5.2.1",
       "bytes": 187732,
@@ -624,7 +624,7 @@
     },
     "cableslip": {
       "kind": "prop",
-      "source": "80e90e2edfd4c842",
+      "source": "02bf7c826426a034",
       "file": "09c20669d573ccb6",
       "blender": "5.2.1",
       "bytes": 52288,
@@ -887,7 +887,7 @@
     },
     "chateau": {
       "kind": "machine",
-      "source": "4bd8e7a9796a8460",
+      "source": "335a0b1c1385742d",
       "file": "cf65c855db0f48bc",
       "blender": "5.2.1",
       "bytes": 281880,
@@ -1084,7 +1084,7 @@
     },
     "cottageyard": {
       "kind": "prop",
-      "source": "8f36bc3bef7b1e79",
+      "source": "360830a0242eb0cc",
       "file": "4fb1671dce58ef79",
       "blender": "5.2.1",
       "bytes": 123876,
@@ -1276,7 +1276,7 @@
     },
     "damhouse": {
       "kind": "landmark",
-      "source": "d6f6e47a2c1f9c25",
+      "source": "8ff4914e67d3fdf5",
       "file": "4dbd3dc149761cbd",
       "blender": "5.2.1",
       "bytes": 262132,
@@ -1290,7 +1290,7 @@
     },
     "damrail": {
       "kind": "prop",
-      "source": "f20cde96b0c4a1c1",
+      "source": "d3f6d5ccd456328f",
       "file": "e81f639a333ed6b9",
       "blender": "5.2.1",
       "bytes": 54016,
@@ -1656,7 +1656,7 @@
     },
     "emergencyhut": {
       "kind": "prop",
-      "source": "f0bb2d9796132be7",
+      "source": "42915a296e0ddd80",
       "file": "e691a1daa239bbb1",
       "blender": "5.2.1",
       "bytes": 132952,
@@ -1782,7 +1782,7 @@
     },
     "ferryhut": {
       "kind": "prop",
-      "source": "091634ffdbe360bb",
+      "source": "6a6c6e57250cb21c",
       "file": "cb4660b5c7a181f7",
       "blender": "5.2.1",
       "bytes": 84696,
@@ -1795,7 +1795,7 @@
     },
     "ferryquay": {
       "kind": "prop",
-      "source": "c4111da79e093b43",
+      "source": "9acd4dbad0e21221",
       "file": "dd05b34261a13cca",
       "blender": "5.2.1",
       "bytes": 129588,
@@ -2804,7 +2804,7 @@
     },
     "hipcottage": {
       "kind": "prop",
-      "source": "53df1664725d5b60",
+      "source": "8cfe840bdf0ccf82",
       "file": "705d6969dec42a55",
       "blender": "5.2.1",
       "bytes": 128348,
@@ -2863,7 +2863,7 @@
     },
     "hoisthouse": {
       "kind": "prop",
-      "source": "4a0faa61788a9282",
+      "source": "0fc3f10cf735e2e2",
       "file": "6c6117798e7d3d98",
       "blender": "5.2.1",
       "bytes": 41740,
@@ -3151,7 +3151,7 @@
     },
     "ironlight": {
       "kind": "prop",
-      "source": "0016b18a27006e7f",
+      "source": "587353f7155273df",
       "file": "7c693dd745015b97",
       "blender": "5.2.1",
       "bytes": 96144,
@@ -3405,7 +3405,7 @@
     },
     "landingstage": {
       "kind": "prop",
-      "source": "1e611d829ce6888e",
+      "source": "93dbbc6fb7a12b19",
       "file": "5e9aa959721dab5d",
       "blender": "5.2.1",
       "bytes": 74264,
@@ -3562,7 +3562,7 @@
     },
     "logcottage": {
       "kind": "prop",
-      "source": "9c7eb48c3b60f730",
+      "source": "f78208169f49ea66",
       "file": "27c36112c8c5d1d4",
       "blender": "5.2.1",
       "bytes": 148988,
@@ -3661,7 +3661,7 @@
     },
     "lookoutwall": {
       "kind": "prop",
-      "source": "b60396a79e800983",
+      "source": "d2bb29830ab66c61",
       "file": "2c745b21f569eb52",
       "blender": "5.2.1",
       "bytes": 50512,
@@ -4338,7 +4338,7 @@
     },
     "peakpost": {
       "kind": "prop",
-      "source": "0ed42bbc84ee024f",
+      "source": "bf05521a1d4aab29",
       "file": "52fad73d62c53de0",
       "blender": "5.2.1",
       "bytes": 44064,
@@ -4966,7 +4966,7 @@
     },
     "redtower": {
       "kind": "prop",
-      "source": "ffde43787feab25e",
+      "source": "cd2bbce142798fd2",
       "file": "8bed128bd4246714",
       "blender": "5.2.1",
       "bytes": 149660,
@@ -5004,7 +5004,7 @@
     },
     "ridgetent": {
       "kind": "prop",
-      "source": "eb6436254d5dc146",
+      "source": "2d94a4b275c749b5",
       "file": "41c75a51943da499",
       "blender": "5.2.1",
       "bytes": 55300,
@@ -5025,7 +5025,7 @@
     },
     "ringwall": {
       "kind": "landmark",
-      "source": "26c6e1e3dc31866f",
+      "source": "63a6a960ceb70887",
       "file": "6e43eb9560589537",
       "blender": "5.2.1",
       "bytes": 198200,
@@ -5188,7 +5188,7 @@
     },
     "roundtower": {
       "kind": "landmark",
-      "source": "b1d1bb1f0e5c1bc5",
+      "source": "7a7a4d9959c31152",
       "file": "8b7732907fa7f6ec",
       "blender": "5.2.1",
       "bytes": 311528,
@@ -5249,7 +5249,7 @@
     },
     "sailingdinghy": {
       "kind": "prop",
-      "source": "551dabf8dbb9162d",
+      "source": "1c7151761fb69fd1",
       "file": "212dd9704dd72461",
       "blender": "5.2.1",
       "bytes": 82200,
@@ -5433,7 +5433,7 @@
     },
     "silverplane": {
       "kind": "machine",
-      "source": "7613d7f4f5ab7240",
+      "source": "637079e4ce36ee6a",
       "file": "20811c4c9af45715",
       "blender": "5.2.1",
       "bytes": 289196,
@@ -5714,7 +5714,7 @@
     },
     "stationhouse": {
       "kind": "landmark",
-      "source": "3f079bc371684fd6",
+      "source": "218973a2c75092e1",
       "file": "0344b897ec4f2a36",
       "blender": "5.2.1",
       "bytes": 154704,
@@ -5783,7 +5783,7 @@
     },
     "stonewall": {
       "kind": "prop",
-      "source": "03e493ff3be308e8",
+      "source": "666f3848ea1b03cf",
       "file": "a98200b9db85d53e",
       "blender": "5.2.1",
       "bytes": 149376,
@@ -6300,7 +6300,7 @@
     },
     "trolls": {
       "kind": "landmark",
-      "source": "b862afd8d2bf76dd",
+      "source": "29227679e00d4b6a",
       "file": "8fd3dd228dcdbe5e",
       "blender": "5.2.1",
       "bytes": 179192,
@@ -6413,7 +6413,7 @@
     },
     "turfhut": {
       "kind": "landmark",
-      "source": "bdfdbfb445f711ec",
+      "source": "faff6ad1582f769b",
       "file": "4fec23354eeef833",
       "blender": "5.2.1",
       "bytes": 159200,
@@ -6461,7 +6461,7 @@
     },
     "villagechurch": {
       "kind": "landmark",
-      "source": "b6a0d55acc71c80a",
+      "source": "a2482c8600f14d49",
       "file": "368bc1d720894ef3",
       "blender": "5.2.1",
       "bytes": 183520,
@@ -6568,7 +6568,7 @@
     },
     "whitechurch": {
       "kind": "landmark",
-      "source": "c955e9c55daad1d1",
+      "source": "5dd79d7b8495b5f9",
       "file": "4e1a2556996d849b",
       "blender": "5.2.1",
       "bytes": 295536,
@@ -6633,7 +6633,7 @@
     },
     "winchpost": {
       "kind": "prop",
-      "source": "ad03a32041a9a582",
+      "source": "9af8a2a20d1e31ac",
       "file": "5dd9da3edb262d6a",
       "blender": "5.2.1",
       "bytes": 98392,
@@ -6656,7 +6656,7 @@
     },
     "windmill": {
       "kind": "prop",
-      "source": "e5d6dde2029837e8",
+      "source": "970286af3948bf03",
       "file": "1abe4f80a030e660",
       "blender": "5.2.1",
       "bytes": 126388,

@@ -270,7 +270,7 @@ const AFLOAT = { rowingboat: 0.17, cabinboat: 0.2, sailingdinghy: 0.15 };
 function boatMesh(name, paint) {
   const parts = new PartsBuilder();
   building(name).add(parts, { ry: Math.PI / 2 }, undefined, false, paint);
-  const mesh = parts.mesh();
+  const mesh = parts.mesh({ halos: false });
   mesh.castShadow = true;
   return mesh;
 }
