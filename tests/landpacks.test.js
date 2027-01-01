@@ -122,7 +122,19 @@ test('a build ships a pack for each land at an address that is still there when 
 });
 
 /** Models that a land uses and the rest of the game names as well: there from the start, on purpose. */
-const SHARED = ['bear', 'bus', 'cabin', 'caribou', 'farmpickup', 'lorry', 'lynx', 'moose', 'pickup', 'wolf'];
+const SHARED = [
+  'arcticfox',
+  'bear',
+  'bus',
+  'cabin',
+  'caribou',
+  'farmpickup',
+  'lorry',
+  'lynx',
+  'moose',
+  'pickup',
+  'wolf',
+];
 /** Lands' own models whose names are also words in these other files, which ask for no such model. */
 const ONLY_WORDS = {
   eagle: ['alpine.js', 'gorgecritters.js', 'landmarks/alpinewild.js', 'layout.js', 'wildlife.js'],

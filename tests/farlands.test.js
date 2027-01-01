@@ -37,7 +37,9 @@ const obstacles = [...buildScenery(scene).obstacles];
 buildLandmarks(scene, obstacles);
 
 test('none of a far land is worked out until something near it asks', () => {
-  for (const land of FAR_LANDS) assert.equal(farField(land).made, null, land.id);
+  // Not by assert.equal, which would write out all of a land's heights.
+  for (const land of FAR_LANDS)
+    assert.ok(farField(land).made === null, `the ground of ${land.id} is worked out already`);
 });
 
 test('the ground is what it was, bit for bit, but for the cuttings the roads out go through', () => {
