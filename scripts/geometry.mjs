@@ -3,19 +3,17 @@
 // with the reason it is allowed. Reasons already written for faults still there are kept. Run
 // it after fixing faults, so they come out of the list and can't come back unnoticed.
 import { readFile, writeFile } from 'node:fs/promises';
-import '../tests/dom.js';
-import { checkEverything, findingKey } from '../src/dev/checks.js';
+import { faultsEverywhere } from './faults.mjs';
 
 const FILE = 'tests/geometry-baseline.json';
 const old = JSON.parse(await readFile(FILE, 'utf8').catch(() => '{}'));
 const baseline = {};
 let total = 0;
 let unexplained = 0;
-for (const [id, issues] of Object.entries(checkEverything())) {
+for (const [id, issues] of Object.entries(await faultsEverywhere())) {
   if (!issues.length) continue;
   baseline[id] = {};
-  for (const issue of issues) {
-    const key = findingKey(issue);
+  for (const { key, ...issue } of issues) {
     // Keep the reason if it was given before; a new one starts with what was found.
     const reason = typeof old[id]?.[key] === 'string' ? old[id][key] : '';
     baseline[id][key] = reason;

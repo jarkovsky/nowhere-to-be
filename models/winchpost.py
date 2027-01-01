@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import House, chance  # noqa: E402
 from kit.wayside import MOSS, mound, rock  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
@@ -89,7 +90,6 @@ near = house.node('post')
 bake_shade([near], reach=0.5, darkest=0.42)
 simple = House()
 for k, (x, z, high, _) in enumerate(PILES):
-    simple.lathe((x, 0, z), [(0.21, -0.3, DARK[k % 3]), (0.205, 0.55, SILVER[k % 4]), (0.17, high)], DARK[k % 3], 5, phase=k)
-far = simple.node('far')
-bake_shade([far], reach=0.5, darkest=0.55)
+    simple.lathe((x, 0, z), [(0.2, -0.9, DARK[k % 3]), (0.2, 0.56, SILVER[k % 4]), (0.175, high)], DARK[k % 3], 5, phase=k)
+seen_as([far_node(simple, 'far')], [near])
 export('prop', __file__)

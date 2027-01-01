@@ -26,7 +26,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `kit/grand/`       | What the bigger buildings add to that: mouldings, roofs that turn corners, towers with domes.                          |
 | `kit/mines/`       | What the mines' buildings add to it: corrugated iron, lying snow, the wheels a rope runs over.                         |
 | `kit/valley/`      | What the valley's small places add to it: sawn posts and braces, palings, open steps, piles, rope, a boat's boards.    |
-| `kit/peaks/`       | What the hills' buildings add: diamond sheet roofs, stone in courses; `far.py` tones a far shape after its building.   |
+| `kit/peaks/`       | What the hills' buildings add: stone in courses, sheet roofs, snow, log walls; `far.py` tones a far shape after it.    |
 | `kit/coast/`       | What the fjord's and the Lofoten shore's add to it: shingles that turn corners, lapped and upright boards, crosses.    |
 | `kit/north/`       | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |
 | `kit/savanna/`     | Beasts of one skin that bends: shapes melted together, thinned, striped or patched, and hung on joints.                |
@@ -230,7 +230,8 @@ it is built. Which those are follows from the code: a model named, in quotes, on
 `src/world/landmarks/` whose names begin with the land's id is that land's own.
 
 The models that only places built once the game is under way ask for (`src/world/later.js`: the
-landmarks far from where the game starts) are not in the first file either, so giving such a
+landmarks far from where the game starts, and a few nearer ones behind its hills, which `BEHIND_HILLS` in
+`src/world/landmarks/index.js` names) are not in the first file either, so giving such a
 place a model does not add to what is fetched before the game can be played. Each comes in a
 pack named after its place, or in `shared` if several such places ask for it
 (`scripts/placepacks.mjs`), and a place is not built until its packs are here: there is nothing

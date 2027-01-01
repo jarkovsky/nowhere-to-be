@@ -2,7 +2,8 @@
 # set against the house (models/logcottage.py) or leave out: a `porch` before the door, two posts under a little
 # roof of its own (`porch.roof`, white for the game to paint with the house's); a `woodpile` of split wood between
 # two stakes against the back wall; a lean-to `shed` against the far end, where more wood is kept dry under
-# `shed.roof` beside the block it is split on; and a post and a length of rails (`fence.post`, `fence.rail`) of
+# `shed.roof` beside the block it is split on; the stone `steps` to a door that has no porch; a `bench`, a plank on two
+# lengths of trunk, for under the windows of the living room; and a post and a length of rails (`fence.post`, `fence.rail`) of
 # the split-rail fence round a garden, which the game lays over the ground.
 #
 # They are those of house no. 113 at Sedloňov and its neighbours in the Orlické hory:
@@ -18,8 +19,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import House, Place
-from kit.lakeland import attic, split_wood, stump
+from kit.lakeland import attic, not_too_dark, split_wood, stump
 from kit.works.base import bake_shade
 from mathutils import Vector
 
@@ -99,6 +101,17 @@ house.slope((X - 0.02, high, -2.62), (0, 0, 1), (1, -0.27, 0), 4.84, slant, PAIN
             under=PAINT_UNDER, edge=PAINT_EDGE, salt=11)
 extras.append(house.node('shed.roof'))
 
+# --- The steps to the door, where there is no porch -------------------------------------------------------------
+house.box((0.3, -0.4, Z - 0.02), (1.9, 0.2, Z + 0.78), STONE, top=STONE_TOP)
+house.box((0.45, 0.0, Z - 0.04), (1.75, 0.4, Z + 0.4), STONE, top=STONE_TOP)
+extras.append(house.node('steps'))
+
+# --- A bench against the wall under the living room's windows: a plank on two lengths of trunk -------------------
+for x in (-3.15, -1.95):
+    stump(house, x, Z + 0.2, -0.3, 0.42, 0.15, BARK[0], SAWN[1], salt=x)
+house.box((-3.5, 0.42, Z + 0.02), (-1.6, 0.48, Z + 0.4), PLANK[0], bevel=0.012, top=PLANK[2])
+extras.append(house.node('bench'))
+
 # --- A post and a length of rails for the fence along the garden, which the game lays over the ground ------------
 FX, FZ = -8.2, 5.2
 house.loft([[Vector((FX + math.cos(t) * r, y, FZ + math.sin(t) * r)) for t in (math.pi * (2 * k + 1) / 5 for k in range(5))]
@@ -118,14 +131,33 @@ for extra in extras:
     bake_shade([extra], among=[extra, walls], reach=1.0, darkest=0.55)
 bpy.data.objects.remove(walls, do_unlink=True)
 
-# --- The simple shape for far away: the lean-to and the porch as blocks under their roofs ---------------------
-X, wide = ENDS, 2.45
-high, low = FOOT - 0.16, FOOT - 0.16 - wide * 0.27
-house.loft([[Vector((x, y, z)) for x, y in ((X, 0.0), (X + wide, 0.0), (X + wide, low), (X, high))] for z in (-2.5, 2.1)], BOARD)
-middle = (DOOR[0] + DOOR[2]) / 2
-house.loft([[Vector((x, y, z)) for x, y in ((middle - 1.1, 0.0), (middle + 1.1, 0.0), (middle + 1.1, 2.62), (middle, 3.36), (middle - 1.1, 2.62))]
-            for z in (Z, Z + 1.3)], BOARD)
-far = house.node('far')
-bake_shade([far], reach=1.0, darkest=0.6)
+# --- The simple shapes for far away, one for each thing but the steps, the bench and the fence, which are as simple ---
+porch, porch_roof, woodpile, shed, shed_roof = extras[:5]
+house.box((middle - 1.1, -0.4, Z - 0.02), (middle + 1.1, 0.41, Z + reach), STONE)
+house.box((middle - 0.6, -0.4, Z + reach - 0.02), (middle + 0.6, 0.2, Z + reach + 0.4), STONE)
+house.box((-1.16, eave - 0.1, -0.09), (1.16, eave + 0.02, 0.01), POST, gable)
+house.plate(gable, [(-1.02, eave + 0.02), (1.02, eave + 0.02), (0.51, (eave + ridge) / 2 - 0.02), (0, ridge - 0.06), (-0.51, (eave + ridge) / 2 - 0.02)], -0.03, 0.04, BOARD)
+far_porch = far_node(house, 'far.porch')
+seen_as([far_porch], [porch])
+fall = (ridge - eave) / 1.1
+for side in (-1, 1):
+    house.loft([[Vector((middle + side * x, y, z)) for x, y in ((0, ridge), (1.26, ridge - 1.26 * fall), (1.26, ridge - 1.26 * fall + 0.12), (0, ridge + 0.12))]
+                for z in (HALF - 0.75, HALF - 0.75 + deep + 0.12)], PAINT[0])
+far_porch_roof = far_node(house, 'far.porch.roof')
+seen_as([far_porch_roof], [porch_roof], painted=(far_porch_roof,))
+house.box((0.0, -0.3, -0.46), (2.3, 0.07, -0.02), POST, pile)
+house.box((-0.08, 0.06, -0.5), (2.38, 1.08, 0.0), SAWN[0], pile)
+far_pile = far_node(house, 'far.woodpile')
+seen_as([far_pile], [woodpile])
+house.box((-wide / 2 + 0.1, -0.1, -0.06), (wide / 2 - 0.02, low + 0.05, 0.03), BOARD, back)
+house.box((0.02, -0.3, -0.56), (2.78, 0.07, -0.02), POST, stack)
+house.box((0.0, 0.06, -0.6), (2.8, 1.3, 0.0), SAWN[0], stack)
+house.box((X + 0.56, -0.3, 1.56), (X + 1.04, 0.5, 2.04), SAWN[1])
+far_shed = far_node(house, 'far.shed')
+seen_as([far_shed], [shed])
+house.loft([[Vector((X - 0.02 + u, high - 0.27 * u + up, z)) for u, up in ((0, 0), (wide + 0.25, 0), (wide + 0.25, 0.11), (0, 0.11))] for z in (-2.62, 2.22)], PAINT[0])
+far_shed_roof = far_node(house, 'far.shed.roof')
+seen_as([far_shed_roof], [shed_roof], painted=(far_shed_roof,))
+not_too_dark([far_porch_roof, far_shed_roof])
 
 export('prop', __file__)

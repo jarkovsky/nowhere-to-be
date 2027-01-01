@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import House, chance, toned
 from kit.wayside import rock
 from kit.works.base import bake_shade
@@ -100,5 +101,15 @@ for z, high, foot in [(z, deck(z) + HOOP, deck(z)) for z in stations[1:-1]] + [(
     for side in (-1, 1):
         simple.beam((side * (HALF + 0.1), foot, z), (side * (HALF + 0.1), high, z), 0.09, 0.09, WHITE, up=(0, 0, 1))
     simple.beam((-HALF - 0.1, high, z), (HALF + 0.1, high, z), 0.07, 0.07, WHITE)
-bake_shade([simple.node('far')], reach=0.5, darkest=0.7)
-export('prop', __file__)
+# What it stands on at either bank, the stones there, and what its stays are tied to.
+for end in (-1, 1):
+    z = end * LONG
+    simple.box((-0.85, -1.1, min(z - end * 0.1, z + end * 0.94)), (0.85, 0.0, max(z - end * 0.1, z + end * 0.94)), WORN)
+    for side in (-1, 1):
+        x = side * (HALF + 0.16)
+        simple.beam((x, FRAME - 0.12, z), (x + side * 0.5, 0.05, z + end * 3.0), 0.06, 0.06, ROPE)
+        simple.box((x + side * 0.5 - 0.24, -0.4, z + end * 3.0 - 0.3), (x + side * 0.5 + 0.24, 0.2, z + end * 3.0 + 0.3), WORN)
+        size = 0.5 + 0.2 * chance(side, end)
+        rock(simple, (side * 1.15, 0.0, z + end * 0.2), (size, size * 0.7, size), STONE[side], end * 7 + side, sides=6)
+seen_as([far_node(simple, 'far')], [span, ends])
+export('landmark', __file__)

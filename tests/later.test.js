@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { runInSlices, runToEnd } from '../src/core/slices.js';
-import { buildLandmarks, fromStart, landmarkCensus } from '../src/world/landmarks/index.js';
-import { FAR, NEAR, createLater } from '../src/world/later.js';
+import { BEHIND_HILLS, buildLandmarks, fromStart, landmarkCensus } from '../src/world/landmarks/index.js';
+import { FAR, NEAR, SOON, createLater } from '../src/world/later.js';
 import {
   CAMP,
   FOOTHILLS,
@@ -20,6 +20,7 @@ import {
   SPAWN,
 } from '../src/world/layout.js';
 import { buildScenery } from '../src/world/scenery.js';
+import { terrainHeight } from '../src/world/terrain.js';
 
 /** The obstacles as a list that two builds of the same things give alike, whatever order they were built in. */
 const described = obstacles =>
@@ -51,6 +52,16 @@ test('slices run to the end at once, or with a wait between each', async () => {
   assert.deepEqual(made, [1, 2, 3]);
   assert.deepEqual(waits, ['one', 'two']);
 });
+
+let built = null;
+/** Every landmark built at once, `whole`, with its obstacles, `everything`: made when first asked for, as it takes a while. */
+function atOnce() {
+  if (!built) {
+    const everything = [];
+    built = { everything, whole: buildLandmarks(new THREE.Scene(), everything) };
+  }
+  return built;
+}
 
 /** A place to build later that notes when it is built, with an obstacle of its own. */
 const place = (name, x, z, radius, built) => ({
@@ -224,6 +235,8 @@ test('a place that is not ready is passed over, however near, until it is looked
     ['needy'],
   );
   assert.deepEqual(later.unready(-100, 0, { near: true }), [], 'the camera is not yet too near to be without it');
+  assert.equal(later.unready(250 - 300 - SOON + 1, 0, { soon: true }).length, 1, 'but very nearly');
+  assert.equal(later.unready(250 - 300 - SOON - 1, 0, { soon: true }).length, 0);
   assert.deepEqual(
     later.unready(280, 0, { near: true }).map(one => one.needs),
     [['a pack']],
@@ -260,8 +273,7 @@ const firstCensus = () => (taken ??= landmarkCensus());
 
 test('the far landmarks are left for later, work without them meanwhile and are all there once built', () => {
   const census = firstCensus();
-  const everything = [];
-  const whole = buildLandmarks(new THREE.Scene(), everything);
+  const { everything, whole } = atOnce();
   const scene = new THREE.Scene();
   const obstacles = [];
   const added = [];
@@ -272,7 +284,9 @@ test('the far landmarks are left for later, work without them meanwhile and are 
   const waiting = Object.keys(landmarks.places).filter(name => !landmarks.places[name].group);
   assert.equal(waiting.length, later.count());
   assert.ok(waiting.length > 40, `${waiting.length} left for later`);
-  for (const name of waiting) assert.ok(fromStart(census[name]) >= FAR, `${name} is near the start`);
+  for (const name of waiting)
+    assert.ok(fromStart(census[name]) >= FAR || BEHIND_HILLS.has(name), `${name} is near the start`);
+  for (const name of BEHIND_HILLS) assert.ok(waiting.includes(name), `${name} waits`);
   // From the start or the camp, the camera is never near enough to one that it must be built.
   for (const start of [SPAWN, CAMP]) {
     later.near(start.x, start.z);
@@ -410,4 +424,65 @@ test('the biggest of the places left for later are built a slice at a time', () 
   const big = ['coast', 'lakeland', 'mountains', 'harbour', 'rocktunnel', 'rocks-town', 'rocks-scarp1', 'mtnwalls'];
   big.push('mtnice', 'castle', 'footchateau', 'footponds', 'port', 'quarry', 'mtnlift', 'mtnmine', 'island');
   for (const name of big) assert.ok(slices.get(name) >= 5, `${name} is built in ${slices.get(name) ?? 0} slices`);
+});
+
+test('the places that wait though they lie nearer are behind the hills from the start and the camp, and from all round both', () => {
+  // The ground between, on a grid of 8 m: from it up to a place, every 8 m of the way is looked at.
+  const CELL = 8;
+  const heights = new Map();
+  const ground = (x, z) => {
+    const [i, k] = [Math.round(x / CELL), Math.round(z / CELL)];
+    const key = i * 100000 + k;
+    if (!heights.has(key)) heights.set(key, terrainHeight(i * CELL, k * CELL));
+    return heights.get(key);
+  };
+  // The camera, as high as it stands over the car and a good deal higher, up to a few seconds' drive off.
+  const eyes = [];
+  for (const start of [SPAWN, CAMP])
+    for (const away of [0, 50, 100])
+      for (let k = 0; k < (away ? 8 : 1); k++) {
+        const [x, z] = [start.x + Math.cos(k) * away, start.z + Math.sin(k) * away];
+        for (const up of [4, 12]) eyes.push(new THREE.Vector3(x, terrainHeight(x, z) + up, z));
+      }
+  const seen = (eye, point) => {
+    const steps = Math.ceil(Math.hypot(point.x - eye.x, point.z - eye.z) / CELL);
+    for (let k = 1; k < steps; k++) {
+      const t = k / steps;
+      const height = eye.y + (point.y - eye.y) * t;
+      // A little room, as the grid is coarse.
+      if (ground(eye.x + (point.x - eye.x) * t, eye.z + (point.z - eye.z) * t) > height + 0.5) return false;
+    }
+    return true;
+  };
+  const corner = new THREE.Vector3();
+  const [at, one] = [new THREE.Matrix4(), new THREE.Matrix4()];
+  for (const name of BEHIND_HILLS) {
+    const { group } = atOnce().whole.places[name];
+    group.updateWorldMatrix(true, true);
+    // The highest point of it over each few metres of ground.
+    const tops = new Map();
+    group.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const { position } = mesh.geometry.attributes;
+      for (let n = 0; n < (mesh.isInstancedMesh ? mesh.count : 1); n++) {
+        at.copy(mesh.matrixWorld);
+        if (mesh.isInstancedMesh) {
+          mesh.getMatrixAt(n, one);
+          at.multiply(one);
+        }
+        for (let v = 0; v < position.count; v++) {
+          corner.fromBufferAttribute(position, v).applyMatrix4(at);
+          // What moves about is still where it was made, at the middle of the world.
+          if (Math.hypot(corner.x, corner.z) < 4) continue;
+          const key = `${Math.round(corner.x / CELL)},${Math.round(corner.z / CELL)}`;
+          if (!(tops.get(key)?.y >= corner.y)) tops.set(key, corner.clone());
+        }
+      }
+    });
+    assert.ok(tops.size > 5, `${name} is there`);
+    for (const top of tops.values()) {
+      const eye = eyes.find(from => seen(from, top));
+      assert.ok(!eye, `${name} is seen at ${top.toArray().map(Math.round)} from ${eye?.toArray().map(Math.round)}`);
+    }
+  }
 });
