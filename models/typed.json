@@ -13,7 +13,6 @@
     "src/world/arrivals.js": 2,
     "src/world/cargo.js": 11,
     "src/world/chainferry.js": 18,
-    "src/world/critterparts.js": 7,
     "src/world/fences.js": 1,
     "src/world/fencewood.js": 3,
     "src/world/ferry.js": 13,
@@ -34,7 +33,7 @@
     "src/world/landmarks/containers.js": 26,
     "src/world/landmarks/footchateau.js": 52,
     "src/world/landmarks/footfarm.js": 39,
-    "src/world/landmarks/footflock.js": 3,
+    "src/world/landmarks/footflock.js": 2,
     "src/world/landmarks/footfolk.js": 17,
     "src/world/landmarks/footgarage.js": 2,
     "src/world/landmarks/foothouses.js": 17,
@@ -56,7 +55,7 @@
     "src/world/landmarks/newtownstation.js": 43,
     "src/world/landmarks/newtownwalls.js": 11,
     "src/world/landmarks/northwoods-bus.js": 62,
-    "src/world/landmarks/northwoods-places.js": 133,
+    "src/world/landmarks/northwoods-places.js": 128,
     "src/world/landmarks/parkedcars.js": 3,
     "src/world/landmarks/port.js": 42,
     "src/world/landmarks/porthalls.js": 24,
@@ -140,10 +139,6 @@
     "src/world/landmarks/crew.js": {
       "shapes": 12,
       "why": "the strip of new tarmac is land; the cones, the signs and the crew are things"
-    },
-    "src/world/landmarks/critterhomes.js": {
-      "shapes": 2,
-      "why": "the rocks and the trees are land; the nest on its pole and the lodge are things"
     },
     "src/world/landmarks/depot.js": { "shapes": 10, "why": "the painted bays are land; the rest is things" },
     "src/world/landmarks/desert.js": {

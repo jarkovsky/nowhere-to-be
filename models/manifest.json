@@ -1541,6 +1541,16 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "crook": {
+      "kind": "prop",
+      "source": "73543c88c8a8221f",
+      "file": "d94998e032b3037f",
+      "blender": "5.2.1",
+      "bytes": 13088,
+      "triangles": 224,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 224 }]
+    },
     "crownedcrane": {
       "kind": "beast",
       "source": "48ae4a8097e2d6e8",
@@ -2995,6 +3005,16 @@
         { "name": "tail.tip", "parent": "tail", "triangles": 0 },
         { "name": "far", "parent": null, "triangles": 984 }
       ]
+    },
+    "gnawedtrunk": {
+      "kind": "prop",
+      "source": "d6b71b4740db793d",
+      "file": "a96e6a791d7f9cf6",
+      "blender": "5.2.1",
+      "bytes": 17252,
+      "triangles": 256,
+      "far": 0,
+      "nodes": [{ "name": "body", "parent": null, "triangles": 256 }]
     },
     "goat": {
       "kind": "animal",

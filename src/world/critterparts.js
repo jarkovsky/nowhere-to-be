@@ -1,6 +1,6 @@
 // What some of the quieter wild animals look like: each is a model made in Blender (see models/README.md), facing +X on
 // flat ground, as geometry that critters.js puts in instanced or plain meshes. Those whose parts move are not here but
-// where they are moved (see creatures.js and waders.js). The homes some of them have are here too (lodges, boulders),
+// where they are moved (see creatures.js and waders.js). The homes some of them have are here too (trees, boulders),
 // for landmarks/critterhomes.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -41,64 +41,6 @@ export function swan(young = false) {
 /** A beaver swimming, the water at the height of its origin: its back, head and flat tail just above it. */
 export function beaverSwimming() {
   return wholeModel('beaver', -0.2);
-}
-
-/** The beavers' lodge: a dome of sticks piled on the bank, with an arch of dark under it. */
-export function beaverLodge() {
-  const p = new PartsBuilder().add(new THREE.IcosahedronGeometry(2.1, 1), '#6d5238', { y: 0.2, sy: 0.62 });
-  const sticks = ['#8c6c47', '#745a3c', '#a08058'];
-  for (let k = 0; k < 40; k++) {
-    const a = k * 2.399;
-    const r = 0.5 + (((k * 7) % 11) / 11) * 1.5;
-    const h = 1.25 * Math.sqrt(Math.max(0, 1 - (r / 2.1) ** 2)) + 0.12;
-    p.box(0.08, 0.07, 1.1 + (k % 4) * 0.2, sticks[k % 3], {
-      x: Math.cos(a) * r,
-      y: h,
-      z: Math.sin(a) * r,
-      ry: -a + (k % 5) * 0.7,
-      rx: ((k % 3) - 1) * 0.25,
-    });
-  }
-  p.box(0.9, 0.7, 0.3, '#2c2018', { x: 1.75, y: 0.35 });
-  return p.geometry();
-}
-
-/** The beavers' dam: stakes driven into the bed and branches laid along them, `length` metres across, standing `height` above the water. */
-export function beaverDam(length, height) {
-  const p = new PartsBuilder();
-  const sticks = ['#8c6c47', '#745a3c', '#a08058', '#6a5038'];
-  const half = length / 2;
-  const bottom = -1.5;
-  const layers = 5;
-  // Mud and stones packed behind the branches, which they lean on.
-  p.box(0.5, height - bottom - 0.25, length * 0.97, '#4f3d2c', { y: (height + bottom - 0.25) / 2, x: 0.05 });
-  for (const end of [-1, 1]) p.box(0.6, 2.4, 1.2, '#4f3d2c', { y: -0.3, x: 0.05, z: end * (half - 0.45) });
-  for (let layer = 0; layer < layers; layer++) {
-    for (let k = 0; k < 6; k++) {
-      const a = -half + (k + 0.5) * (length / 6) + (layer % 2) * 0.5;
-      // Each branch a little higher, thicker or further along than the next, so no two share a face.
-      p.box(
-        length / 5 + (k % 3) * 0.1,
-        0.13 + (k % 2) * 0.03,
-        0.3 + ((k + layer) % 3) * 0.07,
-        sticks[(k + layer) % 4],
-        {
-          z: a,
-          y: bottom + layer * ((height - bottom) / (layers - 0.5)) + (k % 3) * 0.04,
-          x: ((k * 5 + layer) % 4) * 0.07 - 0.1,
-          ry: Math.PI / 2 + (((k + layer) % 3) - 1) * 0.1,
-        },
-      );
-    }
-  }
-  for (let k = 0; k <= 8; k++) {
-    p.box(0.1, height - bottom + 0.4, 0.1, '#58432f', {
-      z: -half + (k / 8) * length,
-      y: (height + bottom + 0.4) / 2,
-      x: 0.34,
-    });
-  }
-  return p.geometry();
 }
 
 // --- Squirrels --------------------------------------------------------------------------------

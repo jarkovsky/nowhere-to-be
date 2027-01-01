@@ -170,8 +170,8 @@ function createCrabs(group, random) {
   };
 }
 
-/** How fast the turtle goes, where it sets out from and where the sea has it, metres in from the waterline. */
-const TURTLE = { pace: 0.11, from: 41, to: -26, rest: 50, size: 1.1 };
+/** How fast the turtle goes, where it sets out from and where the sea has it, metres in from the waterline, and how deep it lies in the sand. */
+const TURTLE = { pace: 0.11, from: 41, to: -26, rest: 50, size: 1.1, sunk: 0.05 };
 
 /** The old turtle, going down to the sea by a few strokes at a time; it stops and draws in while a car is near. */
 function createTurtle(group) {
@@ -197,7 +197,9 @@ function createTurtle(group) {
     }
     const { x } = onShore(z, state.d);
     const swim = smoothstep(state.d, -8, -22);
-    const y = Math.max(terrainHeight(x, z), SEA.level - 0.2 - swim * 0.6) + 0.025 * Math.max(0, Math.sin(state.stroke));
+    const y =
+      Math.max(terrainHeight(x, z) - TURTLE.sunk, SEA.level - 0.2 - swim * 0.6) +
+      0.025 * Math.max(0, Math.sin(state.stroke));
     const lean = -Math.atan((terrainHeight(x - 1, z) - terrainHeight(x + 1, z)) / 2);
     turtle.put(0, { x, y, z, size: TURTLE.size, pitch: lean });
     const calm = 1 - state.shy;

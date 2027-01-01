@@ -9,7 +9,7 @@ import { FOOTHILLS, FOOTWORK } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { person, place } from './footfolk.js';
-import { sweep } from './timber.js';
+import { building } from './homes.js';
 
 /** Radius of the dog's round about the flock's middle, and its pace in metres a second. */
 const ROUND = 24;
@@ -35,27 +35,14 @@ export function* footFlockSlices(group, obstacles) {
     y: base,
     ry: toward,
   });
-  // The crook leans beside him: a long hazel stick, thicker at the foot, bent round into its hook at
-  // the top. It is a mesh of its own, for it is rounded and he is not.
+  // The crook stands beside him (models/crook.py). It is a mesh of its own, for it is rounded and he is not.
   const crook = new PartsBuilder();
-  const held = (along, up) => [
-    stand.x + Math.cos(toward) * (0.55 + along),
-    base + up,
-    stand.z - Math.sin(toward) * (0.55 + along),
-  ];
-  const hook = Array.from({ length: 7 }, (_, k) => {
-    const a = Math.PI - (k / 6) * 3.9;
-    return held(0.11 + Math.cos(a) * 0.11, 1.84 + Math.sin(a) * 0.12);
+  building('crook').add(crook, {
+    x: stand.x + Math.cos(toward) * 0.55,
+    y: base - 0.04,
+    z: stand.z - Math.sin(toward) * 0.55,
+    ry: toward,
   });
-  crook.add(
-    sweep([held(0.03, -0.05), held(0, 0.9), held(0, 1.6), ...hook], {
-      radius: [0.026, 0.023, 0.021, 0.02, 0.02, 0.02, 0.019, 0.019, 0.018, 0.02],
-      sides: 6,
-      color: '#8a6642',
-      end: '#c9a877',
-      worn: 0.1,
-    }),
-  );
   group.add(crook.mesh());
   group.add(parts.mesh());
   obstacles.push({ ...stand, radius: 0.5 });

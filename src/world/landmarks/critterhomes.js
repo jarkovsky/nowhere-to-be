@@ -4,20 +4,13 @@
 import * as THREE from 'three';
 import { vertexColorMaterial } from '../build.js';
 import { BEAVERS, FALCONS, LIZARDS, LYNX, MARMOTS, SEALS, SQUIRRELS, STORKS, rockBase } from '../critterplaces.js';
-import {
-  SQUIRREL_LEAVES,
-  beaverDam,
-  beaverLodge,
-  placedTogether,
-  rockOf,
-  skerry,
-  squirrelTree,
-} from '../critterparts.js';
+import { SQUIRREL_LEAVES, placedTogether, rockOf, skerry, squirrelTree } from '../critterparts.js';
 import { PartsBuilder } from '../build.js';
 import { foliageMaterial } from '../detail.js';
 import { ROCK_PIECES, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
 import { rockMaterial } from '../rocks.js';
-import { OXBOW_LEVEL, placeBoulder, terrainHeight, waterLevel } from '../terrain.js';
+import { OXBOW_LEVEL, placeBoulder, terrainHeight } from '../terrain.js';
+import { beaverWorks } from './beaverworks.js';
 import { building } from './homes.js';
 
 /** The matrix that stands a rock's geometry at (x, y, z), unturned, as placedTogether does. */
@@ -51,13 +44,13 @@ function buildStorkNest(group, obstacles) {
 /** The lodge on the bank and the dam across the water below it, the dam standing on the bed and rising a little above the water. */
 function buildBeaverPond(group, obstacles) {
   const { lodge, dam } = BEAVERS;
-  // One mesh for both: they are drawn together, and nothing about either moves.
-  const geometry = placedTogether([
-    { geometry: beaverLodge(), x: lodge.x, y: terrainHeight(lodge.x, lodge.z), z: lodge.z, ry: lodge.rotation },
-    { geometry: beaverDam(dam.length, 0.95), x: dam.x, y: OXBOW_LEVEL, z: dam.z, ry: dam.rotation },
-  ]);
-  standOn(group, geometry, 0, 0, { y: 0 });
-  obstacles.push({ x: lodge.x, z: lodge.z, radius: 2.1 });
+  const parts = new PartsBuilder();
+  const works = beaverWorks(parts);
+  works.lodge({ x: lodge.x, z: lodge.z, ry: lodge.rotation });
+  // Their pond is on the lodge's side of it.
+  works.dam(dam.to, dam.from, OXBOW_LEVEL);
+  group.add(parts.mesh());
+  obstacles.push({ x: lodge.x, z: lodge.z, radius: 2.5 });
   obstacles.push({ ax: dam.from.x, az: dam.from.z, bx: dam.to.x, bz: dam.to.z, radius: 0.5 });
 }
 
