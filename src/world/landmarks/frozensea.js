@@ -120,7 +120,7 @@ export function* iceHarbourSlices(group, obstacles) {
   soft(parts, 1.9, 0.26, 2.2, SNOW, cradle.at(0, 4.05, 1.9), 0.1);
   glow.box(1.4, 0.5, 0.06, '#ffffff', cradle.at(0, 3.45, 0.88));
   yield 'quay';
-  parts.box(0.1, 2.4, 0.1, TIMBER, cradle.at(0, 4.4, -0.9));
+  parts.box(0.1, 3.4, 0.1, TIMBER, cradle.at(0, 3.9, -0.9));
   for (const lz of [-2.6, 2.2]) {
     parts.box(3.2, 0.24, 0.3, TIMBER, cradle.at(0, 0.66, lz));
     for (const sx of [-1, 1]) parts.box(0.22, 1.9, 0.26, TIMBER, cradle.at(sx * 1.55, 0.95, lz, { rz: sx * 0.12 }));
@@ -131,7 +131,7 @@ export function* iceHarbourSlices(group, obstacles) {
   for (const [x, z, r, tall] of [
     [x0 + 6, z0 + 1.5, 4.2, 1.5],
     [x1 - 5, z0 + 1.8, 3.6, 1.6],
-    [x1 - 6, z1 - 1.2, 4, 1.4],
+    [x1 - 6, z1 - 3.5, 4, 1.4],
   ])
     heap(parts, x, z, r, tall);
   snowOver(parts);
@@ -159,7 +159,7 @@ function boatHull({ length, beam, depth, sheer }) {
     const full = Math.max(0, 1 - Math.abs(t) ** (t < 0 ? 2.1 : 4)) ** 0.8;
     const rail = depth + sheer * t * t;
     const [out, y] = [
-      [0.04, 0],
+      [0, 0],
       [0.62, depth * 0.22],
       [0.94, depth * 0.58],
       [1, rail],
@@ -168,7 +168,7 @@ function boatHull({ length, beam, depth, sheer }) {
       [0, rail - 0.26],
     ][level];
     const rake = 1 + (level > 2 ? 0.06 : level * 0.02);
-    return { x: (beam / 2) * out * Math.max(0.03, full), y, z: (t * length * rake) / 2 };
+    return { x: (beam / 2) * out * (k % STEPS ? Math.max(0.03, full) : 0), y, z: (t * length * rake) / 2 };
   };
   return Array.from({ length: 6 }, (_, level) => {
     const positions = [];

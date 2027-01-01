@@ -27,9 +27,9 @@ def corrugated(house, place, us, low, high, colour, waves, deep=0.05, back=0.06,
     return house.loft([[place(u, h(u), d) for u, d in ring] for h in (lower, upper)], colour, crease)
 
 
-def leaves(house, place, u0, v0, u1, v1, colour, iron=IRON, count=2, waves=5, deep=-0.05):
+def leaves(house, place, u0, v0, u1, v1, colour, iron=IRON, count=2, waves=5, deep=-0.05, lock=True):
     """A gate of `count` leaves of corrugated iron side by side, each in a frame of flat iron with two braces across it, set
-    `deep` out of the wall, and a lock where the middle two meet."""
+    `deep` out of the wall, and, with `lock`, one where the middle two meet, or at the left of a single leaf."""
     wide = (u1 - u0) / count
     for k in range(count):
         a, b = u0 + wide * k + 0.02, u0 + wide * (k + 1) - 0.02
@@ -39,6 +39,8 @@ def leaves(house, place, u0, v0, u1, v1, colour, iron=IRON, count=2, waves=5, de
             house.bar(at(*ends[0], -deep + 0.03), at(*ends[1], -deep + 0.03), place.out, 0.09, 0.03, iron)
         for (p, q), lift in ((((a + 0.05, v0 + 0.06), (b - 0.05, v1 - 0.06)), 0.032), (((a + 0.05, v1 - 0.06), (b - 0.05, v0 + 0.06)), 0.036)):
             house.bar(at(*p, -deep + lift), at(*q, -deep + lift), place.out, 0.07, 0.025, iron)
+    if not lock:
+        return
     middle = u0 + wide * (count // 2)
     house.box((middle - 0.05, v0 + (v1 - v0) * 0.42, 0.03), (middle + 0.05, v0 + (v1 - v0) * 0.42 + 0.12, 0.085), toned(iron, 1.7), place, soft=True)
 

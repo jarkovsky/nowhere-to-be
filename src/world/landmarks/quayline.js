@@ -47,10 +47,8 @@ export function layChain(parts, from, to, posts = new Set()) {
   }
 }
 
-/** A bollard at (x, z) of a quay `y` high, its bar along the quay, whose water is to (nx, nz). */
-export function standBollard(parts, x, y, z, nx = 1, nz = 0) {
-  piece(parts, KIT, 'bollard', facing(x, y, z, nx, nz));
-}
+/** Where a bollard stands at (x, z) of a quay `y` high, its bar along the quay, whose water is to (nx, nz): they are drawn together (see copies.js). */
+export const atEdge = (x, y, z, nx = 1, nz = 0) => facing(x, y, z, nx, nz);
 
 /** Tyres on the wall under the edge from `a` to `b` of a quay `y` high, `n` its way out to the water, and a ladder now and then. */
 export function hangOnWall(parts, { a, b, n }, y) {

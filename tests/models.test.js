@@ -61,11 +61,11 @@ const LONG = [
     'rockpassage',
     'shipwreck',
   ],
-  // The gables and the roofs of two halls, 20 and 25 m across.
-  ...['goodsshed', 'yardhall'],
+  // The gables and the roofs of two halls, 20 and 25 m across, and a ship's hatch with the crane beside it.
+  ...['goodsshed', 'yardhall', 'deckgear'],
 ];
-/** And what is a hundred metres and more: the container ship and the quay's gantry crane. */
-const GIANTS = ['boxship', 'portcrane'];
+/** And what is a hundred metres and more, or close to it: the ships of the port and the cranes over them. */
+const GIANTS = ['boxship', 'dockship', 'portalcrane', 'portcrane', 'slipship'];
 
 /** The linear value of each level of an sRGB byte, as a Color set from '#rrggbb' holds it. */
 const LINEAR = Float32Array.from(

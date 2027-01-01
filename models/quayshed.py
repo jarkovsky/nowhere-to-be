@@ -21,6 +21,7 @@
 #   hatch   the same with a gate 1.12 over the ground
 #   roof    a bay of roof over a span, the middle of the span at 0
 #   end     the whole gable of a span, its face at z = 0, with its gate and the roof's edge over it
+#   ajar    the same, one leaf of its gate slid a metre aside and the light on inside
 #   blind   the same without a gate, with louvres high up
 #   lamp    a lamp, its foot on the wall at 0
 #   pillar  a pillar, standing at 0
@@ -37,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
-from kit.house import LAMP, Place, toned  # noqa: E402
+from kit.house import LAMP, PANES, Place, toned  # noqa: E402
 from kit.quays import IRON, Kit, corrugated, leaves  # noqa: E402
 
 FLUE = '#8b8580'
@@ -45,6 +46,9 @@ BAY, SPAN, EAVE, RIDGE = 4.0, 9.6, 4.7, 7.15
 HALF = SPAN / 2
 STEEP = (RIDGE - EAVE) / HALF
 WHITE, LEAF, ROOF, CAP, LOUVRE = '#ffffff', '#d4d4d4', '#f2f2f2', '#dcdcdc', '#5d5d5d'
+#: The sheets of the roof as the weather has left them, and the bare iron where they meet.
+SHEETS = ['#f6f6f6', '#ebe8e2', '#f2f2f0', '#e6e3dd', '#edebe6']
+SEAM = '#c9b49d'
 STONE = ['#a29d92', '#aba699', '#98938a']
 ROUGH = '#8b867c'
 DOCK = 1.12
@@ -53,8 +57,34 @@ wall = Place((0, 0, 0), (1, 0, 0))
 roofline = lambda u: RIDGE - STEEP * abs(u) - 0.02  # noqa: E731
 
 
-def walled(house, outline, gate, top, tone=WHITE):
-    """A wall from outline[0] to outline[1] up to `top`, with a gate in it: `gate` is its left, foot, right and head."""
+#: How far the leaf of a gate that stands open is slid aside.
+OPEN = 1.05
+
+
+#: What stands before the light: from where to where, how high, and how far back.
+STANDING = ((0.66, 0.92, 0.72, -0.06), (0.24, 0.5, 0.95, -0.065))
+
+
+def lit_inside(house, u1, v0, v1):
+    """What is seen through a gate that stands open as far as u1: the lit inside of the shed, and a few things that stand before the light."""
+    outer = [(-0.05, v0 - 0.06), (u1 + 0.05, v0 - 0.06), (u1 + 0.05, v1 + 0.04), (-0.05, v1 + 0.04)]
+    inner = [(0.0, v0), (u1, v0), (u1, v1), (0.0, v1)]
+    far, near, back = -0.115, -0.056, -0.15
+    faces = [([wall(*p, far) for p in inner], PANES[0]), ([wall(*p, back) for p in reversed(outer)], WHITE)]
+    for k in range(4):
+        j = (k + 1) % 4
+        # The floor and what is over the door are of boards; the two sides are as bright as the back.
+        faces.append(([wall(*inner[k], near), wall(*inner[j], near), wall(*inner[j], far), wall(*inner[k], far)], PANES[0] if k % 2 else LOUVRE))
+        faces.append(([wall(*outer[k], back), wall(*outer[j], back), wall(*outer[j], near), wall(*outer[k], near)], WHITE))
+        faces.append(([wall(*outer[k], near), wall(*outer[j], near), wall(*inner[j], near), wall(*inner[k], near)], LEAF))
+    house.solid(faces)
+    for a, b, high, d in STANDING:
+        house.box((a, v0 + 0.005, d - 0.045), (b, v0 + high, d + 0.045), LOUVRE, wall, soft=True)
+
+
+def walled(house, outline, gate, top, tone=WHITE, ajar=False):
+    """A wall from outline[0] to outline[1] up to `top`, with a gate in it: `gate` is its left, foot, right and head. With
+    `ajar` its right leaf, which hangs from a rail, is slid aside."""
     a, b = outline
     u0, v0, u1, v1 = gate
     waves = lambda wide: max(1, round(wide / 0.25))  # noqa: E731
@@ -65,9 +95,18 @@ def walled(house, outline, gate, top, tone=WHITE):
         corrugated(house, wall, (c, d), v1, top, tone, waves(d - c))
     if v0 > 0.1:
         corrugated(house, wall, (u0, u1), -0.15, v0, tone, waves(u1 - u0))
-    leaves(house, wall, u0, v0, u1, v1, LEAF, waves=max(4, round((u1 - u0) / 0.5)))
+    many = max(4, round((u1 - u0) / 0.5))
+    if ajar:
+        leaves(house, wall, u0, v0, 0.0, v1, LEAF, count=1, waves=many, lock=False)
+        slid = wall.moved(OPEN, 0, 0.17)
+        leaves(house, slid, 0.0, v0 + 0.03, u1, v1, LEAF, count=1, waves=many)
+        house.box((u0 - 0.16, v1 + 0.0, 0.1), (u1 + OPEN + 0.1, v1 + 0.12, 0.27), IRON, wall, soft=True)
+        lit_inside(house, OPEN, v0, v1)
+    else:
+        leaves(house, wall, u0, v0, u1, v1, LEAF, waves=many)
     # Lined behind, so that the inside of the wall is of one piece, as its far shape is.
-    house.box((u0 - 0.03, v0 - 0.01, -0.1), (u1 + 0.03, v1 + 0.03, -0.055), tone, wall)
+    for a, b in ((u0 - 0.03, -0.06), (OPEN + 0.06, u1 + 0.03)) if ajar else ((u0 - 0.03, u1 + 0.03),):
+        house.box((a, v0 - 0.01, -0.1), (b, v1 + 0.03, -0.055), tone, wall)
     # The frame round it: two posts and the rail over it.
     for u in (u0 - 0.05, u1 + 0.05):
         house.box((u - 0.07, v0 - 0.1, -0.05), (u + 0.07, v1 + 0.02, 0.09), IRON, wall, soft=True)
@@ -77,8 +116,18 @@ def walled(house, outline, gate, top, tone=WHITE):
 GATE, HATCH, GREAT = (-1.5, 0.02, 1.5, 3.3), (-1.4, DOCK + 0.006, 1.4, 3.72), (-1.75, 0.02, 1.75, 3.6)
 
 
-def plain_gate(house, gate):
+def plain_gate(house, gate, ajar=False):
     u0, v0, u1, v1 = gate
+    if ajar:
+        # The leaf that stands still, the one slid aside over the wall, and between them the wall itself, for the light.
+        for a, b, d in ((u0, 0.0, 0.06), (OPEN, u1 + OPEN, 0.23)):
+            house.box((a, v0 - 0.02, -0.04), (b, v1, d), LEAF, wall)
+            for p, q in ((a, b), (b, a)):
+                house.bar(wall(p * 0.97 + (a + b) * 0.015, v0 + 0.05, d), wall(q * 0.97 + (a + b) * 0.015, v1 - 0.05, d), wall.out, 0.09, 0.02, IRON)
+        house.box((u0 - 0.16, v1, -0.05), (u1 + OPEN + 0.1, v1 + 0.13, 0.26), IRON, wall)
+        for a, b, high, _ in STANDING:
+            house.box((a, v0, -0.04), (b, v0 + high, 0.07), LOUVRE, wall)
+        return
     house.box((u0 - 0.03, v0 - 0.01, -0.1), (u1 + 0.03, v1 + 0.03, -0.055), WHITE, wall)
     house.box((u0 - 0.12, v0 - 0.02, -0.04), (u1 + 0.12, v1 + 0.14, 0.06), LEAF, wall)
     for a, b, c, d in ((u0, v0, 0, v1), (0, v0, u0, v1), (0, v0, u1, v1), (u1, v0, 0, v1)):
@@ -108,7 +157,17 @@ def slopes(house, z0, z1, waves, thick=0.05):
         on = Place((0, RIDGE, (z0 + z1) / 2), (0, 0, -s), -down)
         half = (z1 - z0) / 2
         reach = math.hypot(HALF + over, STEEP * (HALF + over))
-        if waves:
+        if waves > 1:
+            # In sheets a metre wide, two to a slope, no two weathered alike, each lapped over the next one down.
+            wide, middle = half / 2, -reach * 0.52
+            for k in range(4):
+                a = -half + wide * k
+                for low, high, up in ((-reach, middle - 0.004, 0.0), (middle, -0.02, 0.014)):
+                    corrugated(house, on.moved(0, 0, up), (a, a + wide), low, high, SHEETS[(k * 3 + (up > 0) * 2 + (s > 0)) % len(SHEETS)], waves // 4, thick, 0.04)
+                    # Where two sheets meet the iron has lost its paint.
+                    if k % 2 == 0:
+                        house.bar(on(a + wide * 0.99, low + 0.12, thick + up - 0.012), on(a + wide * 0.99, high - 0.25, thick + up - 0.012), on.out, 0.07, 0.03, SEAM)
+        elif waves:
             corrugated(house, on, (-half, half), -reach, -0.02, ROOF, waves, thick, 0.04)
         else:
             house.plate(on, [(-half, -reach), (half, -reach), (half, -0.0), (-half, -0.0)], -0.04, thick / 2, ROOF)
@@ -124,9 +183,9 @@ def edge(house, waves):
         house.beam(a, b, 0.05, 0.22, CAP)
 
 
-def gable(house, gate=None):
+def gable(house, gate=None, ajar=False):
     if gate:
-        walled(house, (-HALF, HALF), gate, roofline)
+        walled(house, (-HALF, HALF), gate, roofline, ajar=ajar)
     else:
         for c, d in ((-HALF, 0.0), (0.0, HALF)):
             corrugated(house, wall, (c, d), -0.15, roofline, WHITE, 19)
@@ -141,10 +200,11 @@ def louvres(house, rows=6):
         house.bar(wall(-0.6, y, 0.07), wall(0.6, y, 0.07), wall.out, 0.09, 0.05, CAP)
 
 
-def gable_far(house, gate=None):
-    house.plate(wall, [(-HALF, -0.15), (HALF, -0.15), (HALF, EAVE - 0.02), (0, RIDGE - 0.02), (-HALF, EAVE - 0.02)], -0.06, 0.025, WHITE)
+def gable_far(house, gate=None, ajar=False):
+    # Where the gate stands open the wall is as thick as the lit inside is deep, or the light would be lost behind it.
+    house.plate(wall, [(-HALF, -0.15), (HALF, -0.15), (HALF, EAVE - 0.02), (0, RIDGE - 0.02), (-HALF, EAVE - 0.02)], -0.145 if ajar else -0.06, 0.025, WHITE)
     if gate:
-        plain_gate(house, gate)
+        plain_gate(house, gate, ajar)
     else:
         house.box((-0.62, 4.4, 0.0), (0.62, 5.6, 0.1), LOUVRE, wall)
     edge(house, 0)
@@ -222,9 +282,10 @@ GRIME = (0.0, 1.6, 0.2)
 kit.piece('wall', lambda h: sides(h), lambda h: sides_far(h), -18, True, low=GRIME)
 kit.piece('gate', lambda h: sides(h, GATE), lambda h: sides_far(h, GATE), -12, True, low=GRIME)
 kit.piece('hatch', lambda h: sides(h, HATCH), lambda h: sides_far(h, HATCH), -6, True, low=GRIME)
-kit.piece('roof', lambda h: slopes(h, -BAY / 2, BAY / 2, 12), lambda h: slopes(h, -BAY / 2, BAY / 2, 0), 3, True)
+kit.piece('roof', lambda h: slopes(h, -BAY / 2, BAY / 2, 12), lambda h: slopes(h, -BAY / 2, BAY / 2, 0), 3, True, darkest=0.85)
 kit.piece('end', lambda h: gable(h, GREAT), lambda h: gable_far(h, GREAT), 15, True, low=GRIME)
 kit.piece('blind', lambda h: gable(h), lambda h: gable_far(h), 27, True, low=GRIME)
+kit.piece('ajar', lambda h: gable(h, GREAT, True), lambda h: gable_far(h, GREAT, True), 50, True, darkest=0.74, low=GRIME)
 kit.piece('lamp', lamp, lamp_far, 34)
 kit.piece('pillar', pillar, pillar_far, 36, low=(0.0, 1.2, 0.2))
 kit.piece('flue', flue, flue_far, 41)

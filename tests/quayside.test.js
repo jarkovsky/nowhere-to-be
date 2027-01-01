@@ -1,11 +1,12 @@
 // What stands and floats at the harbour's quays and is a model made in Blender: the gantry cranes, the two big ships,
-// the trawlers and the tug, the lighthouse with its keeper's house; and the containers, whose shape is made in code.
+// the trawlers and the tug, the lighthouse with its keeper's house; and the containers in their stacks.
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { penetration } from '../src/core/collision.js';
-import { BOX, containerGeometry, hideInner } from '../src/world/landmarks/containers.js';
+import { runToEnd } from '../src/core/slices.js';
+import { BOX, containerYardSlices, hideInner } from '../src/world/landmarks/containers.js';
 import { buildPort } from '../src/world/landmarks/port.js';
 import { buildPortTown } from '../src/world/landmarks/porttown.js';
 import { HARBOUR, SEA } from '../src/world/layout.js';
@@ -76,29 +77,66 @@ test('the ships and boats float where their berths are, their keels under the wa
   }
 });
 
-test('a container’s walls all face out of it, corrugated or plain, and none is drawn close behind another', () => {
-  for (const plain of [false, true]) {
-    const { position } = containerGeometry([{ x: 0, y: 0, z: 0, color: '#ffffff' }], { plain }).attributes;
-    const [a, b, c, normal] = [0, 1, 2, 3].map(() => new THREE.Vector3());
-    const box = new THREE.Box3();
-    let volume = 0;
-    for (let i = 0; i < position.count; i += 3) {
-      [a, b, c].forEach((v, k) => box.expandByPoint(v.fromBufferAttribute(position, i + k)));
-      volume += a.dot(normal.crossVectors(b, c)) / 6;
+/** Every mesh of a yard that draws anything, with the corners of what it draws where they are. */
+function drawnBy(yard) {
+  const drawn = new Map();
+  const [matrix, corner] = [new THREE.Matrix4(), new THREE.Vector3()];
+  yard.traverse(mesh => {
+    if (!mesh.isMesh || !mesh.visible || !mesh.count) return;
+    const { position } = mesh.geometry.attributes;
+    const corners = [];
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      for (let k = 0; k < position.count; k++)
+        corners.push(corner.fromBufferAttribute(position, k).applyMatrix4(matrix).clone());
     }
-    const size = box.getSize(new THREE.Vector3());
-    assert.ok(Math.abs(size.y - BOX.height) < 1e-6 && Math.abs(size.z - BOX.length) < 0.1, 'as big as a container is');
-    // Were a wall turned inwards, it would take from the room inside instead of adding to it.
-    const full = BOX.width * BOX.height * BOX.length;
-    assert.ok(volume > full * 0.93 && volume < full * 1.01, `${volume.toFixed(1)} of ${full.toFixed(1)} m³`);
-  }
-  const pair = [0, 1].map(i => ({ x: i * BOX.width, y: 0, z: 0, color: '#ffffff', key: [i, 0, 0] }));
+    drawn.set(mesh.name, { count: mesh.count, corners });
+  });
+  return drawn;
+}
+
+/** A camera at (x, y, z) that looks at the middle of a container over the origin. */
+function lookingFrom(x, y, z) {
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(x, y, z);
+  camera.lookAt(0, BOX.height / 2, 0);
+  camera.updateMatrixWorld();
+  return camera;
+}
+
+test('a container is a plain box of its size from far off, and has the walls that show near to', () => {
+  const look = { color: '#35608a', banded: false, rust: 0 };
+  const pair = [0, 1].map(i => ({ x: i * BOX.width, y: 0, z: 0, key: [i, 0, 0], ...look }));
   hideInner(pair, box => box.key);
   assert.deepEqual(
     pair.map(({ hidden }) => hidden),
-    [
-      ['bottom', 'east'],
-      ['bottom', 'west'],
-    ],
+    [['east'], ['west']],
   );
+  const yard = runToEnd(containerYardSlices(pair));
+  yard.update(lookingFrom(0, 20, 200));
+  const far = drawnBy(yard);
+  assert.deepEqual([...far.keys()], ['box'], 'one mesh from far off');
+  const size = new THREE.Box3().setFromPoints(far.get('box').corners).getSize(new THREE.Vector3());
+  assert.ok(Math.abs(size.x - 2 * BOX.width) < 0.1 && Math.abs(size.y - BOX.height) < 0.05, `${size.x} by ${size.y}`);
+  assert.ok(Math.abs(size.z - BOX.length) < 0.1, `${size.z} long`);
+
+  yard.update(lookingFrom(15, 8, 20));
+  const near = drawnBy(yard);
+  // Each has one side to the open; the two between them are not drawn but for the boxes, which lie within the walls.
+  assert.deepEqual(Object.fromEntries([...near].map(([name, { count }]) => [name, count])), {
+    box: 2,
+    side: 2,
+    doors: 2,
+    end: 2,
+    roof: 2,
+  });
+  const walls = new THREE.Box3().setFromPoints(near.get('side').corners);
+  const box = new THREE.Box3().setFromPoints(near.get('box').corners);
+  assert.ok(box.min.x > walls.min.x + 0.08 && box.max.x < walls.max.x - 0.08, 'the plain box is behind the folds');
+  // From behind the camera none needs its walls.
+  const away = lookingFrom(15, 8, 20);
+  away.rotateY(Math.PI);
+  away.updateMatrixWorld();
+  yard.update(away);
+  assert.deepEqual([...drawnBy(yard).keys()], ['box']);
 });
