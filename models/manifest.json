@@ -4934,15 +4934,15 @@
     },
     "redtower": {
       "kind": "prop",
-      "source": "c0c4629c032cc54e",
-      "file": "d5b39aa337d4a022",
+      "source": "0197bb3edd00e8f2",
+      "file": "2ffd81572e5a3e5d",
       "blender": "5.2.1",
-      "bytes": 150360,
-      "triangles": 2914,
+      "bytes": 149856,
+      "triangles": 2890,
       "far": 630,
       "nodes": [
         { "name": "far", "parent": null, "triangles": 630 },
-        { "name": "tower", "parent": null, "triangles": 2914 }
+        { "name": "tower", "parent": null, "triangles": 2890 }
       ]
     },
     "rhino": {
