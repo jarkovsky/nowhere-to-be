@@ -32,6 +32,7 @@ from mathutils import Vector  # noqa: E402
 from kit import export, start  # noqa: E402
 from kit.grand import block, offset  # noqa: E402
 from kit.house import House, Opening, Place, even_walls, rect  # noqa: E402
+from kit.peaks.far import take_after  # noqa: E402
 from kit.wayside import mound, rock  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
@@ -82,6 +83,7 @@ def body(house):
         j = (i + 1) % count
         long = (foot[j] - foot[i]).length
         place = Place((foot[i].x, 0.0, foot[i].z), foot[j] - foot[i])
+        walls.append((place, long))
         # Along a flank a slit is 2 m from the back corner, behind the ear.
         cut = {0: [Opening(rect(long / 2 - 1.2, 0.3, long / 2 - 0.5, 1.55), [(0.0, 0.0, STEP), (0.0, -0.34, STEP)], HOLE),
                    Opening(rect(long / 2 + 0.35, 1.1, long / 2 + 0.53, 1.28), [(0.07, 0.0, STEP), (0.07, -0.1, STEP), (0.0, -0.1, STEP)], HOLE)],
@@ -124,7 +126,7 @@ def heap(house, sides=10):
 
 start()
 house = House()
-bars = []
+bars, walls = [], []
 rings = body(house)
 for at, to, out in bars:
     house.bar(at, to, out, 0.04, 0.03, STEEL)
@@ -144,22 +146,34 @@ house.lathe((0.9, CROWN - 0.05, 0.5), [(0.085, 0.0), (0.085, 0.2), (0.11, 0.2), 
 
 heap(house)
 # The stones lie in the bank, a third of the way up it, so that none is left in the air where the ground falls away.
+stones = []
 for k, (turn, size) in enumerate(((38, 0.42), (74, 0.34), (113, 0.46), (149, 0.36))):
     x, z = 3.9 * 0.86 * math.cos(math.radians(turn)), FRONT - 2.5 * 0.86 * math.sin(math.radians(turn))
     rock(house, (x, 0.32, z), (size, size * 0.7, size * 0.85), STONES[k % 3], k + 2, 5)
+    stones.append((x, z, size, STONES[k % 3]))
 whole = house.node('pillbox')
 
 # --- The far shape ---------------------------------------------------------------------------------------------------------
-block(house, PLAN, LOW, WALL + 0.35, CONCRETE, roof=MOSS)
+# The block with its roof's concrete rim round the moss, the ears, the same bank with a block for each stone in it, and
+# a dark slab on the wall for the way in and for each slit with its steel plate: what is cut into the concrete is too shallow to be missed from far off, but its shade is not.
+block(house, softened(PLAN, 0.5, 1), LOW, WALL + 0.35, CONCRETE)
+block(house, offset(PLAN, -ROUND), WALL, CROWN, MOSS)
 for side in (-1, 1):
-    house.lathe((side * EAR[0], 0.0, EAR[1]), [(0.8, LOW), (0.8, 1.8), (0.0, 2.25)], CONCRETE, 6, 50)
-mound(house, (0.0, -0.2, FRONT), (3.9, 1.75, 2.5), GRASS, 3, 6, rings=2)
+    house.lathe((side * EAR[0], 0.0, EAR[1]), [(0.8, LOW), (0.8, 1.6), (0.6, 2.08), (0.0, 2.26)], CONCRETE, 10, 50)
+heap(house)
+for x, z, size, tone in stones:
+    house.box((x - size * 0.85, 0.32 - size * 0.4, z - size * 0.72), (x + size * 0.85, 0.32 + size * 0.56, z + size * 0.72), tone)
+(back, long), (right, _), _, (left, reach) = walls
+house.box((long / 2 - 1.2, 0.3, -0.02), (long / 2 - 0.5, 1.55, 0.02), HOLE, back)
+for wall, u in ((right, 1.45), (left, reach - 1.45)):
+    house.box((u - 0.39, 1.15 - 0.36, -0.02), (u + 0.39, 1.15 + 0.36, 0.02), STEP, wall)
+    house.box((u - 0.27, 1.15 - 0.24, 0.0), (u + 0.27, 1.15 + 0.24, 0.04), STEEL, wall)
 far = house.node('far')
 
 bake_shade([whole], reach=1.0, darkest=0.5)
 bake_shade([far], reach=1.2, darkest=0.6)
-for node in (whole, far):
-    even_walls(node, CONCRETE, [(0.0, 0.74), (0.6, 0.93), (1.3, 1.0), (WALL, 1.0)])
+even_walls(whole, CONCRETE, [(0.0, 0.74), (0.6, 0.93), (1.3, 1.0), (WALL, 1.0)])
+take_after(far, [whole])
 for node in (whole, far):
     print('NOTE', node.name, sum(len(f.vertices) - 2 for f in node.data.polygons))
 export('prop', __file__)

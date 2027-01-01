@@ -31,9 +31,10 @@ from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
 from kit.house import House, Place, chance, toned  # noqa: E402
+from kit.peaks.far import take_after  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-TIMBER, INSIDE, STEEL, GRATING, STAIRS = '#877d70', '#615b53', '#4c5154', '#737a7d', '#8b9396'
+TIMBER, INSIDE, STEEL, GRATING, STAIRS = '#b0a698', '#9a9288', '#4c5154', '#737a7d', '#8b9396'
 CONCRETE, PLAQUE, RAIL, RED, WHITE = '#bab4a7', '#45484a', '#6c5b4a', '#c9372c', '#ece8dd'
 
 Y = Vector((0, 1, 0))
@@ -211,8 +212,19 @@ whole = house.node('lathtower')
 # --- The far shape ---------------------------------------------------------------------------------------------------------
 low = [Vector((-HALF, -0.2, FRONT)), Vector((HALF, -0.2, FRONT)), Vector((half(0) + 0.16, -0.2, BACK)), Vector((-half(0) - 0.16, -0.2, BACK))]
 high = [Vector((-HALF, TOP, FRONT)), Vector((HALF, TOP, FRONT)), Vector((half(TOP) + 0.16, TOP, CREST)), Vector((-half(TOP) - 0.16, TOP, CREST))]
-shut, lit = toned(TIMBER, 0.6), toned(TIMBER, 0.82)
-house.loft([low, high], [shut, lit, shut, lit], ends=INSIDE)
+# Its top is in pieces, since what is seen from above is: the deck, the head of the stairs, and laths round a gap.
+def across(z):
+    """The two points on the top's long edges at `z`."""
+    share = (FRONT - z) / (FRONT - CREST)
+    return [high[0].lerp(high[3], share), high[1].lerp(high[2], share)]
+
+
+tread = [Vector((x, TOP, z)) for x, z in ((-1.05, 3.2), (1.05, 3.2), (1.05, 2.55), (-1.05, 2.55))]
+(left_a, right_a), (left_b, right_b) = across(3.2), across(2.55)
+faces = [(low, TIMBER), ([left_b, right_b, high[2], high[3]], GRATING), (tread, STAIRS), ([high[0], high[1], right_a, left_a], TIMBER),
+         ([tread[1], right_a, right_b, tread[2]], TIMBER), ([left_a, tread[0], tread[3], left_b], TIMBER)]
+faces += [([low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i]], TIMBER) for i in range(4)]
+house.solid(faces)
 gate(house)
 far = house.node('far')
 
@@ -220,6 +232,8 @@ far = house.node('far')
 # tower is grey timber, not a dark slab, so the shade between them is held to a third.
 bake_shade([whole], reach=0.6, darkest=0.68)
 bake_shade([far], reach=1.5, darkest=0.6)
+# Each side of the far shape is laths and what shows between them, the deck and the stairs from above: it takes one tone for each from the tower.
+take_after(far, [whole])
 for node in (whole, far):
     print('NOTE', node.name, sum(len(f.vertices) - 2 for f in node.data.polygons))
 export('landmark', __file__)

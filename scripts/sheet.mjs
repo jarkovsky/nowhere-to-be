@@ -326,15 +326,17 @@ export async function modelSheet(name, { size = 460 } = {}) {
   if (!found) throw new Error(`There is no model called ${name}: models/${name}.glb is not there`);
   const near = gather(found.group());
   // A building's far shape is drawn with the building's glass on it, from as far off as it is rough (see homes.js).
-  const { building, farShapeOf } = await import('../src/world/landmarks/homes.js');
-  const stands = found.far.length && ['landmark', 'prop'].includes(found.kind) ? farShapeOf(name) : null;
+  // The whole of it, or each piece of a kit that has a far shape of its own.
+  const { building, farRowsOf, kitOf } = await import('../src/world/landmarks/homes.js');
+  const stands = found.far.length && (['landmark', 'prop'].includes(found.kind) || kitOf(name)) ? farRowsOf(name) : [];
   let far = found.far.length ? gather(found.group(undefined, { far: true })) : [];
-  if (stands && !stands.why) {
+  if (stands.some(([, row]) => !row.why)) {
     const parts = new PartsBuilder();
     building(name).add(parts, { ry: Math.PI });
     const mesh = parts.mesh();
     const [thing] = mesh.geometry.userData.far;
-    mesh.geometry.setDrawRange(thing.near, thing.far);
+    // What changes over as its far shape, and the pieces that have none as they are.
+    mesh.geometry.setDrawRange(thing.near, mesh.geometry.userData.near - thing.near + thing.far);
     far = gather(mesh);
   }
   const bounds = new THREE.Box3();
@@ -381,14 +383,19 @@ export async function modelSheet(name, { size = 460 } = {}) {
     while (tiles.length % COLUMNS) tiles.push(new Uint8Array(size * size * 3).fill(255));
     tiles.push(...[frontLeft, rearRight, front].map(view => seen(lit, view, true)));
   }
-  const standsAs = !stands
-    ? ''
-    : stands.why
-      ? `\n  set down as a building it is drawn near from any distance: ${stands.why}`
-      : `\n  set down as a building its far shape takes over from ${stands.beyond.toFixed(0)} m: it is ` +
-        `${stands.apart.toFixed(2)} m from the near shape at the most${stands.where ? ` (${stands.where})` : ''}, ` +
-        `its outline ${stands.outline.toFixed(2)} m, ` +
-        (stands.fit ? 'which is fit' : `and is to be within ${stands.within.toFixed(2)} m`);
+  const standsAs = stands
+    .map(([row, stand]) => {
+      const what = row === name ? 'its far shape' : `the far shape of its piece ${row.slice(name.length + 1)}`;
+      if (stand.why) return `\n  set down as a building it is drawn near from any distance: ${stand.why}`;
+      return (
+        `\n  set down as a building ${what} takes over from ${stand.beyond.toFixed(0)} m` +
+        (row === name ? '' : ` (${stand.triangles} triangles for ${stand.near})`) +
+        `: it is ${stand.apart.toFixed(2)} m from the near shape at the most${stand.where ? ` (${stand.where})` : ''}, ` +
+        `its outline ${stand.outline.toFixed(2)} m, ` +
+        (stand.fit ? 'which is fit' : `and is to be within ${stand.within.toFixed(2)} m`)
+      );
+    })
+    .join('');
   const line =
     `${name}: ${found.kind}, ${found.triangles} triangles near, ${far.length} far, ` +
     `${extent.x.toFixed(2)} wide x ${extent.y.toFixed(2)} high x ${extent.z.toFixed(2)} long${standsAs}`;

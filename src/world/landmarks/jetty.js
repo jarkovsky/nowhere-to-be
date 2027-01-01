@@ -1,127 +1,216 @@
-// A jetty and a boathouse on the south shore of the lake. One rowing boat is
-// tied up at the end of the jetty; another is out fishing.
+// A jetty and a boathouse on the south shore of the lake. The jetty is broad enough to drive out on, with a
+// rail down both sides and across the end; the boathouse stands in the shallows beside it, a plank walk to its
+// door and a boat afloat inside. One rowing boat is tied up near the end of the jetty; another is out fishing.
+// Every shape here is modelled (see landingstage.py, lakeboathouse.py, rowingboat.py and fishingrod.py in
+// models/): this sets them down.
 import * as THREE from 'three';
 import { JETTY, LAKE } from '../layout.js';
-import { JETTY_DECK, terrainHeight } from '../terrain.js';
-import { PartsBuilder, localFrame } from '../build.js';
-import { WINDOWS, addBarnDoors, addDoor, addWallLamp, addWindow, gabledHouse, wallsOf } from './house.js';
+import { JETTY_DECK } from '../terrain.js';
+import { PartsBuilder } from '../build.js';
+import { framer } from './frame.js';
+import { building } from './homes.js';
+import { pose } from './rig.js';
+import { moved as move, setDown, stretched as stretch } from './setdown.js';
+import { JOINTS, LIMBS, personGeometries } from './rockcamp.js';
 
-const PLANK = '#a8875f';
-const POST = '#6f5843';
-/** The pale boards round the boathouse's roof, its doors and its windows. */
-const BOARD = '#e4dccb';
+/**
+ * A bay of the landing stage (see landingstage.py): its length and half its width, how far in from its near
+ * edge its cross beams lie and how far under the planks they reach, and where its pile stands, to the left of
+ * the middle.
+ */
+const BAY = { length: 2.2, half: 1, beams: 0.18, under: 0.385, pile: 0.8 };
+/**
+ * Its rail: how far to the left of the middle the posts stand, how far in from the end of a stretch of rail its
+ * post is, how wide a post is, where the inner face of the boards is, and how far these stop short of each end.
+ */
+const RAIL = { post: 0.97, back: 0.06, wide: 0.09, inner: 0.895, thick: 0.03, short: 0.004 };
+/** How far up the beach the planks begin: the sand lies over the first of them. */
+const ASHORE = 1;
+/** How much stouter the piles of a jetty that bears a car are than those of a plank walk. */
+const STOUT = 1.5;
 
-function rowingBoat(withFisher) {
+/**
+ * The boathouse (see lakeboathouse.py), in the jetty's frame: the foot of its gable towards the shore, where it
+ * stands in the water. It is 6.2 m wide and 8.4 m long, and its door's sill is `sill` over the water.
+ */
+const HOUSE = { lx: 11.5, lz: 10, halfX: 3.1, length: 8.4, sill: 0.35, tall: 3.8 };
+/** The plank walk to its door: where it leaves the bank, how wide it is, and how far short of the gable's middle it stops. */
+const WALK = { from: 5.8, width: 1.3, short: 0.05 };
+
+/** How far up its keel a boat floats (see rowingboat.py), and what each one's planking is painted. */
+const AFLOAT = 0.17;
+/** Where the boat at the jetty lies: how far off its edge and back from its end, and the posts it is made fast to. */
+const MOORING = { off: 1.15, back: 3.8, posts: [2.2, 5.4] };
+const PAINT = { moored: '#b4533a', fishing: '#4f7a5e', housed: '#5f7f95' };
+/** Where the fisher sits, on the seat in the stern and facing the bow, and how the rod is held out over the side. */
+const FISHER = { z: -1.85, hips: 0.6, looks: { jacket: '#5f8a7c', trousers: '#4a4f58', hat: '#dfbb57' } };
+const SEATED = {
+  legL: { rx: -1.2, rz: -0.08 },
+  legR: { rx: -1.15, rz: 0.08 },
+  armL: { rx: -0.55 },
+  armR: { rx: -1.05 },
+};
+const ROD = { x: 0.34, y: 0.94, z: -1.36, ry: 0.95 };
+
+/** How high a person's hips are when they stand (see JOINTS). */
+const HIP = 0.84;
+
+/**
+ * Sets the nodes called `names` of `model` down with the model's frame at `place` ({ x, y, z, ry }), each first
+ * moved and stretched within that frame by `within`.
+ */
+function set(parts, model, names, place, within) {
+  if (model) setDown(parts, model, pose(place).multiply(within), names);
+}
+
+/** The jetty: bays of the landing stage laid broad, on stout piles, with its rail. Out along it is +Z of `frame`. */
+function buildDeck(parts, obstacles, frame) {
+  const stage = building('landingstage');
+  const { at, local, ground } = frame;
+  const half = JETTY.width / 2;
+  const broad = half / BAY.half;
+  const bays = Math.round((JETTY.length + ASHORE) / BAY.length);
+  const long = (JETTY.length + ASHORE) / bays / BAY.length;
+  const length = BAY.length * long;
+  /** How far the rail stands in from the middle of a walk's rail to the jetty's. */
+  const out = half - BAY.half;
+  const lay = (names, lz, within) => set(parts, stage, names, at(0, 0, lz), within);
+
+  for (let k = 0; k < bays; k++) {
+    const lz = -ASHORE + k * length;
+    lay(['bay'], lz, stretch(broad, 1, long));
+    // Three piles under each pair of cross beams, wherever the ground has fallen away from under them.
+    const beams = lz + BAY.beams * long;
+    for (const lx of [-BAY.pile * broad, 0, BAY.pile * broad]) {
+      if (ground(lx, beams) > JETTY_DECK - BAY.under) continue;
+      const stout = move(lx, 0, BAY.beams * long).multiply(stretch(STOUT, 1, STOUT));
+      lay(['pile'], lz, stout.multiply(move(BAY.pile, 0, -BAY.beams)));
+    }
+    // A rail down both sides, from the second bay on: the shore end stays open. A post is modelled where a
+    // stretch of rail ends, and one stands as far in from where each begins.
+    if (k === 0) continue;
+    for (const side of [1, -1]) {
+      lay(['rail'], lz, stretch(side, 1, long).multiply(move(-out, 0, 0)));
+      lay(['post'], lz + 2 * RAIL.back, stretch(side, 1, 1).multiply(move(-out, 0, 0)));
+    }
+  }
+  lay(['end'], JETTY.length, stretch(broad, 1, 1));
+  // The rail across the end: a post in each corner and one in the middle, and one stretch of boards turned a
+  // quarter round and drawn out between the boards of the two sides, against the posts' faces towards the shore.
+  const corner = out + RAIL.post;
+  for (const side of [1, -1]) lay(['post'], JETTY.length, stretch(side, 1, 1).multiply(move(-out, 0, 0)));
+  lay(['post'], JETTY.length, move(RAIL.post, 0, 0));
+  const inside = out + RAIL.inner - 0.002;
+  const reach = (2 * inside) / (BAY.length - 2 * RAIL.short);
+  // Turned, the boards' inner face is the one towards the shore: they go a hair into the posts.
+  const shoreward = JETTY.length - RAIL.back - RAIL.wide / 2 - RAIL.thick - RAIL.inner + 0.004;
+  const across = move(-inside - RAIL.short * reach, 0, shoreward)
+    .multiply(stretch(reach, 1, 1))
+    .multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
+  lay(['rail'], 0, across);
+  // Two posts to make fast to, outside the rail where the boat lies.
+  for (const back of MOORING.posts) lay(['bollard'], JETTY.length - back, move(-out - 0.04, 0, 0));
+
+  const rail = length - ASHORE;
+  for (const side of [-corner, corner]) {
+    const [a, b] = [local(side, rail), local(side, JETTY.length)];
+    obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.2 });
+  }
+  const [left, right] = [local(-corner, JETTY.length), local(corner, JETTY.length)];
+  obstacles.push({ ax: left.x, az: left.z, bx: right.x, bz: right.z, radius: 0.2 });
+}
+
+/** The boathouse in the shallows beside the jetty, the plank walk from the bank to its door, and the boat inside. */
+function buildBoathouse(parts, obstacles, frame) {
+  const { local, rotation } = frame;
+  // Its door is towards the shore, which is behind one who looks out along the jetty.
+  const facing = rotation + Math.PI;
+  building('lakeboathouse')?.add(parts, { ...local(HOUSE.lx, HOUSE.lz), y: LAKE.level, ry: facing });
+  const middle = local(HOUSE.lx, HOUSE.lz + HOUSE.length / 2);
+  obstacles.push({ ...middle, halfX: HOUSE.halfX, halfZ: HOUSE.length / 2, rotation, radius: 0, tall: HOUSE.tall });
+
+  // The walk: bays of the landing stage laid narrow, low over the water, on a pair of piles where it is deep enough.
+  const stage = building('landingstage');
+  const narrow = WALK.width / 2 / BAY.half;
+  // It stops at the face of the boards under the door.
+  const reach = HOUSE.lz - WALK.short - WALK.from;
+  const bays = Math.round(reach / BAY.length);
+  const long = reach / bays / BAY.length;
+  const top = LAKE.level + HOUSE.sill;
+  for (let k = 0; k < bays; k++) {
+    const place = { ...local(HOUSE.lx, WALK.from + k * BAY.length * long), y: top, ry: rotation };
+    set(parts, stage, ['bay'], place, stretch(narrow, 1, long));
+    if (frame.ground(HOUSE.lx, WALK.from + (k * BAY.length + BAY.beams) * long) > top - BAY.under) continue;
+    for (const side of [1, -1]) {
+      // A pile is modelled where the left one of a walk stands: moved to under this walk's bearers.
+      set(parts, stage, ['pile'], place, move(BAY.pile * (1 - side * narrow), 0, BAY.beams * (long - 1)));
+    }
+  }
+  const walk = local(HOUSE.lx, (WALK.from + HOUSE.lz) / 2);
+  obstacles.push({ ...walk, halfX: WALK.width / 2, halfZ: (HOUSE.lz - WALK.from) / 2, rotation, radius: 0.1 });
+
+  // A boat afloat inside, its bow to the lake.
+  const berth = local(HOUSE.lx - 0.9, HOUSE.lz + HOUSE.length / 2 + 0.3);
+  building('rowingboat')?.add(parts, { ...berth, y: LAKE.level - AFLOAT, ry: rotation }, undefined, false, {
+    painted: PAINT.housed,
+  });
+}
+
+/** A rowing boat afloat, as a thing of its own that the water moves: its bow is along its +Z. */
+function boatAfloat(paint, withFisher) {
+  const boat = new THREE.Group();
   const parts = new PartsBuilder();
-  parts.box(1.3, 0.45, 3.4, '#c86338', { y: 0.2 });
-  parts.box(0.92, 0.45, 0.92, '#c86338', { y: 0.2, z: -1.7, ry: Math.PI / 4 }); // pointed bow
-  parts.box(1.1, 0.1, 3.2, '#a8875f', { y: 0.36 });
-  parts.box(1.2, 0.08, 0.35, '#8a6a49', { y: 0.5, z: 0.2 });
-  parts.box(1.42, 0.1, 3.5, '#eee4c8', { y: 0.45 });
-  for (const side of [-1, 1])
-    parts.box(2.4, 0.06, 0.08, '#8a6a49', { x: side * 0.95, y: 0.55, z: 0.2, ry: side * 0.35 });
-  if (withFisher) {
-    parts.box(0.6, 0.7, 0.45, '#5f8a7c', { y: 0.95, z: 0.6 });
-    parts.add(new THREE.IcosahedronGeometry(0.24, 1), '#f0c9a6', { y: 1.5, z: 0.6 });
-    parts.add(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 8), '#dfbb57', { y: 1.68, z: 0.6 });
-    parts.add(new THREE.CylinderGeometry(0.17, 0.2, 0.22, 8), '#dfbb57', { y: 1.8, z: 0.6 });
-    parts.beam({ x: 0.3, y: 1.1, z: 0.4 }, { x: 1.6, y: 2.6, z: -1.4 }, 0.04, '#5d4a39');
+  building('rowingboat')?.add(parts, {}, undefined, false, { painted: paint });
+  if (withFisher) building('fishingrod')?.add(parts, ROD);
+  if (!parts.isEmpty) boat.add(parts.mesh());
+  if (withFisher) boat.add(fisher());
+  return boat;
+}
+
+/** Whoever is out fishing, sitting in the stern with the rod out over the side. */
+function fisher() {
+  const person = personGeometries(FISHER.looks);
+  const parts = new PartsBuilder();
+  const place = pose({ y: FISHER.hips - HIP, z: FISHER.z });
+  for (const limb of LIMBS) {
+    const [x, y, z] = JOINTS[limb];
+    const part = person[limb].index ? person[limb].toNonIndexed() : person[limb].clone();
+    for (const name of Object.keys(part.attributes)) {
+      if (!['position', 'normal', 'color'].includes(name)) part.deleteAttribute(name);
+    }
+    parts.parts.push(part.applyMatrix4(place.clone().multiply(pose({ x, y, z, ...SEATED[limb] }))));
   }
   return parts.mesh();
 }
 
 export function buildJetty(scene, obstacles) {
   const parts = new PartsBuilder();
-  const local = localFrame(JETTY.x, JETTY.z, JETTY.heading);
-  const deck = JETTY_DECK;
-  const half = JETTY.width / 2;
+  const frame = framer({ x: JETTY.x, z: JETTY.z, rotation: JETTY.heading + Math.PI }, JETTY_DECK);
+  buildDeck(parts, obstacles, frame);
+  buildBoathouse(parts, obstacles, frame);
+  // All of it is modelled: where the models can't be had there is nothing to add.
+  if (!parts.isEmpty) scene.add(parts.mesh());
 
-  // Planks across the full width, starting under the beach so the deck meets the
-  // sand without a step, then joists and posts wherever it's above the ground.
-  for (let along = -6; along <= JETTY.length; along += 0.5) {
-    const p = local(0, -along);
-    const shade = Math.round(along * 2) % 3 === 0 ? '#9f7e57' : PLANK;
-    parts.box(JETTY.width, 0.1, 0.44, shade, { x: p.x, y: deck - 0.05, z: p.z, ry: JETTY.heading });
-  }
-  for (const side of [-half + 0.3, 0, half - 0.3]) {
-    const a = local(side, 1);
-    const b = local(side, -JETTY.length);
-    parts.beam({ ...a, y: deck - 0.22 }, { ...b, y: deck - 0.22 }, 0.18, POST, 0.22);
-    for (let along = 0; along <= JETTY.length; along += 4) {
-      const p = local(side, -along);
-      const bottom = terrainHeight(p.x, p.z) - 0.4;
-      const top = deck - 0.3;
-      if (top > bottom) parts.box(0.24, top - bottom, 0.24, POST, { x: p.x, y: (top + bottom) / 2, z: p.z });
-    }
-  }
-  // Railings along both sides and across the end; the shore end stays open.
-  for (const side of [-half + 0.08, half - 0.08]) {
-    for (let along = 2; along <= JETTY.length; along += 2.75) {
-      const p = local(side, -along);
-      parts.box(0.14, 1, 0.14, POST, { x: p.x, y: deck + 0.45, z: p.z });
-    }
-    const a = local(side, -2);
-    const b = local(side, -JETTY.length);
-    parts.beam({ ...a, y: deck + 0.92 }, { ...b, y: deck + 0.92 }, 0.12, POST, 0.1);
-    parts.beam({ ...a, y: deck + 0.5 }, { ...b, y: deck + 0.5 }, 0.08, POST, 0.08);
-    obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.2 });
-  }
-  const endLeft = local(-half + 0.08, -JETTY.length);
-  const endRight = local(half - 0.08, -JETTY.length);
-  parts.beam({ ...endLeft, y: deck + 0.92 }, { ...endRight, y: deck + 0.92 }, 0.12, POST, 0.1);
-  obstacles.push({ ax: endLeft.x, az: endLeft.z, bx: endRight.x, bz: endRight.z, radius: 0.2 });
-
-  // The boathouse, half over the water on stilts.
-  const house = local(-10, -1);
-  const floor = Math.max(deck, terrainHeight(house.x, house.z) + 0.2);
-  const at = (lx, ly, lz, extra = {}) => ({ ...local(-10 + lx, -1 + lz), y: floor + ly, ry: JETTY.heading, ...extra });
-  parts.box(5, 0.25, 6.5, PLANK, at(0, 0, 0));
-  const frame = { at, local: (lx, lz) => local(-10 + lx, -1 + lz), rotation: JETTY.heading };
-  const shape = { width: 4.6, depth: 6, base: 0.1, eave: 2.7, ridge: 4.5 };
-  const walls = gabledHouse(parts, frame, { ...shape, walls: '#93714f', roof: '#5d6b62', trim: BOARD });
-  // Doors to the water, a door and a window to the shore with a lamp between them, and a window in each side.
-  const on = wallsOf(frame, shape);
-  const style = { ...WINDOWS.cabin, frame: BOARD, sill: BOARD };
-  addBarnDoors(parts, on.back(0, 0.12), { width: 3, height: 2.1, color: '#6a5340', trim: BOARD });
-  addDoor(parts, on.front(0.55, 0.12), { width: 0.95, height: 2, color: '#5b6f62', frame: BOARD, step: null });
-  addWindow(parts, on.front(-1.25, 1.7), { width: 0.85, height: 0.9, style, lit: true });
-  addWallLamp(parts, on.front(-0.3, 2.3));
-  for (const side of ['left', 'right']) addWindow(parts, on[side](0.6, 1.7), { width: 0.85, height: 0.9, style });
-  for (const [lx, lz] of [
-    [-2.37, -3.12],
-    [2.37, -3.12],
-    [-2.37, 0],
-    [2.37, 0],
-  ]) {
-    const p = local(-10 + lx, -1 + lz);
-    const bottom = terrainHeight(p.x, p.z) - 0.4;
-    if (bottom < floor) parts.box(0.25, floor - bottom, 0.25, POST, { x: p.x, y: (floor + bottom) / 2, z: p.z });
-  }
-  // A life ring on the wall, by the door.
-  parts.add(new THREE.TorusGeometry(0.36, 0.1, 6, 12), '#e9e3d3', { ...at(1.7, 1.55, 3.08) });
-  scene.add(parts.mesh());
-  obstacles.push(walls);
-
-  // A boat tied up at the end of the jetty, and one out on the lake.
-  const moored = rowingBoat(false);
-  const mooring = local(JETTY.width / 2 + 1.1, -JETTY.length + 3);
-  moored.position.set(mooring.x, LAKE.level - 0.1, mooring.z);
-  moored.rotation.y = JETTY.heading;
-  const fishing = rowingBoat(true);
+  // A boat tied up near the end of the jetty, and one out on the lake.
+  const moored = boatAfloat(PAINT.moored, false);
+  const mooring = frame.local(-JETTY.width / 2 - MOORING.off, JETTY.length - MOORING.back);
+  moored.position.set(mooring.x, LAKE.level - AFLOAT, mooring.z);
+  moored.rotation.y = frame.rotation;
+  const fishing = boatAfloat(PAINT.fishing, true);
   scene.add(moored, fishing);
 
   return {
     update(time) {
-      moored.position.y = LAKE.level - 0.1 + Math.sin(time * 1.4) * 0.04;
+      moored.position.y = LAKE.level - AFLOAT + Math.sin(time * 1.4) * 0.04;
       moored.rotation.z = Math.sin(time * 1.1) * 0.03;
       // A slow drift in a wide loop on the lake.
       const a = time * 0.025;
       fishing.position.set(
         LAKE.x + Math.cos(a) * 26,
-        LAKE.level - 0.1 + Math.sin(time * 1.3) * 0.05,
+        LAKE.level - AFLOAT + Math.sin(time * 1.3) * 0.05,
         LAKE.z + Math.sin(a) * 15,
       );
-      fishing.rotation.y = Math.atan2(Math.sin(a) * 26, -Math.cos(a) * 15);
+      fishing.rotation.y = Math.atan2(-Math.sin(a) * 26, Math.cos(a) * 15);
       fishing.rotation.z = Math.sin(time * 0.9) * 0.04;
     },
   };

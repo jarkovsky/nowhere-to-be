@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { runToEnd } from '../core/slices.js';
 import { pulled } from './dots.js';
-import { drawnFarOff } from './farshapes.js';
-import { THICK, layPuff, puffGeometry, smokeMaterial } from './flames.js';
+import { drawnFarOff, isFarOff } from './farshapes.js';
+import { PUFF_APART, PUFF_SWELL, THICK, farPuffGeometry, layPuff, puffGeometry, smokeMaterial } from './flames.js';
 import { windowGlow } from './glow.js';
 import { smoothWindowMaterial, windowMaterial } from './windowlight.js';
 
@@ -1026,13 +1026,29 @@ export function gableEnds(width, depth, eave, ridge) {
 
 /**
  * Wood smoke rising from a chimney at `origin`, drifting with the wind. One
- * instanced mesh; puffs swell as they rise and shrink away at the top.
+ * instanced mesh; puffs swell as they rise and shrink away at the top. From far off each puff is a square with
+ * the same ball drawn on it, a fortieth of the triangles, from where the two can't be told apart.
  */
 export function createSmoke(scene, origin, { count = 6, rate = 0.11, rise = 8, size = 0.55 } = {}) {
-  const puffs = new THREE.InstancedMesh(puffGeometry(size), smokeMaterial(), count * THICK);
+  const [round, drawn] = [
+    [puffGeometry(size), smokeMaterial()],
+    [farPuffGeometry(size), smokeMaterial(undefined, undefined, true)],
+  ];
+  const puffs = new THREE.InstancedMesh(...round, count * THICK);
   // Everywhere the puffs go, so the smoke isn't drawn while the chimney is out of view.
   const drift = new THREE.Vector3(1.4, rise / 2, -0.7);
   puffs.boundingSphere = new THREE.Sphere(drift.clone().add(origin), drift.length() + size * 3);
+  let afar = false;
+  puffs.onBeforeRender = (renderer, scene, camera) => {
+    if (isFarOff(puffs.boundingSphere.center, size * PUFF_SWELL * PUFF_APART, camera, afar) === afar) return;
+    afar = !afar;
+    const [geometry, material] = afar ? drawn : round;
+    // What a place has made of its smoke's colour since goes over with it.
+    material.color.copy(puffs.material.color);
+    material.emissive.copy(puffs.material.emissive);
+    material.opacity = puffs.material.opacity;
+    [puffs.geometry, puffs.material] = [geometry, material];
+  };
   scene.add(puffs);
   const dummy = new THREE.Object3D();
   return {

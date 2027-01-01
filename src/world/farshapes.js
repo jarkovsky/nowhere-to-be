@@ -67,6 +67,16 @@ export function howManyFar(things, mesh, camera, reach, afar) {
 }
 
 /**
+ * Whether a thing that stands by itself with its middle at `at` in the world, `apart` metres from its far shape, is
+ * drawn as that through `camera`, where `afar` says whether it is so now.
+ */
+export function isFarOff(at, apart, camera, afar) {
+  const lens = camera.isPerspectiveCamera ? camera.projectionMatrix.elements[5] : USUAL;
+  const line = Math.max(FAR_LEAST, apart * reachOf(lens)) * (afar ? 1 - STAYS : 1 + STAYS);
+  return eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(at) >= line;
+}
+
+/**
  * Has `mesh` drawn with the far shapes at the end of its shape for the things that are far off, and with their
  * near shapes for the rest (see PartsBuilder.addNearAndFar in build.js for how the shape is laid out). What it
  * casts its shadow with goes by the shadow map alone (see castRun in casting.js).
