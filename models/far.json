@@ -99,6 +99,7 @@
   "haybarn/east": { "apart": 3.162, "outline": 1.113 },
   "haybarn/west": { "apart": 3.155, "outline": 1.638 },
   "headframe/body": { "apart": 0.429, "outline": 0.321 },
+  "headwear": { "apart": 0.128, "outline": 0.128 },
   "hipcottage": { "apart": 0.322, "outline": 0.241 },
   "hiphouse": { "apart": 0.561, "outline": 0.225 },
   "hjell/bay": { "apart": 0.306, "outline": 0.204 },
@@ -131,6 +132,7 @@
   "longnaust": { "apart": 0.24, "outline": 0.16 },
   "lookoutwall/pier": { "apart": 0.06, "outline": 0.03 },
   "lookoutwall/wall": { "apart": 0.058, "outline": 0.038 },
+  "man": { "apart": 0.177, "outline": 0.177 },
   "mapboard": { "apart": 0.521, "outline": 0.228 },
   "minemouth/concrete": { "apart": 0.325, "outline": 0.26 },
   "minemouth/timber": { "apart": 0.234, "outline": 0.175 },
@@ -232,5 +234,7 @@
   "winchpost": { "apart": 0.3, "outline": 0.3 },
   "windinghouse": { "apart": 0.445, "outline": 0.178 },
   "windmill/body": { "apart": 0.364, "outline": 0.364 },
-  "yardgate": { "apart": 0.27, "outline": 0.168 }
+  "woman": { "apart": 0.183, "outline": 0.183 },
+  "yardgate": { "apart": 0.27, "outline": 0.168 },
+  "youngster": { "apart": 0.127, "outline": 0.127 }
 }

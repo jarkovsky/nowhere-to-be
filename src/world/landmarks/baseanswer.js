@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { angleDelta, clamp } from '../../core/math.js';
-import { arm } from './footfolk.js';
+import { lookFrom } from '../people.js';
+import { createCrowd, striding, waving } from './crowd.js';
 
 /** How long after it has parked the doors begin to part, how long they take, and when the colleague sets off, in seconds. */
 const OPENS = 0.2;
@@ -18,6 +19,11 @@ const WAVES = { from: 0.35, for: 4.5 };
 /** How long the blue lamps flash, and how often, in flashes a second. */
 const FLASHES = { for: 6.5, rate: 1.6 };
 
+/** How far round a stride a metre of the way takes the legs: a whole stride, both feet, is 2π and some 1.4 m. */
+const STRIDE = (Math.PI * 2) / 1.4;
+const UP = new THREE.Vector3(0, 1, 0);
+const ONE = new THREE.Vector3(1, 1, 1);
+
 const BRIGHT = '#7fb0ff';
 const HALL = '#ffdca0';
 
@@ -29,7 +35,7 @@ const towards = (value, target, step) =>
  * The answer of one base, its parts added to `parent`. `door`, if it has doors that part, is the
  * doorway behind them ({ x, y, z, ry, width, height }: the middle of its foot, ry the way it
  * faces); `lenses` the blue lamps, as geometries where they stand, which take turns; and `person`
- * the colleague: `body` a mesh without its right arm, `jacket` the arm's colour, `from` where they
+ * the colleague: `look` how they are dressed (see lookFrom in ../people.js), `from` where they
  * stand at rest ({ x, y, z }), `to` where they walk to, and `inside` whether they are out of sight
  * at rest.
  */
@@ -56,23 +62,32 @@ export function createBaseAnswer(parent, { door = null, lenses = [], person }) {
   });
 
   const { from, to, inside } = person;
-  const walker = new THREE.Group();
-  const shoulder = new THREE.Group();
-  shoulder.add(arm(person.jacket).mesh());
-  shoulder.position.set(0.37, 1.42, 0);
-  walker.add(person.body, shoulder);
-  walker.position.set(from.x, from.y, from.z);
-  walker.visible = !inside;
-  parent.add(walker);
+  // The colleague is a crowd of one: they walk on their own legs, wave from the elbow, and are
+  // their far shape from across the yard.
   const length = Math.hypot(to.x - from.x, to.z - from.z);
   const outward = Math.atan2(to.x - from.x, to.z - from.z);
-  walker.rotation.y = outward;
+  const crowd = createCrowd([lookFrom(person.look)], {
+    reach: { x: (from.x + to.x) / 2, y: from.y + 1, z: (from.z + to.z) / 2, radius: length / 2 + 2 },
+  });
+  const walker = { x: from.x, y: from.y, z: from.z, facing: outward };
+  const stood = new THREE.Matrix4();
+  const where = new THREE.Vector3();
+  const turned = new THREE.Quaternion();
+  const stand = (turns, eye) => {
+    turned.setFromAxisAngle(UP, walker.facing);
+    crowd.put(0, stood.compose(where.set(walker.x, walker.y, walker.z), turned, ONE), turns, eye);
+    crowd.flush();
+  };
+  stand();
+  crowd.settle();
+  crowd.mesh.visible = !inside;
+  parent.add(crowd.mesh);
 
   let home = false;
   let since = 0;
   let open = 0;
   let out = 0;
-  let stood = 0;
+  let waited = 0;
   let wave = 0;
   let clock = 0;
   return {
@@ -84,8 +99,13 @@ export function createBaseAnswer(parent, { door = null, lenses = [], person }) {
     get home() {
       return home;
     },
-    update(dt) {
-      if (!home && out === 0 && open === 0 && wave === 0 && !banks.some(bank => bank.visible)) return;
+    /** `eye` is where the player is ({ x, z }), from whom a colleague far off is their far shape. */
+    update(dt, eye = null) {
+      if (!home && out === 0 && open === 0 && wave === 0 && !banks.some(bank => bank.visible)) {
+        // At rest out of doors, they are only looked at for how far off they are.
+        if (crowd.mesh.visible && eye) stand(waving(0, clock), eye);
+        return;
+      }
       clock += dt;
       since += dt;
       open = clamp(open + ((home && since > OPENS) || out > 0 ? dt : -dt) / OPENING, 0, 1);
@@ -99,18 +119,24 @@ export function createBaseAnswer(parent, { door = null, lenses = [], person }) {
       // They turn round before they walk back in.
       const going = home && since > SETS_OFF;
       const way = going || out === 0 ? outward : outward + Math.PI;
-      const turned = angleDelta(walker.rotation.y, way);
-      walker.rotation.y += clamp(turned, -TURN * dt, TURN * dt);
-      if (Math.abs(turned) < 0.3) out = clamp(out + ((going ? 1 : -1) * PACE * dt) / length, 0, 1);
-      stood = going && out === 1 ? stood + dt : 0;
-      const waving = going && out > WAVES.from && stood < WAVES.for;
-      wave = towards(wave, waving ? 1 : 0, dt * 3);
-      walker.visible = !inside || out > 0;
-      const step = Math.abs(Math.sin(out * length * 2.2)) * (out < 1 ? 0.05 : 0);
-      walker.position.set(from.x + (to.x - from.x) * out, from.y + step, from.z + (to.z - from.z) * out);
-      shoulder.rotation.z = wave * (2.5 + 0.35 * Math.sin(clock * 7));
+      const off = angleDelta(walker.facing, way);
+      walker.facing += clamp(off, -TURN * dt, TURN * dt);
+      const before = out;
+      if (Math.abs(off) < 0.3) out = clamp(out + ((going ? 1 : -1) * PACE * dt) / length, 0, 1);
+      waited = going && out === 1 ? waited + dt : 0;
+      const hailing = going && out > WAVES.from && waited < WAVES.for;
+      wave = towards(wave, hailing ? 1 : 0, dt * 3);
+      crowd.mesh.visible = !inside || out > 0;
+      walker.x = from.x + (to.x - from.x) * out;
+      walker.z = from.z + (to.z - from.z) * out;
+      // A stride is some 1.4 m: the legs go by how far they have come, so no foot slides.
+      const walking = out !== before;
+      const turns = walking ? striding(crowd.people[0], out * length * STRIDE) : waving(wave, clock);
+      if (walking && wave > 0)
+        Object.assign(turns, { armR: waving(wave, clock).armR, foreR: waving(wave, clock).foreR });
+      stand(turns, eye);
     },
     /** How far the doors are open, how far out the colleague is and how far their arm is up, from 0 to 1, and where they stand. */
-    getState: () => ({ open, out, wave, x: walker.position.x, z: walker.position.z }),
+    getState: () => ({ open, out, wave, x: walker.x, z: walker.z }),
   };
 }

@@ -11,7 +11,8 @@ import { framer } from './frame.js';
 import { building } from './homes.js';
 import { pose } from './rig.js';
 import { moved as move, setDown, stretched as stretch } from './setdown.js';
-import { JOINTS, LIMBS, personGeometries } from './rockcamp.js';
+import { sitting } from '../people.js';
+import { handsOfPerson, inPlace, person, place } from './footfolk.js';
 
 /**
  * A bay of the landing stage (see landingstage.py): its length and half its width, how far in from its near
@@ -42,18 +43,23 @@ const AFLOAT = 0.17;
 /** Where the boat at the jetty lies: how far off its edge and back from its end, and the posts it is made fast to. */
 const MOORING = { off: 1.15, back: 3.8, posts: [2.2, 5.4] };
 const PAINT = { moored: '#b4533a', fishing: '#4f7a5e', housed: '#5f7f95' };
-/** Where the fisher sits, on the seat in the stern and facing the bow, and how the rod is held out over the side. */
-const FISHER = { z: -1.85, hips: 0.6, looks: { jacket: '#5f8a7c', trousers: '#4a4f58', hat: '#dfbb57' } };
-const SEATED = {
-  legL: { rx: -1.2, rz: -0.08 },
-  legR: { rx: -1.15, rz: 0.08 },
-  armL: { rx: -0.55 },
-  armR: { rx: -1.05 },
+/** Where the fisher sits: on the seat in the stern, facing the bow, the feet on the boards; and how far to the side the rod is held out. */
+const ABOARD = { z: -1.85, y: 0.1 };
+const ROD_TURN = 0.95;
+const FISHER = {
+  role: 'angler',
+  jacket: '#5f8a7c',
+  trousers: '#4a4f58',
+  hat: '#dfbb57',
+  grounded: false,
+  // Turned a little to the side the line is on, the left hand out with the rod, the right on the knee.
+  pose: measures => ({
+    ...sitting(0.4)(measures),
+    head: { rx: 0.08, ry: 0.5 },
+    'arm.l': { rx: -0.5, rz: 0.2 },
+    'forearm.l': { rx: -1.05, rz: 0.15 },
+  }),
 };
-const ROD = { x: 0.34, y: 0.94, z: -1.36, ry: 0.95 };
-
-/** How high a person's hips are when they stand (see JOINTS). */
-const HIP = 0.84;
 
 /**
  * Sets the nodes called `names` of `model` down with the model's frame at `place` ({ x, y, z, ry }), each first
@@ -156,31 +162,17 @@ function buildBoathouse(parts, obstacles, frame) {
   });
 }
 
-/** A rowing boat afloat, as a thing of its own that the water moves: its bow is along its +Z. */
+/** A rowing boat afloat, as a thing of its own that the water moves, its bow along its +Z; `withFisher`, someone is out fishing in it. */
 function boatAfloat(paint, withFisher) {
   const boat = new THREE.Group();
   const parts = new PartsBuilder();
   building('rowingboat').add(parts, {}, undefined, false, { painted: paint });
-  if (withFisher) building('fishingrod').add(parts, ROD);
-  if (!parts.isEmpty) boat.add(parts.mesh());
-  if (withFisher) boat.add(fisher());
-  return boat;
-}
-
-/** Whoever is out fishing, sitting in the stern with the rod out over the side. */
-function fisher() {
-  const person = personGeometries(FISHER.looks);
-  const parts = new PartsBuilder();
-  const place = pose({ y: FISHER.hips - HIP, z: FISHER.z });
-  for (const limb of LIMBS) {
-    const [x, y, z] = JOINTS[limb];
-    const part = person[limb].index ? person[limb].toNonIndexed() : person[limb].clone();
-    for (const name of Object.keys(part.attributes)) {
-      if (!['position', 'normal', 'color'].includes(name)) part.deleteAttribute(name);
-    }
-    parts.parts.push(part.applyMatrix4(place.clone().multiply(pose({ x, y, z, ...SEATED[limb] }))));
+  if (withFisher) {
+    place(parts, person(FISHER), ABOARD);
+    building('fishingrod').add(parts, { ...inPlace(handsOfPerson(FISHER).l, ABOARD), ry: ROD_TURN });
   }
-  return parts.mesh();
+  if (!parts.isEmpty) boat.add(parts.mesh());
+  return boat;
 }
 
 export function buildJetty(scene, obstacles) {

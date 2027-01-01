@@ -10,7 +10,8 @@ import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { foliageMaterial } from '../detail.js';
 import { FRUIT, fruitTreeGeometry } from '../scenery.js';
 import { framer } from './frame.js';
-import { person, place } from './footfolk.js';
+import { POSES } from '../people.js';
+import { handsOfPerson, person, place } from './footfolk.js';
 
 const WOOD = '#9a7550';
 const DARK_WOOD = '#6f5238';
@@ -80,9 +81,9 @@ export function* footOrchardSlices(group, obstacles) {
 
   // Two ladders against trees, with a picker by each, all close in to the trunks.
   [
-    [4, 3, '#b5402f'],
-    [8, 6, '#3f6f9a'],
-  ].forEach(([row, i, jacket]) => {
+    [4, 3, { build: 'woman', jacket: '#b5402f', trousers: '#5a4a3a', skirt: true, apron: '#e6dfcc', sleeves: 'short' }],
+    [8, 6, { jacket: '#3f6f9a', trousers: '#4d4a40', braces: '#5b4636', beard: true }],
+  ].forEach(([row, i, dress]) => {
     const t = tree(row, i);
     const foot = FOOTHILLS.spot(t.a + 0.6, t.c + 0.6);
     const [dx, dz] = [t.x - foot.x, t.z - foot.z];
@@ -113,9 +114,15 @@ export function* footOrchardSlices(group, obstacles) {
     obstacles.push({ x: foot.x, z: foot.z, radius: 0.3 });
     // The picker stands on the ground the other side of the trunk, with a basket, looking up at the tree.
     const stand = FOOTHILLS.spot(t.a - 0.6, t.c + 0.6);
+    const picker = { ...dress, shirt: true, hat: '#c9a23c', pose: POSES.carry };
+    const hands = handsOfPerson(picker);
     place(
       parts,
-      person({ jacket, hat: '#c9a23c' }).box(0.34, 0.28, 0.34, '#b48a55', { x: 0.2, y: 0.9, z: 0.3 }).geometry(),
+      person(picker).box(0.36, 0.24, 0.3, '#b48a55', {
+        x: (hands.l.x + hands.r.x) / 2,
+        y: hands.l.y - 0.03,
+        z: hands.l.z + 0.06,
+      }),
       {
         ...stand,
         y: terrainHeight(stand.x, stand.z),

@@ -94,7 +94,7 @@
     "gap-under at 1043.2, 78.0, -2594.2": "the end plank, sill or log of the deck, lying over a bank that falls away, as on a real bridge"
   },
   "landmark.rockfolk": {
-    "floating at 830.7, 72.8, -832.5": "The climbers and the one holding their rope: two of them hang on the face of a tower of the town, which is drawn as part of its district (rocks-town), and the rope and the bolt it hangs from are fixed to the rock too, so they touch nothing in this landmark.",
+    "floating at 830.8, 72.7, -832.3": "The climbers and the one holding their rope: two of them hang on the face of a tower of the town, which is drawn as part of its district (rocks-town), and the rope and the bolt it hangs from are fixed to the rock too, so they touch nothing in this landmark.",
     "floating at 819.1, 83.4, -834.3": "The rope bridge between two tower tops, high over the street: its ends are fixed to towers that are drawn as part of the town's district (rocks-town), not to anything in this landmark."
   },
   "landmark.oldtunnel": {
@@ -153,6 +153,9 @@
     "gap-under at -658.2, 44.5, 1034.8": "The jetty's planks and the beams under them, out over the bank where it falls away to the water: they rest on the piles.",
     "gap-under at -658.9, 44.5, 1035.5": "The jetty's planks and the beams under them, out over the bank where it falls away to the water: they rest on the piles.",
     "flicker at -656.3, 44.2, 1034.9": "The end of one of the punt's boards and the board beside it lie in one face for a finger's width."
+  },
+  "landmark.sawmill": {
+    "sinks at -622.2, 47.2, 866.4": "The forklift with the bundle of planks on its forks: it moves, so what the car bumps into goes with it (see colliders in sawmill.js) rather than standing where it was built."
   },
   "landmark.critter-falcons": {
     "floating at 957.1, 75.4, -929.8": "The falcon's ledge, its nest of sticks and the falcon sitting by it, high on the face of a tower of the rock by the falls: the tower is drawn as part of its district, not by this landmark, so they touch nothing here."
@@ -513,9 +516,6 @@
   "landmark.footfarm": {
     "sinks at -965.6, 50.0, 729.0": "found when the checks first reached this place: not looked at yet"
   },
-  "landmark.sawmill": {
-    "sinks at -622.2, 47.2, 866.4": "found when the checks first reached this place: not looked at yet"
-  },
   "landmark.footorchard": {
     "floating at -885.3, 60.4, 1210.6": "found when the checks first reached this place: not looked at yet",
     "floating at -937.0, 64.0, 1267.1": "found when the checks first reached this place: not looked at yet",
@@ -531,7 +531,6 @@
     "floating at -1037.9, 82.5, 993.3": "found when the checks first reached this place: not looked at yet",
     "floating at -1037.8, 86.0, 993.3": "found when the checks first reached this place: not looked at yet",
     "gap-under at -992.7, 70.0, 1035.4": "found when the checks first reached this place: not looked at yet",
-    "flicker at -1055.8, 96.8, 994.0": "found when the checks first reached this place: not looked at yet",
     "sinks at -992.7, 70.0, 1035.4": "found when the checks first reached this place: not looked at yet"
   },
   "landmark.footwheat": {

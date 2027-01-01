@@ -865,7 +865,7 @@ function* landmarkSlices(
       if (due(near.beckfalls)) beckFalls.update(time);
       if (due(near.rockfalls)) rockFalls.update(time);
       if (due(near.rockfolk)) rockFolk.update(time);
-      if (due(near.rockcamp)) rockCamp.update(owed, night, fed);
+      if (due(near.rockcamp)) rockCamp.update(owed, night, fed, player);
       if (due(near.rockbeach)) rockBeach.update(owed);
       if (due(near.sandpit)) sandPit.update(owed, night);
       if (due(near.quarry)) quarry.update(owed, night, player);
@@ -897,7 +897,7 @@ function* landmarkSlices(
         night,
         drawn: near.foottrain.near && (!player || footTrain.distanceTo(player) < 450),
       });
-      if (due(near.footstation)) footStation.update(owed, night, footTrain);
+      if (due(near.footstation)) footStation.update(owed, night, footTrain, player);
       footCrossings.forEach((footCrossing, k) => {
         if (near[`footcrossing-${k}`].near) footCrossing.update(dt, footTrain.crossingClosed(k), cover);
       });
@@ -936,7 +936,7 @@ function* landmarkSlices(
       if (due(near.newtownstreets)) newtownStreets.update?.(night);
       if (due(near.newtownhouses)) newtownHouses.update?.(time, night, player);
       if (due(near.newtownsites)) newtownSites.update?.(owed, night);
-      if (due(near.newtownstation)) newtownStation.update?.(owed, night);
+      if (due(near.newtownstation)) newtownStation.update?.(owed, night, player);
       if (due(near.beachshore)) beachShore.update?.(owed);
       if (due(near.beachlight)) beachLight.update?.(owed, night);
       if (due(near.beachcamp)) beachCamp.update?.(owed, night, player);
@@ -955,9 +955,9 @@ function* landmarkSlices(
       if (due(near.arcticwild)) arcticWild.update?.(time, owed, player);
       if (due(near.mtnhut)) mtnHut.update(owed, night, player);
       if (due(near.mtnrefuge)) mtnRefuge.update(owed, night);
-      if (due(near.mtnlift)) mtnLift.update(owed, night);
+      if (due(near.mtnlift)) mtnLift.update(owed, night, player);
       if (due(near.mtnsummit)) mtnSummit.update(owed, night);
-      if (due(near.mtnclimb)) mtnClimb.update(owed);
+      if (due(near.mtnclimb)) mtnClimb.update(owed, player);
       if (due(near.mtnlake)) mtnLake.update(owed, player);
       if (due(near.mtnway)) mtnWay.update(owed, night);
       if (due(near.mtnwild)) mtnWild.update(owed, player);

@@ -139,7 +139,7 @@ const SHARED = [
 const ONLY_WORDS = {
   eagle: ['alpine.js', 'gorgecritters.js', 'landmarks/alpinewild.js', 'layout.js', 'wildlife.js'],
   heron: ['critterparts.js', 'critters.js', 'gorge.js', 'gorgecritters.js', 'layout.js'],
-  kite: ['landmarks/footlookout.js', 'landmarks/rockbeach.js', 'layout.js'],
+  kite: ['landmarks/footlookout.js', 'landmarks/rockbeach.js', 'layout.js', 'people.js'],
 };
 
 test("a land's own models are asked for in its own files, by name, and nowhere else", async () => {
