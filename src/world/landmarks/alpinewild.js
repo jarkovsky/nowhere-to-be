@@ -13,7 +13,6 @@ import { animalKit, createFlock as createModelled } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
 import { KINDS, modelledHerd } from '../herds.js';
 import { eagle } from '../wildlife.js';
-import { createRig, pose } from './rig.js';
 import { ALPINE_WILD, chamoisLedge } from '../alpine.js';
 
 /** Animals further than this from the car aren't drawn or moved; the eagle, high and large, further. */
@@ -40,28 +39,21 @@ const instanced = (group, build, count, bounds, name) => {
  * A herd of the kind called `kindName` in herds.js on its own ground, posed as the herds there are: `spot()` gives a
  * place to graze, `refuge(animal, from)` where to run to when frightened from (x, z), and `keep(animal)`
  * holds it to its ground. They lift their heads and turn to look at a car `watch` metres off, and run
- * from one `shy` metres off, and are drawn from `seen` metres. It yields between its meshes, so it can be built a slice at a time
- * (see core/slices.js).
+ * from one `shy` metres off, and are drawn from `seen` metres.
  */
-export function* createFlock(
+export function createFlock(
   group,
   kindName,
   { name, count, young = 0, home, radius, spot, refuge, keep, height, random, watch, shy, seen = SEEN },
 ) {
   const kind = KINDS[kindName];
-  // Drawn from its model, or from blocks if that can't be had.
-  const modelled = modelledHerd(group, kindName, { count, young, seed: Math.round(home.x * 7 + home.z * 13) + count });
-  const meshes = {};
-  if (modelled) {
-    for (const mesh of modelled.flock.meshes) mesh.name = name;
-    modelled.flock.hide();
-  } else {
-    const bounds = new THREE.Sphere(new THREE.Vector3(home.x, height(home.x, home.z), home.z), radius * 1.6 + 6);
-    for (const [part, each] of Object.entries({ body: 1, head: 1, leg: 4 })) {
-      meshes[part] = instanced(group, kind[part], count * each, bounds, `${name}-${part}`);
-      yield 'flock';
-    }
-  }
+  const { kit, flock, drawn, size } = modelledHerd(group, kindName, {
+    count,
+    young,
+    seed: Math.round(home.x * 7 + home.z * 13) + count,
+  });
+  for (const mesh of flock.meshes) mesh.name = name;
+  flock.hide();
   const animals = Array.from({ length: count }, (_, i) => ({
     ...spot(),
     heading: random() * Math.PI * 2,
@@ -69,35 +61,15 @@ export function* createFlock(
     speed: 0,
     pace: 0,
     rest: random() * 8,
-    stride: random() * 10,
-    nod: kind.graze,
+    nod: kit.graze,
     look: 0,
     fleeing: false,
     scale: i < young ? 0.6 : 0.9 + random() * 0.2,
   }));
-  modelled?.drawn.forEach((drawn, i) => {
-    const scale = modelled.size(animals[i].scale * (kind.size ?? 1));
-    Object.assign(drawn, { scale, ground: height });
-  });
-  /** How far apart the middles of two of them stay: nearly the length of one, for those of a known length. */
-  const room = (a, b) => {
-    if (!modelled) return (a.scale + b.scale) * kind.feet[0] * 1.5;
-    const { fore, hind } = modelled.kit.span;
-    return modelled.size(((a.scale + b.scale) / 2) * (kind.size ?? 1)) * (fore + hind) * 0.85;
-  };
-  const root = new THREE.Object3D();
-  root.rotation.order = 'YZX';
-  const neck = new THREE.Object3D();
-  neck.position.set(kind.neck[0], kind.neck[1], 0);
-  neck.rotation.order = 'YZX';
-  const hips = [-1, 1].flatMap(x =>
-    [-1, 1].map(z => {
-      const hip = new THREE.Object3D();
-      hip.position.set(x * kind.feet[0], kind.hip, z * kind.feet[1]);
-      return hip;
-    }),
-  );
-  root.add(neck, ...hips);
+  const sizeOf = animal => size(animal.scale * (kind.size ?? 1));
+  drawn.forEach((one, i) => Object.assign(one, { scale: sizeOf(animals[i]), ground: height }));
+  /** How far apart the middles of two of them stay: nearly the length of one. */
+  const room = (a, b) => ((sizeOf(a) + sizeOf(b)) / 2) * (kit.span.fore + kit.span.hind) * 0.85;
 
   const frighten = (x, z) => {
     for (const animal of animals) {
@@ -108,48 +80,6 @@ export function* createFlock(
     }
   };
 
-  function pose3(animal, i) {
-    const y = height(animal.x, animal.z);
-    // Leaning with the ground under it, nose up the slope or down.
-    const [c, s] = [Math.cos(animal.heading), -Math.sin(animal.heading)];
-    const pitch = Math.atan2(
-      height(animal.x + c * 0.5, animal.z + s * 0.5) - height(animal.x - c * 0.5, animal.z - s * 0.5),
-      1,
-    );
-    const bounding = animal.pace === kind.run && animal.speed > 0.5;
-    const bounce = bounding ? Math.abs(Math.sin(animal.stride)) * 0.3 * animal.scale : 0;
-    root.position.set(animal.x, y + bounce, animal.z);
-    root.rotation.set(0, animal.heading, clamp(pitch, -0.5, 0.5) * 0.7);
-    root.scale.setScalar(animal.scale * (kind.size ?? 1));
-    neck.rotation.set(0, animal.look, -animal.nod);
-    const swing = Math.min(0.7, animal.speed * 0.18);
-    hips.forEach((hip, k) => {
-      // Bounding, the hind legs together and the fore legs together; walking, corner to corner.
-      const phase = bounding ? (k < 2 ? 0 : Math.PI) : k === 0 || k === 3 ? 0 : Math.PI;
-      hip.rotation.z = Math.sin(animal.stride + phase) * swing;
-    });
-    root.updateMatrixWorld(true);
-    meshes.body.setMatrixAt(i, root.matrixWorld);
-    meshes.head.setMatrixAt(i, neck.matrixWorld);
-    hips.forEach((hip, k) => meshes.leg.setMatrixAt(i * 4 + k, hip.matrixWorld));
-  }
-
-  const place = (dt = 0, player = null) => {
-    if (modelled) {
-      if (!player) return;
-      const { flock, drawn } = modelled;
-      flock.begin(player);
-      animals.forEach(({ x, z, heading, nod, look, watching }, i) =>
-        flock.place(i, Object.assign(drawn[i], { x, z, heading, nod, look, steady: watching }), dt),
-      );
-      flock.end();
-      return;
-    }
-    animals.forEach((animal, i) => pose3(animal, i));
-    for (const mesh of Object.values(meshes)) mesh.instanceMatrix.needsUpdate = true;
-  };
-  place();
-
   return {
     animals,
     hearHorn(x, z) {
@@ -159,8 +89,7 @@ export function* createFlock(
     },
     update(dt, player) {
       const near = Math.hypot(player.x - home.x, player.z - home.z) < seen + radius;
-      for (const mesh of Object.values(meshes)) mesh.visible = near;
-      if (!near) return modelled?.flock.hide();
+      if (!near) return flock.hide();
       const moving = Math.abs(player.speed ?? 0) > 1;
       const closest = Math.min(...animals.map(a => Math.hypot(a.x - player.x, a.z - player.z)));
       if (moving && closest < shy && !animals.some(a => a.fleeing)) frighten(player.x, player.z);
@@ -198,9 +127,8 @@ export function* createFlock(
         const toward = Math.atan2(-(player.z - animal.z), player.x - animal.x);
         animal.look = damp(animal.look, watching ? clamp(angleDelta(animal.heading, toward), -1, 1) : 0, 3, dt);
         animal.watching = watching;
-        const nod = animal.speed > 0.2 || watching ? -0.15 : (modelled?.kit.graze ?? kind.graze);
+        const nod = animal.speed > 0.2 || watching ? -0.15 : kit.graze;
         animal.nod += (nod - animal.nod) * Math.min(1, dt * 4);
-        animal.stride += (animal.speed / (animal.scale * kind.hip)) * dt * 2.4;
       });
       // Keep a little apart.
       for (let i = 0; i < animals.length; i++) {
@@ -220,7 +148,11 @@ export function* createFlock(
           }
         }
       }
-      place(dt, player);
+      flock.begin(player);
+      animals.forEach(({ x, z, heading, nod, look, watching }, i) =>
+        flock.place(i, Object.assign(drawn[i], { x, z, heading, nod, look, steady: watching }), dt),
+      );
+      flock.end();
     },
   };
 }
@@ -254,23 +186,6 @@ function ptarmigan(p) {
     .box(0.06, 0.08, 0.06, '#e8e2d8', { y: 0.05, z: 0.06 })
     .box(0.06, 0.08, 0.06, '#e8e2d8', { y: 0.05, z: -0.06 });
   return p;
-}
-
-/** The fox's body and its four legs, round their joints, facing +X, for a rig: drawn if its model can't be had. */
-function foxGeometries() {
-  const FUR = '#d0773b';
-  const CREAM = '#efe6d2';
-  const DARK = '#2f2b26';
-  const body = new PartsBuilder({ bevel: ANIMAL_BEVEL })
-    .box(1.0, 0.4, 0.36, FUR, { y: 0.62 })
-    .box(0.38, 0.36, 0.34, FUR, { x: 0.62, y: 0.82 })
-    .box(0.32, 0.18, 0.2, CREAM, { x: 0.86, y: 0.74 })
-    .box(0.07, 0.07, 0.08, DARK, { x: 1.03, y: 0.8 })
-    .box(0.7, 0.22, 0.22, FUR, { x: -0.76, y: 0.7, rz: 0.3 })
-    .box(0.2, 0.2, 0.23, CREAM, { x: -1.1, y: 0.82, rz: 0.3 });
-  for (const z of [-0.1, 0.1]) body.box(0.09, 0.2, 0.09, DARK, { x: 0.6, y: 1.08, z });
-  const leg = new PartsBuilder({ bevel: 0.03 }).box(0.09, 0.48, 0.09, DARK, { y: -0.22 }).geometry();
-  return [body.geometry(), leg, leg, leg, leg];
 }
 
 /** A small creature that sits where it is until a car comes near, then runs off a way and sits again, inside its own ground. */
@@ -358,65 +273,30 @@ function createDarters(group, { name, build, homes, radius, shy, run, zigzag, ho
 
 /** The fox: it walks about its ground with its nose down, stops, and pounces; from a car it trots off. */
 function createFox(group, { x, z, reach }, random) {
-  // Drawn from its model (see animals.js), which walks on its own legs, or built from blocks as a rig.
-  const kit = animalKit('fox');
-  const flock = kit && createModelled(group, kit, 1, { seed: 341 });
+  // Drawn from its model (see animals.js), which walks on its own legs.
+  const flock = createModelled(group, animalKit('fox'), 1, { seed: 341 });
   const drawn = { x, z, heading: 0, scale: FOX_SCALE, nod: 0, lift: 0, pitch: 0, legs: [0.6, 0.6, -0.6, -0.6] };
-  const rig = flock ? null : createRig(foxGeometries(), { reach: { x, y: terrainHeight(x, z), z, radius: reach + 4 } });
-  if (rig) {
-    rig.mesh.name = 'alpine-fox';
-    rig.mesh.visible = false;
-    group.add(rig.mesh);
-  }
-  const fox = { x, z, heading: random() * 6, target: null, speed: 0, stride: 0, pounce: 0, rest: 2, fleeing: false };
+  const fox = { x, z, heading: random() * 6, target: null, speed: 0, pounce: 0, rest: 2, fleeing: false };
   const spot = () => {
     const a = random() * Math.PI * 2;
     const r = Math.sqrt(random()) * reach * 0.9;
     return { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r };
   };
-  const body = new THREE.Matrix4();
   const place = (dt = 0, player = fox) => {
-    const y = terrainHeight(fox.x, fox.z);
     // A pounce: up in an arc and down nose first into the snow.
     const t = fox.pounce > 0 ? 1 - fox.pounce / 0.9 : 0;
     const leap = fox.pounce > 0 ? Math.sin(t * Math.PI) * 0.7 : 0;
     const dive = fox.pounce > 0 ? (t - 0.5) * 1.2 : 0;
-    if (flock) {
-      // It walks with its nose down, and stands listening with its head cocked at the snow.
-      const nod = fox.pounce > 0 ? 0 : fox.fleeing ? -0.05 : fox.target ? 0.4 : 0.2;
-      drawn.nod = damp(drawn.nod, nod, 4, dt);
-      Object.assign(drawn, { x: fox.x, z: fox.z, heading: fox.heading, lift: leap, pitch: -dive });
-      flock.begin(player);
-      flock.place(0, drawn, dt);
-      flock.end();
-      return;
-    }
-    pose({ x: fox.x, y: y + leap, z: fox.z, ry: fox.heading, rz: -dive }, body);
-    rig.set(0, body);
-    const swing = Math.min(0.7, fox.speed * 0.25);
-    [
-      [0.36, 0.12],
-      [0.36, -0.12],
-      [-0.36, 0.12],
-      [-0.36, -0.12],
-    ].forEach(([lx, lz], k) => {
-      const phase = k === 0 || k === 3 ? 0 : Math.PI;
-      rig.set(
-        1 + k,
-        pose({
-          x: lx,
-          y: 0.46,
-          z: lz,
-          rz: Math.sin(fox.stride + phase) * swing + (fox.pounce > 0 ? 0.6 * (k < 2 ? -1 : 1) : 0),
-        }),
-        body,
-      );
-    });
-    rig.flush();
+    // It walks with its nose down, and stands listening with its head cocked at the snow.
+    const nod = fox.pounce > 0 ? 0 : fox.fleeing ? -0.05 : fox.target ? 0.4 : 0.2;
+    drawn.nod = damp(drawn.nod, nod, 4, dt);
+    Object.assign(drawn, { x: fox.x, z: fox.z, heading: fox.heading, lift: leap, pitch: -dive });
+    flock.begin(player);
+    flock.place(0, drawn, dt);
+    flock.end();
   };
   place();
-  rig?.settle();
-  flock?.hide();
+  flock.hide();
   const keep = () => {
     const out = Math.hypot(fox.x - x, fox.z - z);
     if (out > reach) {
@@ -442,8 +322,7 @@ function createFox(group, { x, z, reach }, random) {
     },
     update(dt, player) {
       const near = Math.hypot(player.x - x, player.z - z) < SEEN;
-      if (rig) rig.mesh.visible = near;
-      if (!near) return flock?.hide();
+      if (!near) return flock.hide();
       if (!fox.fleeing && Math.hypot(fox.x - player.x, fox.z - player.z) < 22 && Math.abs(player.speed ?? 0) > 1) {
         frighten(player.x, player.z);
       }
@@ -473,7 +352,6 @@ function createFox(group, { x, z, reach }, random) {
       }
       fox.x += Math.cos(fox.heading) * fox.speed * dt;
       fox.z -= Math.sin(fox.heading) * fox.speed * dt;
-      fox.stride += fox.speed * dt * 5;
       keep();
       place(dt, player);
     },
@@ -531,7 +409,7 @@ export function* alpineWildSlices(group) {
     const r = Math.sqrt(random()) * ibex.radius * 0.8;
     return { x: ibex.x + Math.cos(a) * r, z: ibex.z + Math.sin(a) * r };
   };
-  const herd = yield* createFlock(group, 'ibex', {
+  const herd = createFlock(group, 'ibex', {
     name: 'alpine-ibex',
     count: ibex.count,
     young: ibex.young,
@@ -563,7 +441,7 @@ export function* alpineWildSlices(group) {
   const onLedge = t => ({ x: ledge.x + along.x * t, z: ledge.z + along.z * t });
   const half = ledge.length / 2 - 0.6;
   const ledgeT = animal => (animal.x - ledge.x) * along.x + (animal.z - ledge.z) * along.z;
-  const flock = yield* createFlock(group, 'chamois', {
+  const flock = createFlock(group, 'chamois', {
     name: 'alpine-chamois',
     count: chamois.count,
     home: ledge,

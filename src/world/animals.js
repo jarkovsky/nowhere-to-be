@@ -868,20 +868,9 @@ function pose(kit, stance, at, dt, random, far = false, ground = terrainHeight) 
   kit.spares.forEach(({ name, on }, i) => posed.spare[i].copy(at.hide?.includes(name) ? NOWHERE : posed[on]));
 }
 
-/**
- * What stands in for an animal built from blocks when its kind is drawn from a model: the
- * handles its routine moves (its `root`, and the `body`, `head` and `legs` that turn on it),
- * with nothing of their own to draw, and `drawn`, what the model is told of it (see pose).
- */
+/** An animal as its routine has it: its `root`, which the routine moves, and `drawn`, what the model is told of it (see pose). */
 export function standIn() {
-  const handle = () => new THREE.Group();
-  return {
-    root: handle(),
-    body: handle(),
-    head: handle(),
-    legs: [0, 1, 2, 3].map(handle),
-    drawn: { x: 0, z: 0, heading: 0, nod: 0 },
-  };
+  return { root: new THREE.Group(), drawn: { x: 0, z: 0, heading: 0, nod: 0 } };
 }
 
 // --- A flock ----------------------------------------------------------------------------------

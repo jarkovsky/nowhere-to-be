@@ -5,38 +5,18 @@
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
 import { FJORD, LOFOTEN, LOFOTEN_QUAY } from './layout.js';
-import { ANIMAL_BEVEL, PartsBuilder } from './build.js';
 import { critterMaterial, wholeModel } from './critterparts.js';
 
-const BLACK = '#1f2227';
-const WHITE = '#f3f2ec';
 /** How long one surfacing lasts, in seconds, and how far along the water it goes. */
 const ROLL = 5;
 const SPEED = 3.2;
 /** The pod doesn't surface unless the player is within this far of the bay's middle. */
 const AWAKE = 520;
 
-/** An orca's shape, nose to +X, with its back at y = 0.55 above its middle: from its model, or from blocks if that can't be had. */
-function orcaGeometry() {
-  const modelled = wholeModel('orca', -0.7);
-  if (modelled) return modelled;
-  const parts = new PartsBuilder({ bevel: ANIMAL_BEVEL })
-    .box(3.4, 1.15, 1.1, BLACK)
-    .box(1.3, 0.95, 0.95, BLACK, { x: 2.1, y: -0.08 })
-    .box(1.8, 0.62, 0.52, BLACK, { x: -2.5, y: 0.04 })
-    .box(0.5, 0.12, 1.9, BLACK, { x: -3.55, y: 0.05 })
-    .box(2.3, 0.06, 0.78, WHITE, { x: 0.3, y: -0.55 })
-    .box(0.22, 1.1, 0.7, BLACK, { x: -0.2, y: 0.95, rz: 0.22 });
-  for (const side of [-1, 1]) {
-    parts.box(0.55, 0.2, 0.05, WHITE, { x: 2.05, y: 0.16, z: side * 0.49 });
-    parts.box(1, 0.1, 0.5, BLACK, { x: 1.3, y: -0.5, z: side * 0.75, rx: side * 0.4 });
-  }
-  return parts.geometry();
-}
-
 export function createOrcas(scene) {
   const random = createRandom(4431);
-  const geometry = orcaGeometry();
+  // Nose to +X, with its back at y = 0.55 above its middle.
+  const geometry = wholeModel('orca', -0.7);
   const pod = [1, 0.58, 0.8].map((size, i) => {
     const root = new THREE.Group();
     root.add(new THREE.Mesh(geometry, critterMaterial(geometry)));

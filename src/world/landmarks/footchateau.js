@@ -591,7 +591,6 @@ export function* footChateauSlices(group, obstacles) {
       },
     ],
     hen: peacockGeometry(),
-    rooster: null,
     seed: 9043,
   });
   // The peacocks are put where they start, with nobody near enough to frighten them, for the chateau's reach to be measured from.

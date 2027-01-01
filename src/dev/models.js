@@ -48,10 +48,7 @@ import { dumpTruck, excavator, grader, roller, skidSteer } from '../world/landma
 import { workMachine } from '../world/landmarks/workmodels.js';
 import { buildTractor } from '../world/mudhole.js';
 import { buildStuckLorry } from '../world/stucklorry.js';
-import { cow, deer, duck, eagle, fish, fox, rabbit, sheep } from '../world/wildlife.js';
-import { wolf } from '../world/wolves.js';
-import { KINDS } from '../world/herds.js';
-import { chickenGeometry } from '../world/chickens.js';
+import { eagle, fish } from '../world/wildlife.js';
 import { CRITTER_MODELS } from '../world/critterparts.js';
 import {
   birchGeometry,
@@ -72,7 +69,7 @@ import {
   saguaroGeometry,
 } from '../world/desertplants.js';
 import { tumbleweedGeometry } from '../world/landmarks/desert.js';
-import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial, vertexColorMaterial } from '../world/build.js';
+import { PartsBuilder, smoothColorMaterial, vertexColorMaterial } from '../world/build.js';
 import { foliageMaterial } from '../world/detail.js';
 import { everyLandPack } from '../world/landpacks.js';
 import { model, modelNames } from '../world/models.js';
@@ -130,28 +127,6 @@ function plant(geometry, tint, material = vertexColorMaterial) {
   mesh.setMatrixAt(0, new THREE.Matrix4());
   if (tint) mesh.setColorAt(0, new THREE.Color(tint));
   return mesh;
-}
-
-/** One animal from a herd, standing: its body, its head on its neck and a leg at each hip. */
-function herdAnimal(kind) {
-  const spec = KINDS[kind];
-  const root = new THREE.Group();
-  const piece = build =>
-    new THREE.Mesh(build(new PartsBuilder({ bevel: ANIMAL_BEVEL })).geometry(), vertexColorMaterial);
-  root.add(piece(spec.body));
-  const head = piece(spec.head);
-  head.position.set(spec.neck[0], spec.neck[1], 0);
-  root.add(head);
-  for (const x of [-1, 1]) {
-    for (const z of [-1, 1]) {
-      const leg = piece(spec.leg);
-      leg.position.set(x * spec.feet[0], spec.hip, z * spec.feet[1]);
-      root.add(leg);
-    }
-  }
-  // Herd animals face +X; turn them to face -Z like everything else here.
-  root.rotation.y = Math.PI / 2;
-  return root;
 }
 
 /** Wraps a model built facing +X so it faces -Z. */
@@ -567,23 +542,8 @@ export const MODELS = [
   },
   { id: 'discover.skidder', name: 'Skidder', group: 'Places to discover', create: () => facingBack(skidderModel()) },
   ...[
-    ['deer', 'Deer', () => turned(deer().root)],
-    ['sheep', 'Sheep', () => turned(sheep().root)],
-    ['cow', 'Cow', () => turned(cow().root)],
-    ['fox', 'Fox', () => turned(fox().root)],
-    ['rabbit', 'Rabbit', () => turned(rabbit().root)],
-    ['duck', 'Duck', () => turned(duck(1).root)],
     ['eagle', 'Eagle', () => turned(eagle())],
     ['fish', 'Fish', () => turned(fish())],
-    ['wolf', 'Wolf', () => turned(wolf(1).root)],
-    ['hen', 'Hen', () => turned(new THREE.Mesh(chickenGeometry('#f1ece0', false), vertexColorMaterial))],
-    ['rooster', 'Rooster', () => turned(new THREE.Mesh(chickenGeometry('#b5653a', true), vertexColorMaterial))],
-    // The herds have a deer and a sheep of their own, besides the ones that roam on their own.
-    ...Object.keys(KINDS).map(kind => [
-      `herd.${kind}`,
-      `${kind[0].toUpperCase() + kind.slice(1)} (in a herd)`,
-      () => herdAnimal(kind),
-    ]),
     ...CRITTER_MODELS.map(([id, name, create]) => [id, name, () => turned(create())]),
   ].map(([id, name, create]) => ({ id: `animal.${id}`, name, group: 'Animals', create })),
   ...[

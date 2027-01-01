@@ -1,6 +1,5 @@
-// The traffic's vehicles that are models made in Blender (see modelled.js for the garage's): what
-// createVehicle in traffic.js builds each of them from, read out of its file. Each function that
-// builds a traveller in code asks here first, and builds it where there is no model of it.
+// The traffic's vehicles (see modelled.js for the garage's): what createVehicle in traffic.js
+// builds each of them from, read out of its model.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { whole } from '../core/slices.js';
@@ -58,7 +57,7 @@ function carry(found, load, paint, parts, far) {
 
 /**
  * The model in the file called `file` as a traveller, standing on the ground with its middle over
- * the origin, or null if there is no such model. Its panels left white take `paint`. `without`
+ * the origin. Its panels left white take `paint`. `without`
  * lists what of it is left off, `amber` has its amber lamps turn slowly instead of staying dark,
  * and `trailer` is what it pulls, as trailerModel gives it. `bonnet` says where one that breaks
  * down opens its bonnet (see world/breakdown.js), from its middle. `carrying` is another file's
@@ -72,7 +71,6 @@ export function* travellerSlices(
   { paint = null, without = [], amber = false, trailer = null, bonnet = null, carrying = null } = {},
 ) {
   const found = fileOf(file);
-  if (!found) return null;
   const nodes = BODY.filter(name => !without.includes(name) && !(amber && name === 'lamp.amber'))
     .map(name => found.node(name))
     .filter(Boolean);
@@ -127,7 +125,6 @@ export function* travellerSlices(
   yield 'traveller';
   return {
     parts,
-    plated: true,
     glass,
     far: far.geometry(),
     wheelsAt,
@@ -154,10 +151,9 @@ function centreOf(shape) {
   return shape.boundingBox.getCenter(new THREE.Vector3()).toArray();
 }
 
-/** The one-axled trailer in the file called `file`, its axle over the origin, or null if there is no such model. */
+/** The one-axled trailer in the file called `file`, its axle over the origin. */
 export function trailerModel(file) {
   const found = fileOf(file);
-  if (!found) return null;
   const parts = new PartsBuilder({ bevel: BEVEL });
   for (const name of BODY) {
     const node = found.node(name);
@@ -176,7 +172,6 @@ export function trailerModel(file) {
   }
   return {
     parts,
-    plated: true,
     far: far.geometry(),
     wheelShapes: wheels.map(node => node.geometry),
     wheelX: Math.abs(hub.x),

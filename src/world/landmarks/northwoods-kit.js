@@ -2,7 +2,7 @@
 // fire that can be lit, and a troop of animals of one kind drawn in three calls however many there are.
 import * as THREE from 'three';
 import { clamp } from '../../core/math.js';
-import { ANIMAL_BEVEL, PartsBuilder, flatMaterial } from '../build.js';
+import { flatMaterial } from '../build.js';
 import { pulled } from '../dots.js';
 import { terrainHeight } from '../terrain.js';
 
@@ -123,57 +123,3 @@ export function addFire(group, x, y, z) {
 /** What the animals are painted with: lighter than other things, so that a dark coat still shows its shape in the shade. */
 const coat = flatMaterial('#ffffff', { vertexColors: true });
 coat.color.setScalar(1.5);
-
-/**
- * `count` animals of one `kind` (as in KINDS in herds.js: their body, head and leg, facing +X, and where
- * the head and the legs are hung), in three calls. They keep within `reach` metres of `middle`.
- * `pose(i, { x, y, z, heading, scale, nod, look, stride, pace })` sets one: `nod` lowers its head,
- * `look` turns it, its legs swing `pace` far at `stride`, and it sits up by `sits` radians. `flush()`
- * sends them all.
- */
-export function createTroop(group, kind, count, { x, z }, reach) {
-  const about = new THREE.Sphere(new THREE.Vector3(x, terrainHeight(x, z), z), reach);
-  const [bodies, heads, legs] = [
-    [kind.body, count],
-    [kind.head, count],
-    [kind.leg, count * 4],
-  ].map(([build, n]) => {
-    const mesh = new THREE.InstancedMesh(build(new PartsBuilder({ bevel: ANIMAL_BEVEL })).geometry(), coat, n);
-    mesh.castShadow = true;
-    mesh.boundingSphere = about;
-    group.add(mesh);
-    return mesh;
-  });
-  const root = new THREE.Object3D();
-  const neck = new THREE.Object3D();
-  neck.position.set(kind.neck[0], kind.neck[1], 0);
-  neck.rotation.order = 'YZX';
-  const hips = [-1, 1].flatMap(along =>
-    [-1, 1].map(side => {
-      const hip = new THREE.Object3D();
-      hip.position.set(along * kind.feet[0], kind.hip, side * kind.feet[1]);
-      return hip;
-    }),
-  );
-  root.add(neck, ...hips);
-  return {
-    pose(i, { x: px, y, z: pz, heading, scale = 1, nod = 0, look = 0, stride = 0, pace = 0, sits = 0 }) {
-      root.position.set(px, y + Math.abs(Math.sin(stride)) * 0.05 * pace * scale, pz);
-      root.rotation.set(0, heading, sits, 'YZX');
-      root.scale.setScalar(scale);
-      neck.rotation.set(0, look, -nod);
-      hips.forEach((hip, k) => {
-        const swing = Math.sin(stride + (k === 0 || k === 3 ? 0 : Math.PI)) * 0.5 * pace;
-        // Sitting, its front legs stay upright and its hind ones go out before it.
-        hip.rotation.z = swing - sits + (k < 2 && sits ? 1.15 : 0);
-      });
-      root.updateMatrixWorld(true);
-      bodies.setMatrixAt(i, root.matrixWorld);
-      heads.setMatrixAt(i, neck.matrixWorld);
-      hips.forEach((hip, k) => legs.setMatrixAt(i * 4 + k, hip.matrixWorld));
-    },
-    flush() {
-      for (const mesh of [bodies, heads, legs]) mesh.instanceMatrix.needsUpdate = true;
-    },
-  };
-}
