@@ -299,9 +299,12 @@ test('the animals live by the sea: waders keep ahead of the water and fly from a
   landmarks.show(camera);
   const box = new THREE.Box3();
   const corner = new THREE.Vector3();
+  /** All of them as they stand, looked at once for each time they are moved. */
+  let stood = null;
   /** Where the feet of the `i`th of them are. */
   const at = i => {
-    const { position } = waders.geometry.attributes;
+    stood ??= waders.userData.asItStands();
+    const { position } = stood.attributes;
     const each = position.count / COUNT;
     box.makeEmpty();
     waders.updateWorldMatrix(true, false);
@@ -309,7 +312,10 @@ test('the animals live by the sea: waders keep ahead of the water and fly from a
       box.expandByPoint(corner.fromBufferAttribute(position, k).applyMatrix4(waders.matrixWorld));
     return box.getCenter(new THREE.Vector3()).setY(box.min.y);
   };
-  const update = player => landmarks.update(1 / 30, 0, { player });
+  const update = player => {
+    landmarks.update(1 / 30, 0, { player });
+    stood = null;
+  };
   for (let i = 0; i < 30 * 40; i++) {
     update({ x: 1400, z: 1128, speed: 0 });
     if (i < 300) continue;
@@ -353,7 +359,8 @@ test('nothing that moves is ever missing or still while it is in view', () => {
       leapt ||= mesh.parent.name === 'dolphin';
       if (!mesh.isInstancedMesh) {
         // One whose pieces turn on each other: every corner of them.
-        const { boundingSphere, attributes } = mesh.geometry;
+        const { boundingSphere } = mesh.geometry;
+        const { attributes } = mesh.userData.asItStands();
         mesh.updateWorldMatrix(true, false);
         for (let i = 0; i < attributes.position.count; i++) {
           corner.fromBufferAttribute(attributes.position, i);

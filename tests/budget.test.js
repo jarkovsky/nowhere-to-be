@@ -319,7 +319,8 @@ function drivePast(name, metres) {
  * thousands of triangles of the fullest view, and of what goes into the shadow maps in a frame, `shaded`, and in the worst one,
  * `atOnce`. `most` is a town seen for the first time by someone who was put down before it: one who drives there has had it
  * sent ahead, a little in each frame (see ahead.test.js). They are what the routes take now and a tenth more:
- * bring them down when something is made cheaper, and think twice before putting one up.
+ * bring them down when something is made cheaper, and think twice before putting one up. The textures with the
+ * joints of what moves are counted among what is sent and among the refills.
  */
 const LIMITS = {
   valley: { sent: 23.4, most: 4.2, refills: 3700, calls: 240, triangles: 825, shaded: 46, atOnce: 162 },
