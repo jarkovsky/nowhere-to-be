@@ -99,7 +99,6 @@
     "src/world/landmarks/swampsites.js": 61,
     "src/world/landmarks/swampwild.js": 9,
     "src/world/landmarks/tower.js": 19,
-    "src/world/landmarks/village.js": 35,
     "src/world/landmarks/wayside.js": 52,
     "src/world/landmarks/windmill.js": 20,
     "src/world/landmarks/windsock.js": 5,
@@ -321,6 +320,10 @@
     "src/world/landmarks/vallavik.js": {
       "shapes": 31,
       "why": "the mountain is land; the linings, the lamps and the roundabout are things"
+    },
+    "src/world/landmarks/village.js": {
+      "shapes": 34,
+      "why": "the pond's water and the flat stones set round it are land; the fire station and what stands round it are things"
     },
     "src/world/mudhole.js": {
       "shapes": 18,

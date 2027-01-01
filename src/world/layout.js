@@ -5320,8 +5320,13 @@ export const VILLAGE = (() => {
    * `x1` along the road, `z0` behind the house to `z1` at the fence by the road. The plot's middle is 15 m from
    * the road and is never moved: the trees and rocks of the whole valley are dealt round those points (CLEARINGS
    * in placing.js) and on the ground levelled round them (PADS), and moving one deals them all again.
+   *
+   * Its `yard` is what stands on the plot besides (see landmarks/villageyards.js): the `fence` along the road in
+   * that stain, with its `gate` about so far along the plot, before the door; over the well a pump or a ring of
+   * stone, `water`, as [which model, along the plot, out towards the road, turned by]; and a `bench` by the wall
+   * where the house has none of its own, as [across, out, turned by] in the house's frame as it is built.
    */
-  const house = (along, side, kind, walls, roof, [x0, x1], { turn = 0, shift = 0, mirrored = false } = {}) => {
+  const house = (along, side, kind, walls, roof, [x0, x1], { turn = 0, shift = 0, mirrored = false, yard } = {}) => {
     const middle = place(along, side);
     return {
       ...inFrame(middle, shift, 0),
@@ -5332,23 +5337,58 @@ export const VILLAGE = (() => {
       mirrored,
       solid: SOLID[kind].map(([x, ...rest]) => [mirrored ? -x : x, ...rest]),
       plot: { ...middle, x0, x1, z0: -11, z1: 9.6 },
+      yard,
     };
   };
+  /** The stains of the fences: dark and fresh, bare and gone grey, and two browns between. */
+  const [DARK, BARE, BROWN, UMBER] = ['#55402f', '#8f8373', '#6f5b49', '#5e4433'];
   return {
     // No two neighbours are the same house, nor two that face each other across the road. The street climbs
     // steeply: where the road lies well below the houses the long house stands along it, and each pair of
     // neighbours has the narrow gable house or a wide gap, for the bank between their two levels. Each plot ends
     // halfway to the next house's wall. The third stands beside the fire station's lawn, which takes the far side
-    // of what would be its plot, and a great rock lies in the lower corner of the fourth's.
+    // of what would be its plot, and a great rock lies in the lower corner of the fourth's. No two neighbours'
+    // yards are alike either: the pump or the well and the bench stand where that yard's ground is level.
     houses: [
-      house(-62, 15, 'eaveshouse', '#efe3c6', '#a5503c', [-12.5, 11.5]),
-      house(-40, 15, 'gablehouse', '#f1ede2', '#55524f', [-10.5, 8.9], { turn: 0.05 }),
-      house(52, 15, 'gablehouse', '#ecd58a', '#6f4f3d', [-11.5, 5.6], { turn: -0.04, shift: -2 }),
-      house(74, 15, 'hiphouse', '#dfe5e3', '#b05f45', [-13.5, 10], { turn: 0.06, mirrored: true }),
-      house(-54, -15, 'gablehouse', '#e9cf9a', '#8a4a3a', [-10.3, 10.4], { turn: -0.06, shift: -1.5, mirrored: true }),
-      house(-32, -15, 'eaveshouse', '#cdd7ba', '#b05f45', [-11.8, 13], { turn: 0.03, shift: 2 }),
-      house(32, -15, 'eaveshouse', '#e8cdb9', '#6f6b63', [-14.5, 8.8], { turn: -0.05, shift: -3.5, mirrored: true }),
-      house(54, -15, 'hiphouse', '#f0e2b6', '#8a4a3a', [-13.4, 9.5], { turn: 0.07, shift: -2 }),
+      house(-62, 15, 'eaveshouse', '#efe3c6', '#a5503c', [-12.5, 11.5], {
+        yard: { fence: DARK, gate: 1.5, water: ['handpump', 5, 6.3, -0.6] },
+      }),
+      house(-40, 15, 'gablehouse', '#f1ede2', '#55524f', [-10.5, 8.9], {
+        turn: 0.05,
+        yard: { fence: BARE, gate: -4.7, water: ['stonewell', 5.9, -3.4, 2.2], bench: [-1.3, 5.9, 0] },
+      }),
+      house(52, 15, 'gablehouse', '#ecd58a', '#6f4f3d', [-11.5, 5.6], {
+        turn: -0.04,
+        shift: -2,
+        yard: { fence: BROWN, gate: -6.7, water: ['handpump', 3.7, 3.4, 0.4], bench: [4.2, 0, Math.PI / 2] },
+      }),
+      house(74, 15, 'hiphouse', '#dfe5e3', '#b05f45', [-13.5, 10], {
+        turn: 0.06,
+        mirrored: true,
+        yard: { fence: UMBER, gate: 5.4, water: ['stonewell', -6.9, 2.6, 0.9], bench: [1.4, 6.4, 0] },
+      }),
+      house(-54, -15, 'gablehouse', '#e9cf9a', '#8a4a3a', [-10.3, 10.4], {
+        turn: -0.06,
+        shift: -1.5,
+        mirrored: true,
+        yard: { fence: BARE, gate: 3.2, water: ['stonewell', 5.9, 0, -1.2], bench: [-4.2, 0, -Math.PI / 2] },
+      }),
+      house(-32, -15, 'eaveshouse', '#cdd7ba', '#b05f45', [-11.8, 13], {
+        turn: 0.03,
+        shift: 2,
+        yard: { fence: DARK, gate: 3.6, water: ['handpump', -7.5, 1.5, 1.8] },
+      }),
+      house(32, -15, 'eaveshouse', '#e8cdb9', '#6f6b63', [-14.5, 8.8], {
+        turn: -0.05,
+        shift: -3.5,
+        mirrored: true,
+        yard: { fence: BROWN, gate: -5.1, water: ['stonewell', 5.9, -0.8, -2] },
+      }),
+      house(54, -15, 'hiphouse', '#f0e2b6', '#8a4a3a', [-13.4, 9.5], {
+        turn: 0.07,
+        shift: -2,
+        yard: { fence: UMBER, gate: -7.1, water: ['handpump', 4.4, 1.9, -0.3], bench: [-1.3, 6.4, 0] },
+      }),
     ],
     // Modelled on the one in Kostelec nad Orlicí, with what stands round it there: the building between `left`, `right`,
     // `front` and `back` with its wing along the right-hand side of the yard, and behind them the school and the flats.

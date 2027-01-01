@@ -2024,6 +2024,19 @@
         { "name": "walls", "parent": null, "triangles": 1024 }
       ]
     },
+    "handpump": {
+      "kind": "prop",
+      "source": "aee7439fededd670",
+      "file": "d9d2c7b40df53126",
+      "blender": "5.2.1",
+      "bytes": 26576,
+      "triangles": 390,
+      "far": 42,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 390 },
+        { "name": "far", "parent": null, "triangles": 42 }
+      ]
+    },
     "hangar": {
       "kind": "prop",
       "source": "6a9d83dcbef9c085",
@@ -3343,6 +3356,23 @@
         { "name": "short", "parent": null, "triangles": 580 }
       ]
     },
+    "picketfence": {
+      "kind": "prop",
+      "source": "33ca82760e5de9e8",
+      "file": "812f1ba2a27369d8",
+      "blender": "5.2.1",
+      "bytes": 27440,
+      "triangles": 216,
+      "far": 12,
+      "nodes": [
+        { "name": "bay", "parent": null, "triangles": 72 },
+        { "name": "far", "parent": null, "triangles": 12 },
+        { "name": "gate", "parent": null, "triangles": 54 },
+        { "name": "latch", "parent": null, "triangles": 36 },
+        { "name": "post", "parent": null, "triangles": 12 },
+        { "name": "short", "parent": null, "triangles": 42 }
+      ]
+    },
     "pickup": {
       "kind": "garage",
       "source": "d17076b66bdcd473",
@@ -4445,6 +4475,19 @@
         { "name": "wheel.mr", "parent": null, "triangles": 372 },
         { "name": "wheel.rl", "parent": null, "triangles": 372 },
         { "name": "wheel.rr", "parent": null, "triangles": 372 }
+      ]
+    },
+    "stonewell": {
+      "kind": "prop",
+      "source": "8aeade792d3b091c",
+      "file": "c819d72b4a772dde",
+      "blender": "5.2.1",
+      "bytes": 30152,
+      "triangles": 404,
+      "far": 42,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 404 },
+        { "name": "far", "parent": null, "triangles": 42 }
       ]
     },
     "sunkenpickup": {
