@@ -293,3 +293,53 @@ def not_too_dark(nodes, least=0.32):
     for node in nodes:
         for corner in node.data.attributes[SHADE].data:
             corner.value = max(corner.value, least)
+
+
+def hull(house, stations, colours, well=(0.0, 0.0), crease=35):
+    """A small hard-chined boat's hull as one shell, its bow along Z. Each of `stations`, from the transom forward, is
+    (z, half the breadth at the sheer, the keel's height, the chine's, the sheer's, how far out the chine is as a part
+    of the breadth, the floor's height inside): with a floor the boat is open there, between side decks; with None it
+    is decked over. `colours` are those of the bottom, the topsides, the side decks, the well's sides and its floor, and
+    `well` is how wide the side decks are and how far the well's sides lean in."""
+    bottom, side, deck, inner, floor = colours
+    rings = []
+    for z, half, keel, chine, sheer, out, low in stations:
+        ledge, lean = (well[0], well[1]) if low is not None else (half * 0.3, half * 0.35)
+        low = low if low is not None else sheer + half * 0.1
+        a, b = max(half - ledge, 0.004), max(half - ledge - lean, 0.002)
+        right = [(half * out, chine), (half, sheer), (a, sheer + (0.0 if low < sheer else half * 0.06)), (b, low)]
+        rings.append([Vector((x, y, z)) for x, y in [(0.0, keel), *right, *((-x, y) for x, y in reversed(right))]])
+    house.loft(rings, [bottom, side, deck, inner, floor, inner, deck, side, bottom], crease, ends=side)
+    return rings
+
+
+def along_sheer(house, rings, corner, wide, high, colour, out=0.01):
+    """A rubbing strake down both sides of a `hull`, along the corner numbered `corner` of its `rings`."""
+    for index, side in ((corner, 1), (len(rings[0]) - corner, -1)):
+        # Its ends are a hair short of the hull's, so that they share no plane with them.
+        line = [ring[index] + Vector((0, 0, by)) for ring, by in zip(rings, [0.006] + [0.0] * (len(rings) - 2) + [-0.006])]
+        house.loft([[p + Vector((side * x, y, 0)) for x, y in ((out - wide, -high), (out, -high), (out, 0.012), (out - wide, 0.012))] for p in line], colour, 50)
+
+
+def crew(house, at, facing, shirt, trousers, skin, cap, lean=0.0, hand=None):
+    """Somebody sitting low in a boat: `at` is where they sit, `facing` the way their knees point, `lean` how far
+    their shoulders are back of their hips, and `hand` what one of them has hold of."""
+    at, ahead = Vector(at), Vector(facing).normalized()
+    side, up = Vector((ahead.z, 0, -ahead.x)), Vector((0, 1, 0))
+
+    def spot(f, s, h):
+        return at + ahead * f + side * s + up * h
+
+    def ring(f, h, wide, deep):
+        return [spot(f + deep * c, wide * s, h) for s, c in ((-1, -0.6), (-0.6, -1), (0.6, -1), (1, -0.6), (1, 0.6), (0.6, 1), (-0.6, 1), (-1, 0.6))]
+
+    house.loft([ring(0, 0.0, 0.17, 0.13), ring(-lean * 0.5, 0.25, 0.16, 0.11), ring(-lean, 0.46, 0.21, 0.11), ring(-lean, 0.54, 0.09, 0.07)], shirt, 60)
+    for s in (-0.1, 0.1):
+        house.pipe([spot(0, s, 0.06), spot(0.42, s * 1.5, 0.2), spot(0.5, s * 1.5, -0.2)], 0.07, trousers, 5, 80)
+    head = spot(-lean + 0.02, 0, 0.52)
+    house.lathe(head, [(0.05, 0.0), (0.09, 0.07), (0.095, 0.16), (0.1, 0.17, cap), (0.07, 0.26), (0.0, 0.28)], skin, 6, 60)
+    for s in (-1, 1):
+        end = Vector(hand) if hand is not None and s > 0 else spot(0.3, s * 0.16, 0.2)
+        shoulder = spot(-lean, s * 0.2, 0.45)
+        elbow = (shoulder + end) / 2 + up * -0.09 + side * s * 0.05
+        house.pipe([shoulder, elbow, end], 0.045, shirt, 4, 80)

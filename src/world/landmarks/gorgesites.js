@@ -14,7 +14,7 @@ import { createRandom } from '../../core/math.js';
 import { GORGE } from '../layout.js';
 import { GORGE_RAILS, gorgeIsClear } from '../gorge.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, bothSides, vertexColorMaterial } from '../build.js';
+import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { beaverDam } from '../critterparts.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
@@ -263,55 +263,16 @@ function jetty(parts, obstacles) {
   });
 }
 
-/** How far up a rowing boat's side (models/rowingboat.py) the water comes from under its keel when it is afloat. */
-const AFLOAT = 0.17;
+/** How far up the side of each boat, from under its keel, the water comes when it is afloat. */
+const AFLOAT = { rowingboat: 0.17, cabinboat: 0.2, sailingdinghy: 0.15 };
 
-/** A small motor boat with a cuddy, in its own frame (bow to +X). */
-function boatGeometry(colour) {
+/** A boat (models/<name>.py) as a mesh of its own, with its bow to +X and its keel's underside at the mesh's own level. */
+function boatMesh(name, paint) {
   const parts = new PartsBuilder();
-  const [long, beam] = [5.2, 1.9];
-  parts.box(long, 0.55, beam, colour, { y: 0.15 });
-  parts.add(new THREE.ConeGeometry(beam / 2, 1.2, 4, 1), colour, {
-    x: long / 2 + 0.5,
-    y: 0.15,
-    rz: -Math.PI / 2,
-    ry: Math.PI / 4,
-    sz: 0.72,
-  });
-  parts.box(long - 0.3, 0.06, beam - 0.25, PLANK, { y: 0.38 });
-  parts.box(1.6, 0.8, beam - 0.3, '#e8e2d2', { x: 0.6, y: 0.8 });
-  parts.box(1.62, 0.32, beam - 0.2, '#3d5459', { x: 0.6, y: 0.95 });
-  parts.box(0.4, 0.6, 0.35, '#2a2d2e', { x: -long / 2 - 0.1, y: 0.3 });
-  return parts.geometry();
-}
-
-/** A rowing boat afloat, its oars shipped, as a mesh of its own with its bow to +X and its keel's underside at the mesh's own level. */
-function rowingBoat(colour) {
-  const parts = new PartsBuilder();
-  building('rowingboat').add(parts, { ry: Math.PI / 2 }, undefined, false, { painted: colour });
-  return parts.mesh();
-}
-
-/** A sailing dinghy, bow to +X, with its sail drawn in and a helmsman. */
-function dinghyGeometry() {
-  const parts = new PartsBuilder();
-  parts.box(3.6, 0.45, 1.5, '#f1ede2', { y: 0.12 });
-  parts.add(new THREE.ConeGeometry(0.75, 1, 4, 1), '#f1ede2', {
-    x: 2.3,
-    y: 0.12,
-    rz: -Math.PI / 2,
-    ry: Math.PI / 4,
-    sz: 0.6,
-  });
-  parts.box(0.1, 5.2, 0.1, '#c9c3b4', { x: 0.7, y: 2.9 });
-  parts.box(2.6, 0.08, 0.08, '#c9c3b4', { x: -0.55, y: 1.05 });
-  const sail = new THREE.BufferGeometry();
-  sail.setAttribute('position', new THREE.Float32BufferAttribute([0.65, 1.1, 0, 0.65, 5.4, 0, -1.8, 1.1, 0], 3));
-  sail.computeVertexNormals();
-  parts.add(bothSides(sail), '#f4efe3');
-  parts.box(0.45, 0.7, 0.4, '#d9762f', { x: -1.1, y: 0.75, z: 0.35 });
-  parts.box(0.3, 0.3, 0.3, '#e0b89a', { x: -1.1, y: 1.25, z: 0.35 });
-  return parts.geometry();
+  building(name).add(parts, { ry: Math.PI / 2 }, undefined, false, paint);
+  const mesh = parts.mesh();
+  mesh.castShadow = true;
+  return mesh;
 }
 
 /**
@@ -384,17 +345,16 @@ export function* gorgeSitesSlices(group, obstacles) {
 
   // The boats: anchored ones swinging a little on the water, and the dinghy sailing its circle.
   const boats = GORGE.boats.map((boat, i) => {
-    const colour = HULL_COLOURS[i % HULL_COLOURS.length];
     const rowing = boat.kind === 'rowing';
-    const hull = rowing ? rowingBoat(colour) : new THREE.Mesh(boatGeometry(colour), vertexColorMaterial);
-    hull.castShadow = true;
+    const hull = rowing
+      ? boatMesh('rowingboat', { painted: HULL_COLOURS[i % HULL_COLOURS.length] })
+      : boatMesh('cabinboat');
     group.add(hull);
     // Out on deep water, where no car can go; a ring round where it swings at anchor.
     obstacles.push({ x: boat.x, z: boat.z, radius: rowing ? 2.6 : 3.2 });
-    return { hull, ...boat, draught: rowing ? AFLOAT : 0.12 };
+    return { hull, ...boat, draught: rowing ? AFLOAT.rowingboat : AFLOAT.cabinboat };
   });
-  const dinghy = new THREE.Mesh(dinghyGeometry(), vertexColorMaterial);
-  dinghy.castShadow = true;
+  const dinghy = boatMesh('sailingdinghy');
   group.add(dinghy);
   const { sail } = GORGE;
   const update = time => {
@@ -408,10 +368,14 @@ export function* gorgeSitesSlices(group, obstacles) {
         'YXZ',
       );
     }
-    // Round once in about four minutes, heeled over in the breeze.
+    // Round once in about four minutes, heeled over in the breeze, away from the two who sit on her other side.
     const a = (time / 240) * Math.PI * 2;
-    dinghy.position.set(sail.x + Math.cos(a) * sail.radius, GORGE.level - 0.1, sail.z + Math.sin(a) * sail.radius);
-    dinghy.rotation.set(0.25 + Math.sin(time * 0.6) * 0.03, -a - Math.PI, 0, 'YXZ');
+    dinghy.position.set(
+      sail.x + Math.cos(a) * sail.radius,
+      GORGE.level - AFLOAT.sailingdinghy,
+      sail.z + Math.sin(a) * sail.radius,
+    );
+    dinghy.rotation.set(-0.2 + Math.sin(time * 0.6) * 0.03, -a - Math.PI / 2, 0, 'YXZ');
   };
   update(0);
   return { update };

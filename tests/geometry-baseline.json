@@ -6264,6 +6264,8 @@
     "gap-under at -40.1, 60.3, 1427.9": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water.",
     "gap-under at -40.0, 60.3, 1428.3": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water.",
     "gap-under at 129.8, 60.3, 1330.0": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water.",
-    "gap-under at 130.1, 60.3, 1330.2": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water."
+    "gap-under at 130.1, 60.3, 1330.2": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water.",
+    "sinks at 18.1, 60.2, 1380.0": "The sailing dinghy is afloat, over deep water where no car can go.",
+    "sinks at 18.1, 60.2, 1379.8": "The sailing dinghy is afloat, over deep water where no car can go."
   }
 }

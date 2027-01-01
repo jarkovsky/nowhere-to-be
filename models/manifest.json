@@ -304,7 +304,7 @@
     },
     "boatshed": {
       "kind": "prop",
-      "source": "05c8e4fc83d2c242",
+      "source": "7d676f350200747c",
       "file": "a47d251baf784fd5",
       "blender": "5.2.1",
       "bytes": 113764,
@@ -577,6 +577,19 @@
       "triangles": 2048,
       "far": 0,
       "nodes": [{ "name": "body", "parent": null, "triangles": 2048 }]
+    },
+    "cabinboat": {
+      "kind": "prop",
+      "source": "ea7c0c7b6a16d1e3",
+      "file": "b15d42b1367ef888",
+      "blender": "5.2.1",
+      "bytes": 85616,
+      "triangles": 1138,
+      "far": 258,
+      "nodes": [
+        { "name": "boat", "parent": null, "triangles": 1138 },
+        { "name": "far", "parent": null, "triangles": 258 }
+      ]
     },
     "cabinpump": {
       "kind": "prop",
@@ -1058,7 +1071,7 @@
     },
     "cottageyard": {
       "kind": "prop",
-      "source": "11c77422e2ad9f6a",
+      "source": "2c551da0e6c4c3a6",
       "file": "7379b04d5a6053d7",
       "blender": "5.2.1",
       "bytes": 123876,
@@ -1756,7 +1769,7 @@
     },
     "ferryhut": {
       "kind": "prop",
-      "source": "14147efe25570054",
+      "source": "37d3c2678a07fc17",
       "file": "57a54b3cd2a594be",
       "blender": "5.2.1",
       "bytes": 84624,
@@ -2775,7 +2788,7 @@
     },
     "hipcottage": {
       "kind": "prop",
-      "source": "bb765e1d20977c45",
+      "source": "3d1142fcc204854d",
       "file": "03a177c921cfd6a9",
       "blender": "5.2.1",
       "bytes": 128348,
@@ -3506,7 +3519,7 @@
     },
     "logcottage": {
       "kind": "prop",
-      "source": "1cbf60c6dc02f986",
+      "source": "dbeb2ee6bce2d5fa",
       "file": "2035aed4f05444e1",
       "blender": "5.2.1",
       "bytes": 148988,
@@ -5161,6 +5174,21 @@
         { "name": "wheel.rl", "parent": null, "triangles": 1210 },
         { "name": "wheel.rr", "parent": null, "triangles": 1210 },
         { "name": "winch", "parent": null, "triangles": 0 }
+      ]
+    },
+    "sailingdinghy": {
+      "kind": "prop",
+      "source": "21c604f00ec322ac",
+      "file": "a2c9fcdae98b14c0",
+      "blender": "5.2.1",
+      "bytes": 81948,
+      "triangles": 1178,
+      "far": 318,
+      "nodes": [
+        { "name": "boat", "parent": null, "triangles": 1010 },
+        { "name": "far", "parent": null, "triangles": 230 },
+        { "name": "far.sails", "parent": null, "triangles": 88 },
+        { "name": "sails", "parent": null, "triangles": 168 }
       ]
     },
     "salmon": {
