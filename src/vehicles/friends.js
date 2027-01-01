@@ -63,6 +63,8 @@ const LINEUP = [
   // Too long for a bay: it waits on the apron, and the vehicle the player has taken its place.
   { vehicle: 'flatbed' },
 ];
+/** The vehicles they are, each once: they stand in view of the start. */
+export const WAITING_THERE = [...new Set(LINEUP.map(entry => entry.vehicle))];
 /** Who waits on the apron rather than in a bay. */
 const APRON = 'flatbed';
 /** The other friends' paints, each a different one in the order they wait, leaving out the player's. */

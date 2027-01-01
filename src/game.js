@@ -45,7 +45,7 @@ import { createUI } from './ui/ui.js';
 import { createScreen } from './ui/screen.js';
 import { backInUse, rackHolds } from './vehicles/bikes.js';
 import { createCar } from './vehicles/car.js';
-import { createFriends } from './vehicles/friends.js';
+import { WAITING_THERE, createFriends } from './vehicles/friends.js';
 import { filesOf, vehicleAwaited } from './vehicles/modelled.js';
 import { FOOT, OUTER, RING, ROADS, createTraffic } from './vehicles/traffic.js';
 import { createTrain } from './vehicles/train.js';
@@ -197,13 +197,16 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // world/placepacks.js): the garage's as the picker shows them, then the traffic's road by road. They are sent
   // for at once, a few at a time, while the world is built, so on most connections they are here before it is.
   const vehiclePacks = { needs: placePacks.named([...VEHICLES.map(carPack), ...Object.keys(ROADS).map(roadPack)]) };
-  // Before them, with the line to themselves, come those that must be here for the car to be put down in the village:
-  // it is the first place many go to, by road or by a tap on the map as soon as the game begins. The village's own
-  // are known at once, and those of what stands round it once it is known what is left for later.
+  // Before them, each with the line to itself, come two that are wanted as soon as the game begins. First what stands
+  // in view of the start: the vehicles waiting at the depot. Then those that must be here for the car to be put down in
+  // the village, the first place many go to, by road or by a tap on the map. The village's own are known at once, and
+  // those of what stands round it once it is known what is left for later. From the camp the depot is behind a hill.
+  const depotPacks = { needs: placePacks.named(WAITING_THERE.map(carPack)), alone: true };
   const village = arrivalAt(MAP_PLACES.find(place => place.id === 'village'));
   const villagePacks = { needs: placePacks.needs(compiled?.landmarks?.village.models), alone: true };
+  const firstPacks = journal.get().camp ? [villagePacks, depotPacks] : [depotPacks, villagePacks];
   /** Has the next packs sent for: the vehicles', after those of the places the car is too near to be without, and before the rest. */
-  let wantPacks = () => placePacks.want(() => [villagePacks, vehiclePacks]);
+  let wantPacks = () => placePacks.want(() => [...firstPacks, vehiclePacks]);
   placePacks.whenHere(() => wantPacks());
   wantPacks();
   // The one vehicle the page goes on in is waited for, and nothing else is: its pack is sent for beside the
@@ -311,7 +314,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // From here on the packs are sent for by where the car is: first those of the places it is, or very nearly is, too near to be without.
   wantPacks = () =>
     placePacks.want(() => [
-      villagePacks,
+      ...firstPacks,
       ...later.unready(state.x, state.z, { soon: true }),
       vehiclePacks,
       ...later.unready(state.x, state.z),

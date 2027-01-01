@@ -9,6 +9,7 @@ import { chassisPose } from '../core/suspension.js';
 import {
   RING,
   bring,
+  cameIn,
   createJobs,
   drop,
   endOf,
@@ -187,27 +188,24 @@ function sizeOf(vehicle, heavy) {
  * down. `marks` are the places for the maps, one for each vehicle, which this keeps up to date.
  */
 export function createTowJobs(scene, { onToot, onDown, marks = [], random = createRandom(4417) } = {}) {
-  // The cars are made as their models come (see latecomers.js), and none stands about until they all are: which
-  // of them stand where is drawn by lot among the lot of them. Until then there are no jobs.
-  let vehicles = [];
-  let set = createJobs([], { random, standing: STANDING });
-  const made = [];
+  // Which of them stand where is drawn by lot among them all at once. Each is made when its model comes (see
+  // latecomers.js): those whose models are here from the start stand there from the start, and the others as soon as
+  // nobody would see them appear.
+  const vehicles = [];
+  const set = createJobs(TOW_JOBS, { random, standing: STANDING });
+  let starting = true;
   TOW_JOBS.forEach((spec, index) => {
     onceHere(
       () => buildVehicle(spec),
       vehicle => {
-        made[index] = vehicle;
-        if (Object.keys(made).length < TOW_JOBS.length) return;
-        vehicles = made;
-        const specs = TOW_JOBS.map((job, at) => ({ ...job, size: sizeOf(vehicles[at], job.heavy) }));
-        set = createJobs(specs, { random, standing: STANDING });
-        for (const each of vehicles) {
-          each.root.visible = false;
-          scene.add(each.root);
-        }
+        vehicles[index] = vehicle;
+        vehicle.root.visible = false;
+        scene.add(vehicle.root);
+        cameIn(set.jobs[index], sizeOf(vehicle, spec.heavy), starting);
       },
     );
   });
+  starting = false;
   const rope = createRope(scene);
   const bay = buildBayMarks(RING);
   bay.group.visible = false;
@@ -291,10 +289,8 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
   }
 
   return {
-    /** The jobs as they stand (see core/wheellift.js): none until every car has been made. */
-    get set() {
-      return set;
-    },
+    /** The jobs as they stand (see core/wheellift.js). */
+    set,
     /** Circles round the cars that stand about near the player, for collisions. */
     colliders,
     /** The car on the lift or driving off, as points, for the traffic and the train to keep clear of. */
@@ -413,6 +409,7 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
     draw(car, player, dt) {
       set.jobs.forEach((job, index) => {
         const vehicle = vehicles[index];
+        if (!vehicle) return;
         const distance = Math.hypot(job.x - player.x, job.z - player.z);
         const near = job.status !== 'away' && distance < DRAW_DISTANCE;
         vehicle.root.visible = near;
@@ -459,7 +456,7 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
      */
     force(id, at = job => job.spec) {
       const job = set.jobs.find(entry => entry.id === id);
-      if (!job) return false;
+      if (!job?.size) return false;
       if (at === 'lifted') {
         if (!truckAt?.cradle) return false;
         putOnLift(set, job, truckAt.state, truckAt.cradle);
@@ -469,6 +466,7 @@ export function createTowJobs(scene, { onToot, onDown, marks = [], random = crea
       const pose = typeof at === 'function' ? at(job) : at;
       Object.assign(job, {
         status: 'standing',
+        due: false,
         x: pose.x,
         z: pose.z,
         heading: pose.heading,
