@@ -3,17 +3,21 @@
   "start": { "on": "2026-12-31", "shapes": 9013 },
   "thing": {
     "src/core/arm.js": 1,
-    "src/game.js": 27,
+    "src/game.js": 23,
     "src/ui/pictures.js": 3,
     "src/vehicles/bikes.js": 67,
+    "src/vehicles/car.js": 65,
     "src/vehicles/copies.js": 6,
     "src/vehicles/friends.js": 4,
     "src/vehicles/helicopter.js": 19,
     "src/vehicles/loads.js": 53,
     "src/vehicles/modelledtraveller.js": 3,
+    "src/vehicles/outings.js": 6,
     "src/vehicles/plane.js": 22,
     "src/vehicles/steamtrain.js": 80,
+    "src/vehicles/traffic.js": 25,
     "src/vehicles/train.js": 20,
+    "src/vehicles/travellers.js": 8,
     "src/world/arrivals.js": 2,
     "src/world/cargo.js": 11,
     "src/world/chainferry.js": 18,
@@ -22,7 +26,7 @@
     "src/world/critters.js": 41,
     "src/world/fences.js": 1,
     "src/world/fencewood.js": 3,
-    "src/world/ferry.js": 39,
+    "src/world/ferry.js": 38,
     "src/world/forestcritters.js": 65,
     "src/world/gorgecritters.js": 91,
     "src/world/icebreaker.js": 80,
@@ -31,7 +35,7 @@
     "src/world/landmarks/alpinewild.js": 28,
     "src/world/landmarks/arcticwild.js": 27,
     "src/world/landmarks/baseanswer.js": 2,
-    "src/world/landmarks/beachcamp.js": 92,
+    "src/world/landmarks/beachcamp.js": 90,
     "src/world/landmarks/beachlight.js": 45,
     "src/world/landmarks/beachwild.js": 48,
     "src/world/landmarks/boats.js": 18,
@@ -53,7 +57,7 @@
     "src/world/landmarks/footsquare.js": 95,
     "src/world/landmarks/footstation.js": 70,
     "src/world/landmarks/forestkit.js": 3,
-    "src/world/landmarks/forestsites.js": 135,
+    "src/world/landmarks/forestsites.js": 122,
     "src/world/landmarks/gorgecastle.js": 32,
     "src/world/landmarks/harbourkit.js": 10,
     "src/world/landmarks/house.js": 129,
@@ -65,8 +69,8 @@
     "src/world/landmarks/logging.js": 71,
     "src/world/landmarks/mine.js": 73,
     "src/world/landmarks/newtownhouses.js": 120,
-    "src/world/landmarks/newtownsites.js": 143,
-    "src/world/landmarks/newtownstation.js": 56,
+    "src/world/landmarks/newtownsites.js": 122,
+    "src/world/landmarks/newtownstation.js": 43,
     "src/world/landmarks/newtownwalls.js": 11,
     "src/world/landmarks/northwoods-bus.js": 62,
     "src/world/landmarks/northwoods-places.js": 133,
@@ -124,7 +128,7 @@
       "why": "the ground and the water of the far lands are land; the fences along their ways and the boards that close a road are things"
     },
     "src/world/fires.js": {
-      "shapes": 21,
+      "shapes": 20,
       "why": "the flames, smoke and scorched ground are land; what burns is a thing"
     },
     "src/world/landmarks/airfield.js": {
@@ -158,7 +162,7 @@
     },
     "src/world/landmarks/depot.js": { "shapes": 32, "why": "the painted bays are land; the rest is things" },
     "src/world/landmarks/desert.js": {
-      "shapes": 66,
+      "shapes": 65,
       "why": "the buttes and the oasis are land; the well, the tents and the filling station are things"
     },
     "src/world/landmarks/farm.js": {
@@ -256,7 +260,7 @@
       "shapes": 95,
       "why": "the spoil heap is land; the yard and what stands in it are things"
     },
-    "src/world/landmarks/newtownkit.js": { "shapes": 22, "why": "the ground of a plot is land; the rest is things" },
+    "src/world/landmarks/newtownkit.js": { "shapes": 21, "why": "the ground of a plot is land; the rest is things" },
     "src/world/landmarks/newtownstreets.js": {
       "shapes": 65,
       "why": "the streets and their painted lines are land; kerbs, lamps and signs are things"
@@ -344,38 +348,19 @@
       "shapes": 93,
       "why": "land but for the fences, the signs and what stands by the trail, which are things"
     },
-    "src/world/stranded.js": { "shapes": 16, "why": "the rope is land; the rest is things" },
+    "src/world/stranded.js": { "shapes": 15, "why": "the rope is land; the rest is things" },
     "src/world/stucklorry.js": {
-      "shapes": 81,
+      "shapes": 26,
       "why": "the drift of snow is land; the lorry, its driver and the shovel are things"
     },
     "src/world/towjobs.js": {
-      "shapes": 8,
+      "shapes": 7,
       "why": "the rope and the ring on the ground are land; the cars are things, each asked for by itself as its model comes (one more than when they were made by a map over the list, which is not counted)"
     },
     "src/world/wayside.js": { "shapes": 2, "why": "the strip of gravel is land; the fence is a thing" },
     "src/world/winch.js": { "shapes": 16, "why": "the rope is land; the hook, the straps and the rings are things" }
   },
   "fallback": {
-    "src/vehicles/car.js": {
-      "shapes": 845,
-      "why": "the garage's vehicles, every one of which is in MODELLED (modelled.js)"
-    },
-    "src/vehicles/outings.js": { "shapes": 137, "why": "more travellers, each drawn from its model" },
-    "src/vehicles/racers.js": { "shapes": 99, "why": "the racing coupe and the dune buggy, both in MODELLED" },
-    "src/vehicles/shell.js": {
-      "shapes": 1,
-      "why": "the shell of a body shaped like the real thing, for the typed cars"
-    },
-    "src/vehicles/suv.js": {
-      "shapes": 11,
-      "why": "the body the police car and the rapid-response car share, both in MODELLED"
-    },
-    "src/vehicles/traffic.js": {
-      "shapes": 132,
-      "why": "the travellers of the roads, each drawn from its model; the load on a roof and the lamps typed onto a model are things still (three more since the vehicles came in packs, and no shape with them: a traveller is asked for in three more places, as its model comes)"
-    },
-    "src/vehicles/travellers.js": { "shapes": 122, "why": "more travellers, each drawn from its model" },
     "src/world/herds.js": { "shapes": 188, "why": "the herds, every animal of which has a model" },
     "src/world/landmarks/northwoods-animals.js": {
       "shapes": 65,
@@ -412,7 +397,6 @@
       "windingHouseInCode": "the winding house (windinghouse)",
       "shedInCode": "the shed of the mine (mineshed)"
     },
-    "src/world/landmarks/newtownstation.js": { "plainEmergencyEntrance": "the front of the hospital (hospitalfront)" },
     "src/world/landmarks/plough.js": { "ploughInCode": "the snow plough (snowplough, plough)" },
     "src/world/landmarks/port.js": {
       "shipInCode": "the container ship (boxship)",
@@ -429,7 +413,6 @@
     "src/world/landmarks/village.js": { "hallInCode": "the fire station (firestation)" },
     "src/world/landmarks/wayside.js": { "barnInCode": "the hay barn (haybarn)" },
     "src/world/landmarks/windmill.js": { "millInCode": "the windmill (windmill)" },
-    "src/world/stucklorry.js": { "lorryInCode": "the lorry stuck in the snow (sixwheeler)" },
     "src/world/wildlife.js": {
       "deer": "the deer (deer)",
       "duck": "the ducks (duck)",

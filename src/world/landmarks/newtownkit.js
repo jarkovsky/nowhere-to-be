@@ -167,9 +167,6 @@ export function resident({ jacket, trousers = '#3d4654', hair = '#5a4332', s = 1
   return parts;
 }
 
-/** A unit box's geometry, for the many small things built of boxes. */
-export const UNIT = new THREE.BoxGeometry(1, 1, 1);
-
 /** The family cars by kind: a hatchback, an estate and a small off-roader, in metres from the middle, front at -Z. */
 const FAMILY = [
   {
@@ -354,7 +351,7 @@ export function familyCar(paint, kind = 0) {
   const key = `${paint} ${kind}`;
   const { wheels, radius } = FAMILY[kind];
   if (!bodies.has(key)) bodies.set(key, new PartsBuilder().add(familyBody(paint, FAMILY[kind]), null));
-  return { parts: bodies.get(key), wheelX: 0.77, wheelZ: wheels, wheelRadius: radius, plain: true };
+  return { parts: bodies.get(key), wheelX: 0.77, wheelZ: wheels, wheelRadius: radius };
 }
 
 /** A wheel one unit across its half and one wide, its axle along X, and the face of its rim on both sides. */
@@ -374,27 +371,20 @@ export function bakeCar(parts, model, { x, y, z, heading }) {
   );
   if (model.wheelShapes) return bakeModel(parts, model, matrix);
   for (const part of model.parts.parts) parts.parts.push(part.clone().applyMatrix4(matrix));
-  const pairs = () =>
-    [-1, 1].flatMap(side =>
-      model.wheelZ.map((z, i) => ({
-        x: side * (model.wheelXs?.[i] ?? model.wheelX),
-        z,
-        radius: model.wheelRadii?.[i] ?? model.wheelRadius,
-        width: model.wheelWidths?.[i] ?? 0.3,
-      })),
-    );
-  for (const { x: wx, z: wz, radius: r, width } of model.wheelsAt ?? pairs()) {
-    const at = new THREE.Matrix4().compose(
-      new THREE.Vector3(wx, r, wz),
-      new THREE.Quaternion(),
-      new THREE.Vector3(width, r, r),
-    );
-    parts.add(WHEEL, '#26282a', matrix.clone().multiply(at));
-    const hub = new THREE.Matrix4().compose(
-      new THREE.Vector3(wx + Math.sign(wx) * 0.03, r, wz),
-      new THREE.Quaternion(),
-      new THREE.Vector3(width - 0.02, r * 0.55, r * 0.55),
-    );
-    parts.add(model.plain ? RIM : WHEEL, model.wheel?.hub ?? '#9a9d9f', matrix.clone().multiply(hub));
-  }
+  for (const wx of [-model.wheelX, model.wheelX])
+    for (const wz of model.wheelZ) {
+      const r = model.wheelRadius;
+      const wheel = (x, wide, size) =>
+        matrix
+          .clone()
+          .multiply(
+            new THREE.Matrix4().compose(
+              new THREE.Vector3(x, r, wz),
+              new THREE.Quaternion(),
+              new THREE.Vector3(wide, size, size),
+            ),
+          );
+      parts.add(WHEEL, '#26282a', wheel(wx, 0.3, r));
+      parts.add(RIM, '#9a9d9f', wheel(wx + Math.sign(wx) * 0.03, 0.28, r * 0.55));
+    }
 }

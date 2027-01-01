@@ -37,7 +37,6 @@ import {
   startRoute,
   stepFollower,
 } from '../core/follow.js';
-import { vertexColorMaterial } from '../world/build.js';
 import { lookAgain, onceHere } from '../world/latecomers.js';
 import { DEPOT } from '../world/layout.js';
 import { drivingHeight, isDriveable } from '../world/terrain.js';
@@ -63,8 +62,6 @@ const LINEUP = [
   // Too long for a bay: it waits on the apron, and the vehicle the player has taken its place.
   { vehicle: 'flatbed' },
 ];
-/** The vehicles they are, each once: they stand in view of the start. */
-export const WAITING_THERE = [...new Set(LINEUP.map(entry => entry.vehicle))];
 /** Who waits on the apron rather than in a bay. */
 const APRON = 'flatbed';
 /** The other friends' paints, each a different one in the order they wait, leaving out the player's. */
@@ -72,6 +69,16 @@ const PAINTS = ['blue', 'orange', 'yellow', 'sage', 'berry'];
 
 /** Whether a place in the line-up is this vehicle in this paint (any paint, for one without its own). */
 const fits = (entry, vehicle, color) => entry.vehicle === vehicle && (!entry.color || entry.color === color);
+/**
+ * Everyone who waits at the depot while the player drives `vehicle` in `color`, each as in the line-up:
+ * all but the player, whose vehicle it is, or the lorry in their own paint. The first of them fill the
+ * bays, and the flatbed waits on the apron, or whoever is next in line if the player has it.
+ */
+export function waitingFor(vehicle, color) {
+  const others = LINEUP.filter(entry => entry.vehicle !== APRON && !fits(entry, vehicle, color));
+  const onApron = vehicle === APRON ? others[DEPOT.bays.length] : { vehicle: APRON };
+  return [...others.slice(0, DEPOT.bays.length), onApron];
+}
 /** Where a friend comes in the line-up. */
 const rank = ({ vehicle, color }) => LINEUP.findIndex(entry => fits(entry, vehicle, color));
 /** How close the player has to be for a friend to show it can come along, and to tap one. */
@@ -172,13 +179,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
     depthWrite: false,
   });
 
-  // Everyone but the player: their vehicle, or the lorry in their own paint. The first of them
-  // fill the bays, and the flatbed waits on the apron, or whoever is next in line if the player has it.
-  const others = LINEUP.filter(entry => entry.vehicle !== APRON && !fits(entry, playerVehicle, playerColor));
-  const waiting = [
-    ...others.slice(0, DEPOT.bays.length),
-    playerVehicle === APRON ? others[DEPOT.bays.length] : { vehicle: APRON },
-  ].map(entry => ({ ...entry }));
+  const waiting = waitingFor(playerVehicle, playerColor).map(entry => ({ ...entry }));
   const colors = paintAll(waiting);
   /** The friends that are at the depot or out with the player. */
   const friends = [];
@@ -194,7 +195,7 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
   }));
   /** A friend as it waits in its bay, of the vehicle and in the paint the bay was kept for. */
   const friendOf = ({ vehicle, color, bay, apron }) => {
-    const statue = new THREE.Mesh(statueOf(vehicle, color), vertexColorMaterial);
+    const statue = new THREE.Mesh(statueOf(vehicle, color), satinMaterial);
     dressStatue(statue, vehicle, color, false);
     statue.receiveShadow = true;
     const arrow = new THREE.Mesh(arrowGeometry, arrowMaterial);
@@ -264,23 +265,17 @@ export function createFriends(scene, { obstacles, onHorn, vehicle: playerVehicle
   );
 
   /**
-   * Gives a friend's statue the shape of `vehicle` in `color`: the whole of it, or with `far` the
-   * far shape of a modelled one, which is lit by its own normals, in the traffic's satin paint.
-   * Near to, a modelled one has its windows on it as well, and its far shape casts its shadow.
+   * Gives a friend's statue the shape of `vehicle` in `color`, in the traffic's satin paint: the whole
+   * of it, with its windows on it and its far shape casting its shadow, or with `far` the far shape.
    */
   function dressStatue(statue, vehicle, color, far) {
     statue.geometry = statueOf(vehicle, color, far);
-    const { smooth, glass } = statue.geometry.userData;
-    statue.material = smooth ? satinMaterial : vertexColorMaterial;
-    const distant = statueOf(vehicle, color, true);
-    const stands = distant !== statue.geometry;
-    statue.castShadow = !stands;
+    statue.castShadow = far;
     statue.clear();
-    if (glass) statue.add(new THREE.Mesh(glass, glassMaterial));
-    if (stands) {
-      const shadow = new THREE.Mesh(distant, shadowOnly);
+    if (!far) {
+      const shadow = new THREE.Mesh(statueOf(vehicle, color, true), shadowOnly);
       shadow.castShadow = true;
-      statue.add(shadow);
+      statue.add(new THREE.Mesh(statue.geometry.userData.glass, glassMaterial), shadow);
     }
     for (const part of statue.children) part.matrixAutoUpdate = false;
     statue.userData.far = far;

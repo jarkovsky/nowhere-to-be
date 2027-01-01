@@ -45,7 +45,7 @@ import { createUI } from './ui/ui.js';
 import { createScreen } from './ui/screen.js';
 import { backInUse, rackHolds } from './vehicles/bikes.js';
 import { createCar } from './vehicles/car.js';
-import { WAITING_THERE, createFriends } from './vehicles/friends.js';
+import { createFriends, waitingFor } from './vehicles/friends.js';
 import { filesOf, vehicleAwaited } from './vehicles/modelled.js';
 import { FOOT, OUTER, RING, ROADS, createTraffic } from './vehicles/traffic.js';
 import { createTrain } from './vehicles/train.js';
@@ -201,7 +201,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // in view of the start: the vehicles waiting at the depot. Then those that must be here for the car to be put down in
   // the village, the first place many go to, by road or by a tap on the map. The village's own are known at once, and
   // those of what stands round it once it is known what is left for later. From the camp the depot is behind a hill.
-  const depotPacks = { needs: placePacks.named(WAITING_THERE.map(carPack)), alone: true };
+  const atDepot = waitingFor(journal.get().vehicle, journal.get().color).map(({ vehicle }) => carPack(vehicle));
+  const depotPacks = { needs: placePacks.named([...new Set(atDepot)]), alone: true };
   const village = arrivalAt(MAP_PLACES.find(place => place.id === 'village'));
   const villagePacks = { needs: placePacks.needs(compiled?.landmarks?.village.models), alone: true };
   const firstPacks = journal.get().camp ? [villagePacks, depotPacks] : [depotPacks, villagePacks];

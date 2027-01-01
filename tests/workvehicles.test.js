@@ -162,7 +162,7 @@ test('only the parked cars near the camera are drawn whole, each kind in one mes
 test('without the models all of them are built in code', () => {
   useModels(false);
   try {
-    for (const build of [balerRig, loaderRig, lorryRig, snowPlough, buildStuckLorry, tipper])
+    for (const build of [balerRig, loaderRig, lorryRig, snowPlough, tipper])
       assert.ok(drawn(build().root).length > 1, build.name);
     const parts = new PartsBuilder();
     const cars = parkedCars(parts);
