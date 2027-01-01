@@ -4,7 +4,7 @@
 # The timber set is the one drawn in every mining manual: two squared posts on footboards, a cap with its ends
 # notched over them, wedges driven between the two and iron dogs across the joints. The rails are flat-bottomed ones
 # spiked to half-round sleepers. The lamps are the cast bulkhead lamp behind a cage, the enamelled pit lamp on a long
-# cable and the square floodlight. The plates are those of rock bolts: a square dished plate, its nut and the bolt's end.
+# cable and the square floodlight in a fork. The plates are those of rock bolts: a square dished plate, its nut and the bolt's end.
 #
 #   set       a timber set, its posts either side of the way; the way runs along Z
 #   mouth     the frame round a gallery's mouth, its floor at the origin
@@ -143,17 +143,18 @@ done(glow, 'pendant.glow', 0)
 
 house, glow = House(), House()
 tip = lambda p: Vector((p[0], p[1] * math.cos(0.35) - p[2] * math.sin(0.35), p[1] * math.sin(0.35) + p[2] * math.cos(0.35)))
-# Its housing leans forward; fins on its back; it hangs in a fork.
-case = [[(-0.35, -0.25, 0.16), (0.35, -0.25, 0.16), (0.35, 0.25, 0.16), (-0.35, 0.25, 0.16)], [(-0.33, -0.23, -0.02), (0.33, -0.23, -0.02), (0.33, 0.23, -0.02), (-0.33, 0.23, -0.02)],
-        [(-0.22, -0.15, -0.15), (0.22, -0.15, -0.15), (0.22, 0.15, -0.15), (-0.22, 0.15, -0.15)]]
-house.loft([[tip(p) for p in ring_] for ring_ in case], '#4a5154')
-for x in (-0.14, -0.05, 0.05, 0.14):
-    house.loft([[tip((x + dx, y, z)) for y, z in ((-0.13, -0.14), (0.13, -0.14), (0.1, -0.2), (-0.1, -0.2))] for dx in (-0.012, 0.012)], '#3e4446')
-house.loft([[tip(p) for p in r] for r in ([(-0.38, 0.24, 0.1), (0.38, 0.24, 0.1), (0.38, 0.27, 0.1), (-0.38, 0.27, 0.1)], [(-0.38, 0.27, 0.34), (0.38, 0.27, 0.34), (0.38, 0.3, 0.34), (-0.38, 0.3, 0.34)])], '#3e4446')
+# Its housing leans forward, a deep square pan with a broad pale frame round its glass and ribs across its back; it hangs in a fork.
+square = lambda wide, high, z: [tip((a * wide, b * high, z)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+house.loft([square(0.3, 0.22, 0.1), square(0.28, 0.2, -0.06), square(0.2, 0.13, -0.16)], '#59655f')
+house.loft([square(0.37, 0.28, 0.17), square(0.37, 0.28, 0.08)], '#c9ccc4')
+for y in (-0.1, 0.0, 0.1):
+    house.loft([[tip((x, y + dy, z)) for dy, z in ((-0.018, -0.02), (0.018, -0.02), (0.018, -0.2), (-0.018, -0.2))] for x in (-0.2, 0.2)], '#6d7a73')
 for side in (-1, 1):
-    house.pipe([(side * 0.34, 0.0, 0.0), (side * 0.42, 0.0, 0.0), (side * 0.42, 0.3, 0.0), (0, 0.34, 0.0)], 0.022, STEEL, 4)
+    house.beam((side * 0.4, -0.05, 0.02), (side * 0.4, 0.36, 0.02), 0.035, 0.07, '#b8912f', up=(0, 0, 1))
+    house.pipe([(side * 0.35, 0.0, 0.02), (side * 0.43, 0.0, 0.02)], 0.05, STEEL, 6)
+house.beam((-0.41, 0.36, 0.02), (0.41, 0.36, 0.02), 0.055, 0.045, '#b8912f')
 done(house, 'flood', 0)
-glow.loft([[tip((x, y, z)) for x, y in ((-0.3, -0.2), (0.3, -0.2), (0.3, 0.2), (-0.3, 0.2))] for z in (0.14, 0.172)], GLASS)
+glow.loft([square(0.31, 0.22, 0.14), square(0.31, 0.22, 0.176)], GLASS)
 done(glow, 'flood.glow', 0)
 
 # --- What is in the rock ----------------------------------------------------------------------------------------------------------------

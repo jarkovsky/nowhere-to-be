@@ -752,36 +752,97 @@ function hallColumns(openings, step) {
 }
 
 const WALL_ROWS = 5;
-const DOME_ROWS = 7;
+/** How many rows of the dome the wall's columns run on up into, of as many as would take it to its middle. */
+const DOME = { rows: 7, straight: 2 };
+/** The vault above those: rings of ever fewer corners, `out` from its middle as a share of the hall's radius. */
+const VAULT = [
+  { out: 0.8, count: 58 },
+  { out: 0.67, count: 47 },
+  { out: 0.52, count: 36 },
+  { out: 0.38, count: 25 },
+  { out: 0.23, count: 15 },
+  { out: 0.1, count: 6 },
+];
+
+/** How far the hall's rock stands out past its line, 0 to `amount`. */
+const hallRough = (angle, y, amount) =>
+  fractalNoise(Math.cos(angle) * 5 + y * 0.21 + 9, Math.sin(angle) * 5 - y * 0.17, 2, 631) * amount;
+/** -0.5 to 0.5, another for every corner (i, j) of the hall's rock: no two of its cells are of one size. */
+const astray = (i, j, seed) => valueNoise(i, j, seed) - 0.5;
+
+/** The corner of the dome at `angle`, `turn` up from the wall (0) to its middle (a quarter turn). */
+function domeAt(angle, turn) {
+  const [R, wall, j] = [hallRadius(angle), hallWall(angle), (turn / (Math.PI / 2)) * DOME.rows];
+  const r = (R + hallRough(angle, wall + j, 1.4)) * Math.cos(turn);
+  const y =
+    wall + (HALL.height - wall) * Math.sin(turn) + (hallRough(angle + 2, j * 3.1, 1.6) - 0.8) * Math.sin(turn * 2);
+  return [HALL.x + Math.cos(angle) * r, F + y, HALL.z + Math.sin(angle) * r];
+}
 
 /**
- * The hall's wall and dome, as rows of corners up each column: rough rock standing out past the
+ * The hall's wall and the foot of its dome, as rows of corners up each column: rough rock standing out past the
  * wall's line, true along the edges of the openings, where the linings meet it.
  */
 function hallProfile(columns) {
-  const rough = (angle, y, amount) =>
-    fractalNoise(Math.cos(angle) * 5 + y * 0.21 + 9, Math.sin(angle) * 5 - y * 0.17, 2, 631) * amount;
-  return columns.map(({ angle, bottom, point }) => {
-    const R = hallRadius(angle);
+  const count = columns.length;
+  const gap = i => Math.abs(angleDelta(columns[i % count].angle, columns[(i + 1) % count].angle));
+  return columns.map(({ angle, bottom, point }, i) => {
+    const room = Math.min(gap(i + count - 1), gap(i));
     const wall = hallWall(angle);
     const rows = [];
     for (let j = 0; j <= WALL_ROWS; j++) {
-      const y = lerp(bottom, wall, j / WALL_ROWS);
       if (j === 0 && point) {
         rows.push(point);
         continue;
       }
-      const out = point ? (j / WALL_ROWS) * rough(angle, y, 0.9) : rough(angle, y, 0.9) * smoothstep(y, -0.5, 1.2);
-      rows.push([HALL.x + Math.cos(angle) * (R + out), F + y, HALL.z + Math.sin(angle) * (R + out)]);
+      const high = (wall - bottom) / WALL_ROWS;
+      const y = bottom + high * (j + (j ? astray(i, j, 643) * 0.8 : 0));
+      const at = angle + (j ? astray(i, j, 647) * room * 0.8 : 0);
+      const out = hallRough(at, y, 0.9) * (point ? j / WALL_ROWS : smoothstep(y, -0.5, 1.2));
+      const r = hallRadius(at) + out;
+      rows.push([HALL.x + Math.cos(at) * r, F + y, HALL.z + Math.sin(at) * r]);
     }
-    for (let j = 1; j < DOME_ROWS; j++) {
-      const turn = (j / DOME_ROWS) * (Math.PI / 2);
-      const r = (R + rough(angle, wall + j, 1.4)) * Math.cos(turn);
-      const y =
-        wall + (HALL.height - wall) * Math.sin(turn) + (rough(angle + 2, j * 3.1, 1.6) - 0.8) * Math.sin(turn * 2);
-      rows.push([HALL.x + Math.cos(angle) * r, F + y, HALL.z + Math.sin(angle) * r]);
+    for (let j = 1; j <= DOME.straight; j++) {
+      const [across, up] = [astray(i, j, 653) * room * 0.8, astray(i, j, 659) * 0.6];
+      rows.push(domeAt(angle + across, ((j + up) / DOME.rows) * (Math.PI / 2)));
     }
     return rows;
+  });
+}
+
+/**
+ * Closes the vault over the last row of the wall's columns: ring after ring of fewer corners, none of them quite
+ * in its ring, and over the last a few faces that meet beside the hall's middle.
+ */
+function* buildVault(faces, foot, rock, towards) {
+  const angleOf = p => Math.atan2(p[2] - HALL.z, p[0] - HALL.x);
+  const round = ring => ring.map(point => ({ point, angle: angleOf(point) })).sort((p, q) => p.angle - q.angle);
+  let below = round(foot);
+  for (const [k, { out, count }] of VAULT.entries()) {
+    const above = round(
+      Array.from({ length: count }, (_, i) => {
+        const angle = ((i + 0.35 * k + astray(i, k, 661) * 0.7) / count) * Math.PI * 2;
+        const at = domeAt(angle, Math.acos(out + astray(i, k, 673) * 0.08));
+        // Higher here and lower there towards the middle, where a slab has come away, never lower than the dome was.
+        at[1] += valueNoise(i * 0.7, k, 677) * 1.1 * (1 - out);
+        return at;
+      }),
+    );
+    // Round both rings at once, each time on along the one whose next corner comes first.
+    const [n, m] = [below.length, above.length];
+    const turned = (ring, i) => ring[i % ring.length].angle + Math.floor(i / ring.length) * Math.PI * 2;
+    for (let i = 0, j = 0; i < n || j < m; ) {
+      const [p, q] = [below[i % n].point, above[j % m].point];
+      if (j >= m || (i < n && turned(below, i + 1) < turned(above, j + 1)))
+        faces.triangle(p, below[++i % n].point, q, rock, { towards });
+      else faces.triangle(p, above[++j % m].point, q, rock, { towards });
+    }
+    below = above;
+    yield 'hall';
+  }
+  const top = [HALL.x + 0.7, F + HALL.height + 0.4, HALL.z - 0.5];
+  below.forEach(({ point }, i) => {
+    faces.triangle(point, below[(i + 1) % below.length].point, top, rock, { towards });
   });
 }
 
@@ -812,7 +873,6 @@ function* buildHall(faces, openings) {
   });
   yield 'hall';
   const middle = [HALL.x, F + 4, HALL.z];
-  const top = [HALL.x, F + HALL.height, HALL.z];
   const rock = painted(hallRockAt, 0.3);
   for (let i = 0; i < columns.length; i++) {
     const [p, q] = [columns[i], columns[(i + 1) % columns.length]];
@@ -823,11 +883,21 @@ function* buildHall(faces, openings) {
       faces.triangle(low[0], high[0], high[1], rock, { towards: middle });
       continue;
     }
-    for (let j = 0; j < a.length - 1; j++) faces.quad(a[j], b[j], a[j + 1], b[j + 1], rock, { towards: middle });
+    for (let j = 0; j < a.length - 1; j++) {
+      // Cut from corner to corner one way or the other.
+      const [l, r] = astray(i, j, 683) > 0 ? [a, b] : [b, a];
+      faces.quad(l[j], r[j], l[j + 1], r[j + 1], rock, { towards: middle });
+    }
     yield 'hall';
-    faces.triangle(a.at(-1), b.at(-1), top, rock, { towards: middle });
     if (i % 24 === 23) yield 'hall';
   }
+  const ends = profile.filter((_, i) => !isUpright(columns[i], columns[(i + 1) % columns.length]));
+  yield* buildVault(
+    faces,
+    ends.map(rows => rows.at(-1)),
+    rock,
+    middle,
+  );
   yield 'hall';
 
   // The floor, out under the foot of the rock all round.
@@ -1210,7 +1280,7 @@ function* buildFittings(parts, glow, crystals, rings, rock) {
   for (const lamp of PENDANTS) {
     const r = Math.hypot(lamp.x - HALL.x, lamp.z - HALL.z);
     const roof = F + HALL.height - 0.3 - 3 * (r / HALL.radius) ** 2;
-    kit.addAt(parts, 'wire', between({ ...lamp, y: lamp.y + 0.5 }, { ...lamp, y: roof + 0.6 }));
+    kit.addAt(parts, 'wire', between({ ...lamp, y: lamp.y + 0.5 }, { ...lamp, y: roof + 1.6 }));
     for (const [piece, into] of [
       ['pendant', parts],
       ['pendant.glow', glow],
