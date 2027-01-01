@@ -43,7 +43,7 @@ from kit.valley import squared  # noqa: E402
 from kit.wayside import mound  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-BARKS = ['#6e5440', '#85776a', '#563f31', '#90694a']
+BARKS = ['#6e5440', '#7c6c5e', '#634c3b', '#80634a']
 ENDS = ['#cba467', '#c6a064', '#ceaa6d']
 PLANKS = ['#ccaa71', '#c5a268', '#d2b077', '#c2a06a']
 POLE, GREY, SLABS = '#8b7459', '#8a7d6c', ['#8d8070', '#7f7364', '#998b78', '#857765']
