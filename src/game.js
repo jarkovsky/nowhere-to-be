@@ -56,7 +56,7 @@ import { arrivalAt, nearestWay } from './world/arrival.js';
 import { createAtmosphere } from './world/atmosphere.js';
 import { letGoOfShades, lettingGoOfShades, separateMeshKinds } from './world/build.js';
 import { createDrivingWorld, gradeAhead, surfaceUnder } from './world/drivable.js';
-import { buildLandmarksInSlices, insideTunnel, tunnelLight } from './world/landmarks/index.js';
+import { BEHIND_HILLS, buildLandmarksInSlices, insideTunnel, tunnelLight } from './world/landmarks/index.js';
 import { OUTLINE, createFerry } from './world/ferry.js';
 import { createPumps } from './world/pumps.js';
 import { createMudHole } from './world/mudhole.js';
@@ -197,8 +197,12 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   // world/placepacks.js): the garage's as the picker shows them, then the traffic's road by road. They are sent
   // for at once, a few at a time, while the world is built, so on most connections they are here before it is.
   const vehiclePacks = { needs: placePacks.named([...VEHICLES.map(carPack), ...Object.keys(ROADS).map(roadPack)]) };
+  // Before them come those of the places behind the hills round the start, which are soon driven to: the village first.
+  const nearPacks = [...BEHIND_HILLS].map(name => ({
+    needs: placePacks.needs(compiled?.landmarks?.[name]?.models ?? []),
+  }));
   /** Has the next packs sent for: the vehicles', after those of the places the car is too near to be without, and before the rest. */
-  let wantPacks = () => placePacks.want(() => [vehiclePacks]);
+  let wantPacks = () => placePacks.want(() => [...nearPacks, vehiclePacks]);
   placePacks.whenHere(() => wantPacks());
   wantPacks();
   // The one vehicle the page goes on in is waited for, and nothing else is: its pack is sent for beside the
