@@ -54,19 +54,24 @@ async function write(root, file) {
   const { hearModels } = await from('src/world/models.js');
   const asked = new Set();
   hearModels((name, spared) => spared || asked.add(name));
-  const [{ compileFarLands, compileWorld }, { pack }, { landmarkCensus, modelsThatWait }, census] = await Promise.all([
-    from('src/world/compile.js'),
-    from('src/world/pack.js'),
-    from('src/world/landmarks/index.js'),
-    from('src/vehicles/census.js'),
-  ]);
+  const [{ compileFarLands, compileWorld }, { pack }, { landmarkCensus, modelsThatWait }, census, wilds] =
+    await Promise.all([
+      from('src/world/compile.js'),
+      from('src/world/pack.js'),
+      from('src/world/landmarks/index.js'),
+      from('src/vehicles/census.js'),
+      from('src/world/wildcensus.js'),
+    ]);
   await mkdir(dirname(file), { recursive: true });
   // And where each landmark lies, so the page can leave those far from the start until it has started.
   const world = compileWorld();
   world.landmarks = landmarkCensus(asked);
   // And which models each garage vehicle and each road's traffic ask for, and which of them come after the start.
   world.vehicles = census.vehicleCensus();
+  const wild = wilds.wildCensus();
   world.late = census.vehiclesThatWait(world.vehicles, world.landmarks, asked);
+  // So are the wild animals not in sight of the start, each kind's in a pack of its own.
+  Object.assign(world.late, wilds.wildThatWaits(wild, world.landmarks, asked, world.late));
   // And the models that only landmarks built after the start were heard asking for, which need not be fetched before it either.
   world.waiting = modelsThatWait(world.landmarks, asked);
   const made = new Set([file]);

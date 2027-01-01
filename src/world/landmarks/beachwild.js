@@ -8,10 +8,10 @@ import { runToEnd } from '../../core/slices.js';
 import { createRandom, damp, smoothstep } from '../../core/math.js';
 import { BEACH, SEA } from '../layout.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
-import { sealBody, sealHead } from '../critterparts.js';
 import { surfReach } from '../surf.js';
 import { terrainHeight } from '../terrain.js';
 import { gullFlock } from './fields.js';
+import { createPuppets } from './highlands-birds.js';
 
 const { bank, pool, onShore, shoreAt, finds } = BEACH;
 
@@ -118,6 +118,11 @@ function put(x, y, z, yaw, size = 1, { rx = 0, rz = 0 } = {}, out = dummy.matrix
   return out === dummy.matrix ? out : out.copy(dummy.matrix);
 }
 
+/** How far off a seal is drawn as its far shape, in metres. */
+const SIMPLE = 70;
+/** What a head of a model in its file nods about. */
+const ACROSS = new THREE.Vector3(1, 0, 0);
+
 /** The seals on their sandbank: how each lies, and its head, which it lifts now and then to look about. */
 function createSeals(group, obstacles, random) {
   const lying = [];
@@ -134,21 +139,25 @@ function createSeals(group, obstacles, random) {
     });
   }
   obstacles.push(...lying.map(({ x, z, size }) => ({ x, z, radius: 1.35 * size })));
-  const reach = { ...bank, radius: bank.rz + 6 };
-  const bodies = instanced(group, sealBody(), lying.length, reach);
-  const heads = instanced(group, sealHead(), lying.length, reach);
-  lying.forEach((s, i) => bodies.setMatrixAt(i, put(s.x, s.y - 0.03, s.z, s.yaw, s.size)));
-  return time => {
+  const seals = createPuppets(
+    group,
+    'greyseal',
+    lying.length,
+    { body: { nodes: ['body', 'tail', 'flipper.l', 'flipper.r'] }, head: { nodes: ['head'], on: 'head' } },
+    { reach: bank.rz + 6, simple: true },
+  );
+  seals.sphere.center.set(bank.x, SEA.level + 1, bank.z);
+  return (time, player) => {
     lying.forEach((s, i) => {
+      seals.stand(s.x, s.y - 0.04, s.z, s.yaw - Math.PI / 2, s.size);
+      const far = player ? Math.hypot(player.x - s.x, player.z - s.z) > SIMPLE : true;
+      seals.plain(i, far);
+      if (far) return;
       const up = smoothstep(Math.sin(time * 0.19 + i * 2.3), 0.45, 0.9);
-      const look = up * 0.7 * Math.sin(time * 0.4 + i);
-      const [dx, dz] = [Math.cos(s.yaw) * 0.72 * s.size, -Math.sin(s.yaw) * 0.72 * s.size];
-      heads.setMatrixAt(
-        i,
-        put(s.x + dx, s.y + (0.3 + 0.16 * up) * s.size, s.z + dz, s.yaw + look, s.size, { rz: up * 0.35 }),
-      );
+      seals.set('body', i);
+      seals.set('head', i, -0.2 + up * 0.5, ACROSS, up * 0.7 * Math.sin(time * 0.4 + i));
     });
-    heads.instanceMatrix.needsUpdate = true;
+    seals.done();
   };
 }
 
@@ -403,7 +412,7 @@ export function* beachWildSlices(group, obstacles) {
   const colliders = [];
   function update(dt, player = null) {
     time += dt;
-    seals(time);
+    seals(time, player);
     waders(dt, time, player);
     crabs(dt, time, player);
     const ashore = turtle.update(dt, player);

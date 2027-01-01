@@ -14,8 +14,10 @@ import { ANIMAL_BEVEL, PartsBuilder } from './build.js';
 import { GORGE } from './layout.js';
 import { terrainHeight } from './terrain.js';
 import { angleDelta, clamp, createRandom, damp, lerp, segmentDistance, smoothstep } from '../core/math.js';
-import { beaverSwimming, critterMaterial, heronFlying, heronStanding, heronWing, swan } from './critterparts.js';
+import { beaverSwimming, critterMaterial, swan } from './critterparts.js';
 import { KINDS, modelledHerd } from './herds.js';
+import { createHeron } from './waders.js';
+import { createKinds } from './wildkinds.js';
 import { eagle } from './wildlife.js';
 
 /** A kind further than this from the player isn't moved or drawn; the eagle, high and large, is seen from further. */
@@ -325,91 +327,6 @@ function heronPerches(place) {
     perches.push({ x: p.x, z: p.z, yaw: facing(p.x, p.z, p.x + water.x, p.z + water.z) });
   }
   return perches;
-}
-
-/**
- * The grey heron standing still in the shallows, now and then striking at a fish. When the car
- * comes within about 25 m it lifts off with slow wingbeats and lands at another of its perches
- * along the shore (as the valley's heron does, see critters.js).
- */
-function createHeron(group) {
-  const perches = heronPerches(GORGE.wild.heron);
-  const SCALE = 1.25;
-  const standing = makeMesh(group, 'gorge-heron', heronStanding());
-  const flying = makeMesh(group, 'gorge-heron-flying', heronFlying());
-  const wings = makeMesh(group, 'gorge-heron-wings', heronWing(), 2);
-  const state = { at: Math.min(1, perches.length - 1), flight: null, cool: 0, time: 0, strike: -1, nextStrike: 6 };
-  const position = new THREE.Vector3();
-  const ground = perch => terrainHeight(perch.x, perch.z);
-
-  function lift(player) {
-    // The perch furthest from the car.
-    let best = -1;
-    let far = 0;
-    perches.forEach((perch, i) => {
-      const d = Math.hypot(perch.x - player.x, perch.z - player.z);
-      if (i !== state.at && d > far) [best, far] = [i, d];
-    });
-    if (best < 0) return;
-    const [from, to] = [perches[state.at], perches[best]];
-    const length = Math.hypot(to.x - from.x, to.z - from.z);
-    state.flight = { from, to, t: 0, duration: Math.max(5, length / 4.5), next: best };
-  }
-
-  function fly(dt) {
-    const flight = state.flight;
-    flight.t += dt / flight.duration;
-    const t = Math.min(1, flight.t);
-    const ease = t * t * (3 - 2 * t);
-    const x = lerp(flight.from.x, flight.to.x, ease);
-    const z = lerp(flight.from.z, flight.to.z, ease);
-    const low = Math.max(level, lerp(ground(flight.from), ground(flight.to), ease));
-    const y = low + 0.4 + Math.sin(t * Math.PI) * 3.4;
-    const yaw = facing(flight.from.x, flight.from.z, flight.to.x, flight.to.z);
-    // Nose up as it rises and again as it lands.
-    const pitch = 0.25 * Math.cos(t * Math.PI * 2) * (t > 0.5 ? 1.2 : 1);
-    setObject(flying, x, y, z, yaw, SCALE, pitch);
-    setWings(wings, x, y, z, yaw, pitch, SCALE, Math.sin(state.time * 9) * 0.65 + 0.1, 0.12, 0.1);
-    position.set(x, y, z);
-    if (flight.t >= 1) Object.assign(state, { at: flight.next, flight: null, cool: 12 });
-  }
-
-  return {
-    hearHorn(x, z) {
-      const here = perches[state.at];
-      if (here && !state.flight && Math.hypot(x - here.x, z - here.z) < 60) lift({ x, z });
-    },
-    update(dt, player) {
-      standing.visible = flying.visible = wings.visible = false;
-      if (!perches.length || !near(player, perches[state.at])) return;
-      state.time += dt;
-      state.cool = Math.max(0, state.cool - dt);
-      if (!state.flight) {
-        const here = perches[state.at];
-        const gap = Math.hypot(player.x - here.x, player.z - here.z);
-        if (state.cool === 0 && gap < 25 && (Math.abs(player.speed ?? 0) > 0.8 || gap < 9)) lift(player);
-      }
-      if (state.flight) {
-        flying.visible = wings.visible = true;
-        fly(dt);
-        return;
-      }
-      const here = perches[state.at];
-      state.nextStrike -= dt;
-      if (state.nextStrike <= 0 && state.strike < 0) state.strike = 0;
-      let dip = 0;
-      if (state.strike >= 0) {
-        state.strike += dt / 0.6;
-        dip = Math.sin(Math.min(1, state.strike) * Math.PI);
-        if (state.strike >= 1) Object.assign(state, { strike: -1, nextStrike: 9 + ((state.time * 13) % 9) });
-      }
-      const y = ground(here);
-      setObject(standing, here.x, y, here.z, here.yaw + Math.sin(state.time * 0.17) * 0.5, SCALE, -dip * 0.9);
-      standing.visible = true;
-      position.set(here.x, y, here.z);
-    },
-    getState: () => ({ flying: !!state.flight, perch: state.at, position: position.clone() }),
-  };
 }
 
 /** A place on the bank for a branch out over open water: just above the water's edge, clear of the ways and of the ferry. */
@@ -1064,28 +981,26 @@ function createEagle(group) {
   };
 }
 
-/** The gorge's animals, as one kind for critters.js. */
+const { wild } = GORGE;
+let tree = null;
+/** The dead tree the cormorants stand on, which the swans keep clear of. */
+const deadTree = () => (tree ??= cormorantTree(wild.cormorants));
+
+/** Every kind of them, by name: where it is to be met, and what makes it (see wildkinds.js). */
+export const GORGE_KINDS = {
+  beavers: { at: [wild.beavers], make: createBeavers },
+  heron: { at: [wild.heron], make: group => createHeron(group, heronPerches(wild.heron), { floor: level }) },
+  kingfisher: { at: [wild.kingfisher], make: createKingfisher },
+  swans: { at: [wild.swans], make: group => createSwans(group, deadTree()) },
+  cormorants: { at: [wild.cormorants], make: group => createCormorants(group, deadTree()) },
+  mouflon: { at: [wild.mouflon], make: createMouflon },
+  eagle: { at: [wild.eagle], make: createEagle },
+};
+
+/** The gorge's animals, for critters.js. */
 export function createGorgeCritters(scene) {
   const group = new THREE.Group();
   group.name = 'gorge-critters';
   scene.add(group);
-  const tree = cormorantTree(GORGE.wild.cormorants);
-  const kinds = {
-    beavers: createBeavers(group),
-    heron: createHeron(group),
-    kingfisher: createKingfisher(group),
-    swans: createSwans(group, tree),
-    cormorants: createCormorants(group, tree),
-    mouflon: createMouflon(group),
-    eagle: createEagle(group),
-  };
-  return {
-    hearHorn(x, z) {
-      return Object.values(kinds).flatMap(kind => kind.hearHorn?.(x, z) ?? []);
-    },
-    update(dt, player, night = 0) {
-      for (const name in kinds) kinds[name].update(dt, player, night);
-    },
-    getState: () => Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, kind.getState()])),
-  };
+  return createKinds(group, GORGE_KINDS);
 }

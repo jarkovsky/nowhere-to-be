@@ -7,6 +7,8 @@ import { critterMaterial } from '../critterparts.js';
 import { model } from '../models.js';
 import { terrainHeight } from '../terrain.js';
 
+/** The key of the piece that is the whole animal as it is drawn far away. */
+const PLAIN = 'far';
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
@@ -25,16 +27,17 @@ export const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 
 /**
  * `count` of the model `name` in `group`, cut into `pieces`: { key: { nodes, on } }, `nodes` being those of the model that move as one
- * and `on` the node whose joint they turn about, if any. Null if there is no such model.
+ * and `on` the node whose joint they turn about, if any. With `simple`, they can be drawn as the model's far shape instead (see
+ * `plain`). Null if there is no such model.
  */
-export function createPuppets(group, name, count, pieces, { shadows = false, reach = 40 } = {}) {
+export function createPuppets(group, name, count, pieces, { shadows = false, reach = 40, simple = false } = {}) {
   const from = model(name);
   if (!from) return null;
   const sphere = new THREE.Sphere(new THREE.Vector3(), reach);
   const made = {};
-  for (const [key, { nodes, on }] of Object.entries(pieces)) {
+  const draw = (key, nodes, on) => {
     const parts = new PartsBuilder();
-    for (const part of from.parts) if (nodes.includes(part.name)) parts.add(part.geometry, null, part.modelMatrix);
+    for (const part of nodes) parts.add(part.geometry, null, part.modelMatrix);
     const pivot = on ? from.node(on).modelPosition.clone() : new THREE.Vector3();
     const geometry = parts.geometry().translate(-pivot.x, -pivot.y, -pivot.z);
     const mesh = new THREE.InstancedMesh(geometry, critterMaterial(geometry), count);
@@ -44,7 +47,14 @@ export function createPuppets(group, name, count, pieces, { shadows = false, rea
     for (let i = 0; i < count; i++) mesh.setMatrixAt(i, NOWHERE);
     group.add(mesh);
     made[key] = { mesh, pivot };
-  }
+  };
+  for (const [key, { nodes, on }] of Object.entries(pieces))
+    draw(
+      key,
+      from.parts.filter(part => nodes.includes(part.name)),
+      on,
+    );
+  if (simple) draw(PLAIN, from.far);
   return {
     sphere,
     /** Says where the next pieces go: the middle of the animal, the way it looks, and how it is tipped. */
@@ -84,6 +94,12 @@ export function createPuppets(group, name, count, pieces, { shadows = false, rea
     },
     hide(key, i) {
       made[key].mesh.setMatrixAt(i, NOWHERE);
+    },
+    /** Draws all of number `i` as the simple far shape, or, if not `on`, none of it: its pieces are put one by one again. */
+    plain(i, on) {
+      if (on) for (const key in made) this.hide(key, i);
+      if (on) this.set(PLAIN, i);
+      else this.hide(PLAIN, i);
     },
     done() {
       for (const key in made) made[key].mesh.instanceMatrix.needsUpdate = true;

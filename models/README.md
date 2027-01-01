@@ -30,6 +30,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `kit/coast/`       | What the fjord's and the Lofoten shore's add to it: shingles that turn corners, lapped and upright boards, crosses.    |
 | `kit/north/`       | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |
 | `kit/savanna/`     | Beasts of one skin that bends: shapes melted together, thinned, striped or patched, and hung on joints.                |
+| `kit/small/`       | What the valley's small wild animals share: eyes, a coat of spines, a stork of any colour, a nest of sticks.           |
 | `kit/swamp/`       | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
 | `kit/wild/`        | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
 | `kit/yard/`        | What the paver, the forklift, the mixer lorry and the mower share, and a clean front for a lorry seen from far off.    |
@@ -261,6 +262,12 @@ Whatever asks outright keeps its model in the first file, as long as the census 
 `atTheStart` there makes what `src/game.js` makes of vehicles as it starts, and something new
 made at the start belongs in both. `tests/vehiclepacks.test.js` holds this, and
 `tests/placepacks.test.js` what the first file may weigh.
+
+The wild animals of the valley, the forest and the gorge that live out of sight of the start do too, each kind in a
+pack of its own (`src/world/wildcensus.js`). That follows from where a kind is met, which its row in `KINDS`
+(`src/world/critters.js`, and the like in `forestcritters.js` and `gorgecritters.js`) says with the function that
+makes it: give a new one a row there, and have it ask for its models before it puts anything in the scene. One whose
+model a far land has too stays in the first file, as a land waits for its own pack only.
 
 A building that stands once is set down with `building(name)` (`src/world/landmarks/homes.js`):
 `building('cabin').add(parts, { x, y, z, ry })` makes it part of the mesh of what it stands among. A

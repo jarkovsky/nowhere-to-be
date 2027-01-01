@@ -4,22 +4,13 @@
 import * as THREE from 'three';
 import { vertexColorMaterial } from '../build.js';
 import { BEAVERS, FALCONS, LIZARDS, LYNX, MARMOTS, SEALS, SQUIRRELS, STORKS, rockBase } from '../critterplaces.js';
-import {
-  SQUIRREL_LEAVES,
-  beaverDam,
-  beaverLodge,
-  falconSitting,
-  placedTogether,
-  rockOf,
-  squirrelTree,
-  stickNest,
-  storkNest,
-} from '../critterparts.js';
+import { SQUIRREL_LEAVES, beaverDam, beaverLodge, placedTogether, rockOf, squirrelTree } from '../critterparts.js';
 import { PartsBuilder } from '../build.js';
 import { foliageMaterial } from '../detail.js';
 import { ROCK_PIECES, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
 import { rockMaterial } from '../rocks.js';
 import { OXBOW_LEVEL, placeBoulder, terrainHeight, waterLevel } from '../terrain.js';
+import { building } from './homes.js';
 
 /** The matrix that stands a rock's geometry at (x, y, z), unturned, as placedTogether does. */
 const standing = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z).elements;
@@ -41,8 +32,11 @@ function standOn(
   return mesh;
 }
 
+/** The storks' nest on its pole, which they stand on half a metre above the staging it is built on. */
 function buildStorkNest(group, obstacles) {
-  standOn(group, storkNest(STORKS.height), STORKS.x, STORKS.z);
+  const parts = new PartsBuilder();
+  building('storknest').add(parts, { x: STORKS.x, y: terrainHeight(STORKS.x, STORKS.z), z: STORKS.z });
+  group.add(parts.mesh());
   obstacles.push({ x: STORKS.x, z: STORKS.z, radius: 0.5 });
 }
 
@@ -124,11 +118,8 @@ function buildLizardStones(group, obstacles) {
     obstacles.push({ x, z, radius: 0.6, climb: placeBoulder(geometry, standing(x, y, z)) });
 }
 
-/**
- * The falcon's ledge on a tall tower of the rock by the falls: a flat slab of sandstone standing out
- * from the face near the top, a nest of sticks on it and the falcon sitting beside it, facing out.
- */
-function buildFalconLedge(group) {
+/** Where the falcon's ledge is, near the top of a tall tower of the rock by the falls: { x, y, z } the middle of its nest, and `out`, the way it faces. */
+export function falconLedge() {
   const tower = ROCK_PIECES.filter(piece => piece.kind === 'tower').reduce((best, piece) =>
     Math.hypot(piece.x - FALCONS.nest.x, piece.z - FALCONS.nest.z) <
     Math.hypot(best.x - FALCONS.nest.x, best.z - FALCONS.nest.z)
@@ -139,22 +130,16 @@ function buildFalconLedge(group) {
   const top = terrainHeight(tower.x, tower.z) + TOWER_HEIGHT[tower.shape] * tower.sy;
   // Out towards the falls' pool, where the water is seen from.
   const out = Math.atan2(FALCONS.x - tower.x, FALCONS.z - tower.z);
-  const [sin, cos] = [Math.sin(out), Math.cos(out)];
-  const at = reach => ({ x: tower.x + sin * (radius + reach), z: tower.z + cos * (radius + reach) });
-  const y = top - 3.4;
-  const slab = new PartsBuilder({ bevel: 0.05 });
-  const [front, rear] = [at(0.35), at(0.1)];
-  slab.box(1.8, 0.35, 1.9, '#c4ae84', { x: front.x, y: y - 0.2, z: front.z, ry: out });
-  slab.box(1.5, 0.3, 1.5, '#b39d73', { x: rear.x, y: y - 0.5, z: rear.z, ry: out });
-  const nest = at(0.6);
-  const sitter = at(0.95);
-  // One mesh for the lot: the ledge, the nest and the falcon.
-  const geometry = placedTogether([
-    { geometry: slab.geometry() },
-    { geometry: stickNest(), x: nest.x, y: y - 0.02, z: nest.z, ry: out },
-    { geometry: falconSitting(), x: sitter.x, y, z: sitter.z, ry: out - Math.PI / 2 + 0.4 },
-  ]);
-  standOn(group, geometry, 0, 0, { y: 0 });
+  const reach = radius + 0.55;
+  return { x: tower.x + Math.sin(out) * reach, y: top - 3.4, z: tower.z + Math.cos(out) * reach, out };
+}
+
+/** The ledge with its nest of sticks. The falcon sits beside it (see critters.js). */
+function buildFalconLedge(group) {
+  const { x, y, z, out } = falconLedge();
+  const parts = new PartsBuilder();
+  building('falconledge').add(parts, { x, y, z, ry: out });
+  group.add(parts.mesh());
 }
 
 /** The homes, each with the id its group goes by. */

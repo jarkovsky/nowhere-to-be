@@ -150,7 +150,8 @@ const compiledWorld = async root => unpack(gunzipSync(await readFile(await compi
  * going by the world as it is worked out when the game is built. They are those that wait with the places built
  * after the start (see placeOwn) and the vehicles' that nobody sees or drives at the very start (`late`, see
  * vehiclesThatWait in src/vehicles/census.js), each garage vehicle's in a pack of its own and a road's traffic in
- * one. A place that asks for one of the vehicles' waits for that pack.
+ * one, and the wild animals' that are not in sight of the start, each kind's in one (see src/world/wildcensus.js). A
+ * place that asks for one of these waits for that pack.
  */
 export async function laterModels(root = ROOT) {
   const [{ waiting = {}, late = {} }, named, outside] = await Promise.all([
@@ -159,6 +160,8 @@ export async function laterModels(root = ROOT) {
     usedOutside(root),
   ]);
   const own = placeOwn({ waiting, named, outside });
+  // A far land waits for its own pack and no other, so a wild animal it has too is there from the start.
+  for (const name in late) if (late[name].startsWith('wild-') && named.get(name)?.lands.length) delete late[name];
   const taken = Object.values(late).find(
     id => id === SHARED || Object.hasOwn(waiting, id) || Object.values(own).includes(id),
   );

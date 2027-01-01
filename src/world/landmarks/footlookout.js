@@ -7,7 +7,8 @@ import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
-import { hareSitting } from '../critterparts.js';
+import { animalKit, standingShape } from '../animals.js';
+import { critterMaterial } from '../critterparts.js';
 import { framer } from './frame.js';
 import { person, place } from './footfolk.js';
 
@@ -100,7 +101,8 @@ export function* footLookoutSlices(group, obstacles) {
   // The hare, sitting up beside the track on its way up the hill.
   const way = FOOTHILLS.tracks.view;
   const where = way.offset(way.length - 95, 5.5);
-  const hare = new THREE.Mesh(hareSitting(), vertexColorMaterial);
+  const sitting = standingShape(animalKit('hare'), { scale: 1.12 });
+  const hare = new THREE.Mesh(sitting, critterMaterial(sitting));
   hare.position.set(where.x, terrainHeight(where.x, where.z), where.z);
   hare.rotation.y = Math.atan2(-(way.at(way.length - 95).x - where.x), way.at(way.length - 95).z - where.z) + 1.2;
   hare.castShadow = true;

@@ -3,14 +3,23 @@
 // at dusk, squirrels on their trunks, marmots on their boulders, a lynx on its rock, seals in the
 // Lofoten bay, bats at the tunnel and butterflies over the meadow. They are never in the car's
 // way: each moves off before the car could reach it. Every kind is drawn with one or two meshes,
-// and only while the player is near enough to see it (see critterplaces.js for where, and
-// critterparts.js for what they look like).
+// and only while the player is near enough to see it (see critterplaces.js for where, critterparts.js
+// for what some of them look like, and wildkinds.js for when each is made). Those modelled with legs to walk on move
+// as the herds do (see animals.js), and the birds and the climbers as pieces turning on each other (see
+// landmarks/rainforest-troupe.js).
 import * as THREE from 'three';
+import { animalKit, createFlock } from './animals.js';
 import { CAMP_TRAIL, LAKE, ROAD, ROCKTOWN } from './layout.js';
 import { OXBOW_LEVEL, terrainHeight, waterDepth, waterLevel } from './terrain.js';
-import { smoothstep } from '../core/math.js';
+import { angleDelta, clamp, damp, lerp, smoothstep } from '../core/math.js';
 import { createForestCritters } from './forestcritters.js';
 import { createGorgeCritters } from './gorgecritters.js';
+import { GONE, SIDES, createCreatures, spread } from './creatures.js';
+import { falconLedge } from './landmarks/critterhomes.js';
+import { addModel, createTroupe } from './landmarks/rainforest-troupe.js';
+import { model } from './models.js';
+import { BODY_HEIGHT, createHeron, createWaders, wingbeat } from './waders.js';
+import { createKinds } from './wildkinds.js';
 import {
   BATS,
   BEAVERS,
@@ -31,28 +40,13 @@ import {
   SWANS,
 } from './critterplaces.js';
 import {
-  bat,
   beaverSwimming,
-  butterfly,
   critterMaterial,
-  falconFlying,
-  lizard,
   lynxSitting,
   lynxWalking,
-  marmotStanding,
   rockTop,
-  sealBody,
-  sealHead,
-  squirrelClinging,
-  hareSitting,
-  hedgehogCurled,
-  hedgehogWalking,
-  heronFlying,
-  heronStanding,
-  heronWing,
-  storkFlying,
-  storkStanding,
   swan,
+  wholeModel,
 } from './critterparts.js';
 
 /** A kind further than this from the player isn't moved or drawn. */
@@ -91,25 +85,33 @@ function setObject(object, x, y, z, yaw, scale = 1, pitch = 0, roll = 0) {
   object.scale.setScalar(scale);
 }
 
+/** What a head nods about. */
+const ACROSS = new THREE.Vector3(0, 0, 1);
+
 const near = (player, place, range = DRAW_DISTANCE) => Math.hypot(player.x - place.x, player.z - place.z) < range;
 
 /**
- * Two white storks on a nest on a pole at the edge of the upland fields. They look about; now and
- * then one flies a slow circuit out over the meadow and back to the nest, and a honk sends it off.
+ * Two white storks on a nest on a pole at the edge of the upland fields. They look about, and now and then throw their
+ * heads back and clatter; now and then one flies a slow circuit out over the meadow and back to the nest, where the
+ * other greets it. A honk sends it off.
  */
 function createStorks(scene) {
   const nest = STORKS;
+  const SIZE = 1.15;
   const top = terrainHeight(nest.x, nest.z) + nest.height + 0.5;
-  const standing = makeMesh(scene, storkStanding(), 2);
-  const flier = makeMesh(scene, storkFlying());
-  const SCALE = 1.35;
-  const sides = [
-    { x: 0.5, z: 0.15, yaw: 0.4 },
-    { x: -0.45, z: -0.25, yaw: 3.4 },
-  ];
   // The circuit is a circle through the nest, its middle `radius` metres out towards the meadow.
-  const middle = { x: nest.x + nest.dx * nest.radius, z: nest.z + nest.dz * nest.radius };
-  const state = { phase: -1, wait: 25, time: 0 };
+  const middle = { x: nest.x + nest.dx * nest.radius, y: top, z: nest.z + nest.dz * nest.radius };
+  const flock = createWaders(scene, 'stork', { count: 2, middle, reach: nest.radius + 16 });
+  const [stays, flies] = flock.birds;
+  // Side by side on the nest, so that the one that flies goes off past the other.
+  const sides = [
+    { x: nest.dx * 0.55, z: nest.dz * 0.55, yaw: 0.4 },
+    { x: -nest.dx * 0.55, z: -nest.dz * 0.55, yaw: 3.4 },
+  ];
+  /** How long one clatters, and how long the circuit's first and last stretches are, in radians, as it opens its wings and folds them. */
+  const CLATTER = 3.2;
+  const ENDS = 0.09;
+  const state = { phase: -1, wait: 25, time: 0, clatter: 0, next: 6 };
   const position = new THREE.Vector3();
 
   function circuit(phase) {
@@ -118,8 +120,42 @@ function createStorks(scene) {
     return {
       x: middle.x + (nest.dx * along - nest.dz * across) * nest.radius,
       z: middle.z + (nest.dz * along + nest.dx * across) * nest.radius,
-      y: top + 1.2 + 11 * Math.sin(phase / 2),
+      y: top + BODY_HEIGHT * SIZE + 11 * Math.sin(phase / 2),
     };
+  }
+
+  function stand(bird, side, i) {
+    const { time } = state;
+    // Each holds its head one way for a while, then another. Clattering, both throw their heads back.
+    const look = Math.max(-1, Math.min(1, Math.sin(time * (0.33 + i * 0.07) + i * 2) * 2));
+    const into = state.clatter - i * 0.35;
+    const clatter = smoothstep(into, 0, 0.6) * (1 - smoothstep(into, CLATTER - 1, CLATTER - 0.4));
+    const yaw = side.yaw + Math.sin(time * 0.11 + i * 2) * 0.35;
+    bird.stand({ x: nest.x + side.x, y: top, z: nest.z + side.z, yaw, size: SIZE, look, clatter, time });
+  }
+
+  function fly() {
+    const { phase, time } = state;
+    const left = Math.PI * 2 - phase;
+    const here = circuit(phase);
+    const ahead = circuit(phase + 0.02);
+    const out = smoothstep(phase, 0, ENDS) * (1 - smoothstep(left, ENDS, 0));
+    // To and from its own side of the nest.
+    const home = 1 - smoothstep(Math.min(phase, left), 0, ENDS * 3);
+    const [x, z] = [here.x + sides[1].x * home, here.z + sides[1].z * home];
+    // Up off the nest before its wings come down, and from above it to land.
+    const y = here.y + 0.8 * smoothstep(Math.min(phase, left), 0, 0.06);
+    const way = Math.atan2(-(ahead.z - here.z), ahead.x - here.x);
+    const yaw = way + angleDelta(way, sides[1].yaw) * (1 - out);
+    // It beats its wings as it climbs, then soars on them held out, with a few beats now and then, and beats them again to land.
+    const hard = Math.max(
+      1 - smoothstep(phase, 0.9, 1.5),
+      1 - smoothstep(left, 0.25, 0.5),
+      smoothstep(Math.sin(time * 0.55), 0.8, 0.95) * 0.7,
+    );
+    const pitch = (0.16 * Math.cos(phase / 2) + 0.25 * (1 - smoothstep(left, 0, 0.3))) * out;
+    flies.fly({ x, y, z, yaw, size: SIZE, pitch, roll: 0.26 * out, out, ...wingbeat(time * 7.5, hard) });
+    position.set(x, y, z);
   }
 
   return {
@@ -128,149 +164,41 @@ function createStorks(scene) {
     },
     update(dt, player) {
       const close = near(player, nest, DRAW_DISTANCE + nest.radius);
-      standing.visible = flier.visible = close;
+      flock.show(close);
       if (!close) {
         state.phase = -1;
         return;
       }
       state.time += dt;
+      state.clatter = Math.max(0, state.clatter + (state.clatter > 0 ? dt : 0));
+      if (state.clatter > CLATTER) Object.assign(state, { clatter: 0, next: 22 + ((state.time * 5) % 20) });
       if (state.phase < 0) {
         state.wait -= dt;
-        if (state.wait <= 0) state.phase = 0;
+        state.next -= dt;
+        if (state.next <= 0 && state.clatter === 0) state.clatter = dt;
+        if (state.wait <= 0 && state.clatter === 0) state.phase = 0;
       } else {
-        state.phase += (dt * Math.PI * 2) / nest.period;
-        if (state.phase >= Math.PI * 2) {
+        // Off slowly, and slowing again to land.
+        const pace = smoothstep(Math.min(state.phase, Math.PI * 2 - state.phase), -0.12, 0.3);
+        state.phase += (dt * pace * Math.PI * 2) / nest.period;
+        // The other greets it as it comes in.
+        if (Math.PI * 2 - state.phase < 0.15 && state.clatter === 0) state.clatter = dt;
+        if (state.phase >= Math.PI * 2 - 1e-3) {
           state.phase = -1;
           state.wait = 50 + ((state.time * 7) % 40);
         }
       }
-      const flying = state.phase >= 0;
-      flier.visible = flying;
-      standing.count = flying ? 1 : 2;
-      for (let i = 0; i < standing.count; i++) {
-        const side = sides[i];
-        // Each now and then turns its head one way, then the other.
-        const look = side.yaw + Math.sin(state.time * (0.23 + i * 0.07) + i * 2) * 0.9;
-        setInstance(standing, i, nest.x + side.x, top, nest.z + side.z, look, SCALE, 0, 0);
-      }
-      standing.instanceMatrix.needsUpdate = true;
-      if (flying) {
-        const here = circuit(state.phase);
-        const ahead = circuit(state.phase + 0.02);
-        position.set(here.x, here.y, here.z);
-        const yaw = Math.atan2(-(ahead.z - here.z), ahead.x - here.x);
-        // Banked into the turn, and flapping a little while it climbs and again as it comes in.
-        const flap = Math.max(0, Math.cos(state.phase)) * Math.sin(state.time * 4) * 0.08;
-        setObject(flier, here.x, here.y + flap * 2, here.z, yaw, SCALE, flap, 0.28);
-      }
+      stand(stays, sides[0], 0);
+      if (state.phase >= 0) fly();
+      else stand(flies, sides[1], 1);
+      flock.pose();
     },
-    getState: () => ({ flying: state.phase >= 0, phase: state.phase, flier: position.clone() }),
-  };
-}
-
-/**
- * A grey heron standing still in the shallows of the brook, now and then striking at a fish. When
- * the car comes within about 25 m it lifts off with slow wingbeats and lands on a perch further
- * along the brook.
- */
-function createHeron(scene, { perches } = HERON) {
-  const SCALE = 1.25;
-  const standing = makeMesh(scene, heronStanding());
-  const flying = makeMesh(scene, heronFlying());
-  const wings = makeMesh(scene, heronWing(), 2);
-  const root = new THREE.Object3D();
-  root.rotation.order = 'YXZ';
-  const hinge = new THREE.Object3D();
-  root.add(hinge);
-  const state = { at: 1, flight: null, cool: 0, time: 0, strike: -1, nextStrike: 6 };
-  const position = new THREE.Vector3();
-  const ground = perch => terrainHeight(perch.x, perch.z);
-
-  function lift(player) {
-    // Down the brook, away from the car: the perch furthest from it.
-    let best = -1;
-    let far = 0;
-    perches.forEach((perch, i) => {
-      const d = Math.hypot(perch.x - player.x, perch.z - player.z);
-      if (i !== state.at && d > far) [best, far] = [i, d];
-    });
-    const from = perches[state.at];
-    const to = perches[best];
-    const length = Math.hypot(to.x - from.x, to.z - from.z);
-    state.flight = { from, to, t: 0, duration: Math.max(5, length / 4.5), next: best };
-  }
-
-  function fly(dt) {
-    const flight = state.flight;
-    flight.t += dt / flight.duration;
-    const t = Math.min(1, flight.t);
-    const ease = t * t * (3 - 2 * t);
-    const x = flight.from.x + (flight.to.x - flight.from.x) * ease;
-    const z = flight.from.z + (flight.to.z - flight.from.z) * ease;
-    const low = ground(flight.from) + (ground(flight.to) - ground(flight.from)) * ease;
-    const y = low + 0.4 + Math.sin(t * Math.PI) * 3.4;
-    const yaw = Math.atan2(-(flight.to.z - flight.from.z), flight.to.x - flight.from.x);
-    // Nose up as it rises and again as it lands, the legs down for the last of it.
-    const pitch = 0.25 * Math.cos(t * Math.PI * 2) * (t > 0.5 ? 1.2 : 1);
-    const flap = Math.sin(state.time * 9) * 0.65 + 0.1;
-    setObject(flying, x, y, z, yaw, SCALE, pitch);
-    root.position.set(x, y, z);
-    root.rotation.set(0, yaw, pitch);
-    root.scale.setScalar(SCALE);
-    for (const side of [-1, 1]) {
-      hinge.position.set(0, 0.1, side * 0.12);
-      hinge.rotation.set(side > 0 ? flap : Math.PI - flap, 0, 0);
-      root.updateMatrixWorld(true);
-      wings.setMatrixAt(side > 0 ? 1 : 0, hinge.matrixWorld);
-    }
-    wings.instanceMatrix.needsUpdate = true;
-    position.set(x, y, z);
-    if (flight.t >= 1) {
-      state.at = flight.next;
-      state.flight = null;
-      state.cool = 12;
-    }
-  }
-
-  return {
-    hearHorn(x, z) {
-      const here = perches[state.at];
-      if (!state.flight && Math.hypot(x - here.x, z - here.z) < 60) lift({ x, z });
-    },
-    update(dt, player) {
-      const close = near(player, perches[1]);
-      standing.visible = flying.visible = wings.visible = false;
-      if (!close) return;
-      state.time += dt;
-      state.cool = Math.max(0, state.cool - dt);
-      if (!state.flight) {
-        const here = perches[state.at];
-        const gap = Math.hypot(player.x - here.x, player.z - here.z);
-        if (state.cool === 0 && gap < 25 && (Math.abs(player.speed ?? 0) > 0.8 || gap < 9)) lift(player);
-      }
-      if (state.flight) {
-        flying.visible = wings.visible = true;
-        fly(dt);
-        return;
-      }
-      const here = perches[state.at];
-      state.nextStrike -= dt;
-      if (state.nextStrike <= 0 && state.strike < 0) state.strike = 0;
-      let dip = 0;
-      if (state.strike >= 0) {
-        state.strike += dt / 0.6;
-        dip = Math.sin(Math.min(1, state.strike) * Math.PI);
-        if (state.strike >= 1) {
-          state.strike = -1;
-          state.nextStrike = 9 + ((state.time * 13) % 9);
-        }
-      }
-      standing.visible = true;
-      const y = ground(here);
-      position.set(here.x, y, here.z);
-      setObject(standing, here.x, y, here.z, here.yaw + Math.sin(state.time * 0.17) * 0.5, SCALE, -dip * 0.9);
-    },
-    getState: () => ({ flying: !!state.flight, perch: state.at, position: position.clone() }),
+    getState: () => ({
+      flying: state.phase >= 0,
+      phase: state.phase,
+      flier: position.clone(),
+      clattering: state.clatter > 0.8 && state.clatter < CLATTER - 1,
+    }),
   };
 }
 
@@ -373,8 +301,8 @@ function createBeaver(scene) {
  * bounds off in a zig-zag, stops and looks back, and later lopes home.
  */
 function createHares(scene) {
-  const SCALE = 1.5;
-  const mesh = makeMesh(scene, hareSitting(), HARES.length);
+  const SCALE = 1.12;
+  const flock = createFlock(scene, animalKit('hare'), HARES.length, { seed: 17 });
   const animals = HARES.map((home, i) => ({
     home,
     x: home.x,
@@ -384,7 +312,7 @@ function createHares(scene) {
     time: 0,
     away: 0,
     phase: i * 3,
-    hop: 0,
+    look: 0,
   }));
   return {
     hearHorn(x, z) {
@@ -394,13 +322,13 @@ function createHares(scene) {
       }
     },
     update(dt, player) {
-      const close = near(player, HARES[0]);
-      mesh.visible = close;
-      if (!close) {
+      if (!near(player, HARES[0])) {
+        flock.hide();
         // Out of sight they settle back where they sit.
         for (const hare of animals) Object.assign(hare, { x: hare.home.x, z: hare.home.z, mode: 'sit' });
         return;
       }
+      flock.begin(player);
       animals.forEach((hare, i) => {
         hare.phase += dt;
         const dx = hare.x - player.x;
@@ -409,7 +337,7 @@ function createHares(scene) {
         const moving = Math.abs(player.speed ?? 0) > 1;
         if (hare.mode === 'sit') {
           // Sitting up, it turns its head slowly after the car.
-          if (d < 40) hare.yaw += angleBetween(hare.yaw, Math.atan2(dz, -dx)) * Math.min(1, dt * 1.5);
+          if (d < 40) hare.yaw += angleDelta(hare.yaw, Math.atan2(dz, -dx)) * Math.min(1, dt * 1.5);
           if ((d < 15 && moving) || d < 6) {
             hare.mode = 'run';
             hare.time = 0;
@@ -420,7 +348,7 @@ function createHares(scene) {
           // Bounds along, changing sides every few strides.
           const zig = Math.floor(hare.time / 0.55) % 2 ? 0.75 : -0.75;
           const heading = hare.away + zig;
-          hare.yaw += angleBetween(hare.yaw, heading) * Math.min(1, dt * 9);
+          hare.yaw += angleDelta(hare.yaw, heading) * Math.min(1, dt * 9);
           const speed = hare.time < 3.4 ? 7.5 : 0;
           const ex = hare.x + Math.cos(hare.yaw) * speed * dt;
           const ez = hare.z - Math.sin(hare.yaw) * speed * dt;
@@ -433,7 +361,7 @@ function createHares(scene) {
           }
         } else if (hare.mode === 'wait') {
           // Stopped, upright, and looking back at the car; home once it is well away.
-          hare.yaw += angleBetween(hare.yaw, Math.atan2(dz, -dx)) * Math.min(1, dt * 2);
+          hare.yaw += angleDelta(hare.yaw, Math.atan2(dz, -dx)) * Math.min(1, dt * 2);
           hare.time += dt;
           if (d > 45 && hare.time > 8) hare.mode = 'back';
           if (d < 14 && moving) {
@@ -445,7 +373,7 @@ function createHares(scene) {
           const hx = hare.home.x - hare.x;
           const hz = hare.home.z - hare.z;
           const left = Math.hypot(hx, hz);
-          hare.yaw += angleBetween(hare.yaw, Math.atan2(-hz, hx)) * Math.min(1, dt * 3);
+          hare.yaw += angleDelta(hare.yaw, Math.atan2(-hz, hx)) * Math.min(1, dt * 3);
           const step = Math.min(left, 2.4 * dt);
           hare.x += (hx / left) * step;
           hare.z += (hz / left) * step;
@@ -457,36 +385,31 @@ function createHares(scene) {
           }
         }
         const running = hare.mode === 'run' && hare.time < 3.4;
-        const lope = hare.mode === 'back';
-        const hopping = running
-          ? Math.abs(Math.sin(hare.time * 5.7))
-          : lope
-            ? Math.abs(Math.sin(hare.phase * 6)) * 0.25
-            : 0;
-        const breath = hare.mode === 'sit' || hare.mode === 'wait' ? 1 + Math.sin(hare.phase * 2.2) * 0.015 : 1;
-        // Stretched out and nose down in flight; upright, ears up, when it sits.
-        const pitch = running ? -0.95 + hopping * 0.3 : lope ? -0.5 : 0;
-        setInstance(
-          mesh,
+        const upright = hare.mode === 'sit' || hare.mode === 'wait';
+        // Stretched out level as it bounds away, less so as it lopes home, and upright, ears up, when it sits: then it
+        // breathes, and turns its head after the car sooner than the rest of it.
+        const pitch = running ? -0.62 : upright ? Math.sin(hare.phase * 2.2) * 0.012 : -0.5;
+        const look = upright && d < 60 ? clamp(angleDelta(hare.yaw, Math.atan2(dz, -dx)), -0.9, 0.9) : 0;
+        hare.look += (look - hare.look) * Math.min(1, dt * 4);
+        flock.place(
           i,
-          hare.x,
-          terrainHeight(hare.x, hare.z) + hopping * (running ? 0.55 : 0.2),
-          hare.z,
-          hare.yaw,
-          SCALE * breath,
-          pitch,
+          {
+            x: hare.x,
+            z: hare.z,
+            heading: hare.yaw,
+            scale: SCALE,
+            pitch,
+            look: hare.look,
+            nod: upright ? 0 : pitch * 0.55,
+            steady: true,
+          },
+          dt,
         );
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      flock.end();
     },
     getState: () => animals.map(({ x, z, mode, yaw }) => ({ x, z, mode, yaw })),
   };
-}
-
-/** The signed turn from heading `from` to heading `to`, the short way round. */
-function angleBetween(from, to) {
-  return ((((to - from) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 }
 
 /**
@@ -494,18 +417,21 @@ function angleBetween(from, to) {
  * passes over it. It rolls up into a ball while the car is near and unrolls after it has gone.
  */
 function createHedgehog(scene) {
-  const SCALE = 1.7;
-  const walking = makeMesh(scene, hedgehogWalking());
-  const curled = makeMesh(scene, hedgehogCurled());
+  const SCALE = 1.05;
+  const ball = wholeModel('hedgehogball');
+  const flock = createFlock(scene, animalKit('hedgehog'), 1, { seed: 29 });
+  const curled = makeMesh(scene, ball);
+  curled.castShadow = true;
   const { x, z, dx, dz, reach } = HEDGEHOG;
-  const state = { mode: 'wait', wait: 8, u: 0, way: 1, calm: 0, time: 0 };
+  const state = { mode: 'wait', wait: 8, u: 0, way: 1, calm: 0, curl: 0, time: 0 };
   const position = new THREE.Vector3();
   return {
     hearHorn(x, z) {
       if (state.mode === 'cross' && Math.hypot(position.x - x, position.z - z) < 40) state.calm = 3;
     },
     update(dt, player, night) {
-      walking.visible = curled.visible = false;
+      flock.hide();
+      curled.visible = false;
       if (!near(player, HEDGEHOG)) return;
       state.time += dt;
       const dusk = night > 0.2;
@@ -517,9 +443,11 @@ function createHedgehog(scene) {
       }
       // Rolled into a ball while the car is near, and a moment after.
       state.calm = car < 14 ? 2.5 : Math.max(0, state.calm - dt);
-      const ball = state.calm > 0;
-      if (!ball) state.u += state.way * 0.45 * dt;
-      if (Math.abs(state.u) >= reach || (!dusk && !ball && night < 0.08)) {
+      const hides = state.calm > 0;
+      // It tucks itself in and rolls up in a moment, and takes its time to put its nose out again.
+      state.curl = clamp(state.curl + (hides ? 3.2 : -1.1) * dt, 0, 1);
+      if (state.curl === 0) state.u += state.way * 0.45 * dt;
+      if (Math.abs(state.u) >= reach || (!dusk && !hides && night < 0.08)) {
         Object.assign(state, { mode: 'wait', wait: 45 + ((state.time * 11) % 40), way: -state.way });
         return;
       }
@@ -529,40 +457,113 @@ function createHedgehog(scene) {
       // Facing the way it is going, across the track.
       const yaw = Math.atan2(-dx * state.way, -dz * state.way);
       const sink = smoothstep(Math.abs(state.u), reach - 1.5, reach);
-      const out = ball ? curled : walking;
-      out.visible = true;
-      setObject(out, px, position.y - sink * 0.4, pz, yaw, SCALE);
+      const { curl } = state;
+      if (curl < 0.5) {
+        const at = { x: px, z: pz, heading: yaw, scale: SCALE, nod: 0.25 + curl, drop: curl * 0.12 + sink * 0.4 };
+        // Nosing about as it goes.
+        at.look = Math.sin(state.time * 1.7) * 0.3 * (1 - curl);
+        at.steady = true;
+        flock.begin(player);
+        flock.place(0, at, dt);
+        flock.end();
+      } else {
+        curled.visible = true;
+        setObject(curled, px, position.y - sink * 0.4, pz, yaw, SCALE * (0.86 + 0.14 * smoothstep(curl, 0.5, 0.9)));
+        // It breathes in there.
+        curled.scale.y *= 1 + Math.sin(state.time * 2.4) * 0.012;
+      }
     },
     getState: () => ({ mode: state.mode, curled: state.calm > 0, position: position.clone() }),
   };
 }
 
+/** How far the surface of a squirrel's tree is from its middle, `h` metres up: what squirrelTree in critterparts.js draws. */
+const trunkAt = h => lerp(0.43, 0.36, clamp((h - 1) / 5.4, 0, 1));
+
 /**
  * A red squirrel on each of two tree trunks. When the car comes near it spirals up round the trunk,
- * keeping the trunk between itself and the car, and comes back down once the car has gone.
+ * keeping the trunk between itself and the car, and comes back down, head first, once the car has gone.
  */
 function createSquirrels(scene) {
-  const SCALE = 1.9;
-  const mesh = makeMesh(scene, squirrelClinging(), SQUIRRELS.length);
+  const SCALE = 1.35;
   const animals = SQUIRRELS.map((tree, i) => {
     // It sits on the side of the trunk the track is on, where it can be seen from the car.
     const way = i === 0 ? ROAD : CAMP_TRAIL;
     const near = way.nearest(tree.x, tree.z);
     const face = Math.atan2(near.sample.z - tree.z, near.sample.x - tree.x);
-    return { tree, face, a: face, h: 1.8, alarm: 0, flick: 0, time: i * 3.1 };
+    const group = new THREE.Group();
+    group.name = 'squirrel';
+    const troupe = createTroupe(group, { x: tree.x, y: terrainHeight(tree.x, tree.z), z: tree.z });
+    // The bark it is on, which is the ground to it: up the trunk is ahead, and out from it is up.
+    const bark = troupe.add(null, [0, 0, 0]);
+    const pieces = addModel(troupe, 'squirrel', bark, { turn: -Math.PI / 2 });
+    pieces.body.size.setScalar(SCALE);
+    const mesh = troupe.done(7);
+    mesh.visible = false;
+    return {
+      tree,
+      face,
+      a: face,
+      h: 1.8,
+      alarm: 0,
+      time: i * 3.1,
+      group,
+      troupe,
+      mesh,
+      bark,
+      pieces,
+      way: 0,
+      pace: 0,
+      stride: 0,
+    };
   });
-  /** How far the surface of the trunk, eight-sided and about 0.42 m thick where a squirrel clings, is from its middle. */
-  const surface = () => 0.43;
+  for (const { group } of animals) scene.add(group);
+
+  /** Puts the squirrel where it is on its trunk, `up` and `round` metres a second. */
+  function settle(animal, dt, up, round) {
+    const { bark, pieces, time } = animal;
+    const { body, head, tail } = pieces;
+    const r = trunkAt(animal.h);
+    bark.at.set(Math.cos(animal.a) * r, animal.h + 0.3, Math.sin(animal.a) * r);
+    // Its belly to the trunk.
+    bark.turn.set(0, Math.atan2(Math.sin(animal.a), -Math.cos(animal.a)), Math.PI / 2);
+    const speed = Math.hypot(up, round);
+    animal.pace = damp(animal.pace, Math.min(1, speed / 0.8), 12, dt);
+    // Headed the way it runs, and head up again a while after it has stopped.
+    const heading =
+      speed > 0.12 ? Math.atan2(round, up) : Math.abs(animal.way) < 1.9 || Math.sin(time * 0.4) > 0.6 ? 0 : animal.way;
+    animal.way += clamp(angleDelta(animal.way, heading), -7 * dt, 7 * dt);
+    animal.stride += (speed * dt * Math.PI * 2) / 0.55;
+    const { pace, stride } = animal;
+    const still = 1 - pace;
+    // It bounds: its fore feet reach out as its hind feet push, its back arching between.
+    const bound = Math.sin(stride) * 0.6 * pace;
+    body.at.y = Math.max(0, Math.cos(stride)) * 0.05 * pace;
+    body.turn.set(0, animal.way, bound * 0.1);
+    for (const side of ['l', 'r']) {
+      const lag = side === 'l' ? 0 : 0.35;
+      pieces[`leg.f${side}`].turn.z = Math.sin(stride + lag) * 0.6 * pace;
+      pieces[`leg.r${side}`].turn.z = -Math.sin(stride + lag - 0.5) * 0.6 * pace;
+    }
+    // Still, it looks about in jerks with its head raised off the bark, and flicks its tail.
+    const jerk = Math.round(Math.sin(time * 0.9) * 1.4) * 0.6;
+    animal.look = damp(animal.look ?? 0, jerk * still, 16, dt);
+    head.turn.set(0, animal.look, 0.4 * still);
+    const since = time % 4.3;
+    const flick = since < 0.9 ? Math.sin(since * 21) * (0.9 - since) * 0.45 : 0;
+    tail.turn.set(0, Math.sin(stride * 0.5) * 0.25 * pace, flick * still - 0.75 * pace);
+    animal.troupe.pose();
+  }
+
   return {
     hearHorn(x, z) {
       for (const animal of animals) if (Math.hypot(animal.tree.x - x, animal.tree.z - z) < 40) animal.alarm = 6;
     },
     update(dt, player) {
-      const close = near(player, SQUIRRELS[0], 200);
-      mesh.visible = close;
-      if (!close) return;
       animals.forEach((animal, i) => {
         const { tree } = animal;
+        animal.mesh.visible = near(player, tree, 200);
+        if (!animal.mesh.visible) return;
         animal.time += dt;
         const dx = tree.x - player.x;
         const dz = tree.z - player.z;
@@ -572,54 +573,62 @@ function createSquirrels(scene) {
         else animal.alarm = Math.max(0, animal.alarm - dt);
         // Away from the car: round the far side of the trunk and up.
         const hide = Math.atan2(dz, dx);
-        const peek = animal.face + Math.sin(animal.time * 0.31) * 0.5;
+        const peek = animal.face + Math.round(Math.sin(animal.time * 0.21) * 1.5) * 0.4;
         const aimA = animal.alarm > 0 ? hide : peek;
-        const aimH = animal.alarm > 0 ? 4.8 : 1.8 + (Math.sin(animal.time * 0.9 + i) > 0.92 ? 0.5 : 0);
-        const turn = angleBetween(animal.a, aimA);
-        animal.a += Math.max(-2.4 * dt, Math.min(2.4 * dt, turn));
+        const aimH = animal.alarm > 0 ? 4.8 : 1.8 + (Math.sin(animal.time * 0.5 + i) > 0.6 ? 0.5 : 0);
+        const turn = clamp(angleDelta(animal.a, aimA), -2.4 * dt, 2.4 * dt);
+        animal.a += turn;
         // Rises as it goes round, so the way up is a spiral.
         const rate = animal.alarm > 0 ? 2 : 1;
-        animal.h += Math.max(-rate * dt, Math.min(rate * dt, aimH - animal.h));
-        const r = surface(animal.a);
-        const x = tree.x + Math.cos(animal.a) * r;
-        const z = tree.z + Math.sin(animal.a) * r;
-        // Its belly to the trunk: facing the way the trunk is.
-        const yaw = Math.atan2(Math.sin(animal.a), -Math.cos(animal.a));
-        const twitch = Math.abs(turn) > 0.05 ? Math.sin(animal.time * 18) * 0.12 : Math.sin(animal.time * 2.3) * 0.03;
-        setInstance(mesh, i, x, terrainHeight(tree.x, tree.z) + animal.h, z, yaw, SCALE, twitch);
+        const climb = clamp(aimH - animal.h, -rate * dt, rate * dt);
+        animal.h += climb;
+        if (dt > 0) settle(animal, dt, climb / dt, (turn * trunkAt(animal.h)) / dt);
       });
-      mesh.instanceMatrix.needsUpdate = true;
     },
     getState: () => animals.map(({ a, h, alarm }) => ({ a, h, alarm: alarm > 0 })),
   };
 }
 
 /**
- * Marmots standing up on their boulders on the bench beside the summit track, to look about. They
- * duck down out of sight when the car comes near, and put their heads up again once it has gone.
+ * Marmots standing up on their boulders on the bench beside the summit track, to look about. They drop on all
+ * fours and are down out of sight when the car comes near, and put their heads up again once it has gone.
  */
 function createMarmots(scene) {
-  const SCALE = 1.4;
-  const mesh = makeMesh(scene, marmotStanding(), MARMOTS.length);
+  const SCALE = 1.15;
+  const middle = { x: 0, y: 0, z: 0 };
+  for (const den of MARMOTS) {
+    middle.x += den.x / MARMOTS.length;
+    middle.y += terrainHeight(den.x, den.z) / MARMOTS.length;
+    middle.z += den.z / MARMOTS.length;
+  }
+  const group = new THREE.Group();
+  group.name = 'marmots';
+  const troupe = createTroupe(group, middle);
   const animals = MARMOTS.map((den, i) => ({
     den,
-    top: rockBase(den) - terrainHeight(den.x, den.z) + rockTop(den.seed, den.size, { moss: 0.3 }),
+    top: rockBase(den) + rockTop(den.seed, den.size, { moss: 0.3 }),
+    pieces: addModel(troupe, 'marmot', null, { turn: -Math.PI / 2 }),
     yaw: i * 2,
+    look: 0,
     up: 1,
     alarm: 0,
     time: i * 5,
   }));
+  for (const { pieces } of animals) pieces.body.size.setScalar(SCALE);
+  const mesh = troupe.done(Math.max(...MARMOTS.map(den => Math.hypot(den.x - middle.x, den.z - middle.z))) + 8);
+  mesh.visible = false;
+  scene.add(group);
   return {
     hearHorn(x, z) {
       for (const animal of animals) if (Math.hypot(animal.den.x - x, animal.den.z - z) < 70) animal.alarm = 5;
     },
     update(dt, player) {
-      const close = near(player, MARMOTS[0], 220);
-      mesh.visible = close;
-      if (!close) return;
+      mesh.visible = near(player, MARMOTS[0], 220);
+      if (!mesh.visible) return;
       animals.forEach((animal, i) => {
-        const { den } = animal;
+        const { den, pieces } = animal;
         animal.time += dt;
+        const { time } = animal;
         const dx = den.x - player.x;
         const dz = den.z - player.z;
         const d = Math.hypot(dx, dz);
@@ -629,14 +638,34 @@ function createMarmots(scene) {
         // Down fast, up slowly, and a quick look round before the whole of it is out.
         const aim = animal.alarm > 0 ? 0 : 1;
         animal.up += Math.max(-4 * dt, Math.min(0.7 * dt, aim - animal.up));
-        // Standing, it watches the car; otherwise it looks one way, then another.
-        const toCar = Math.atan2(dz, -dx);
-        const around = animal.yaw + Math.sin(animal.time * 0.4 + i) * 0.02;
-        animal.yaw += angleBetween(animal.yaw, d < 70 ? toCar : around + 0.002) * Math.min(1, dt * 1.2);
-        const sink = (1 - animal.up) * 1.2;
-        setInstance(mesh, i, den.x, terrainHeight(den.x, den.z) + animal.top - 0.06 - sink, den.z, animal.yaw, SCALE);
+        // Standing, it watches the car, its head first; otherwise it looks one way, then another.
+        const gap = d < 70 ? angleDelta(animal.yaw, Math.atan2(dz, -dx)) : 0;
+        animal.yaw += gap * Math.min(1, dt * 1.2);
+        const about = d < 70 ? gap : Math.round(Math.sin(time * 0.5 + i * 2) * 1.5) * 0.7;
+        animal.look = damp(animal.look, clamp(about, -1.2, 1.2), 7, dt);
+        const down = 1 - animal.up;
+        const { body, head, tail } = pieces;
+        body.at.set(
+          den.x - middle.x,
+          animal.top - middle.y - 0.05 - smoothstep(down, 0.2, 1) * 1.35 * SCALE,
+          den.z - middle.z,
+        );
+        // Forward on to its fore feet as it goes, and up on its haunches again. It sways a little as it stands.
+        const tip = smoothstep(down, 0, 0.55);
+        body.turn.set(0, animal.yaw, -1.05 * tip + Math.sin(time * 1.9) * 0.015);
+        head.turn.set(0, animal.look * (1 - tip), 0.7 * tip);
+        for (const [side, way] of [
+          ['l', 1],
+          ['r', -1],
+        ])
+          pieces[`leg.f${side}`].turn.set(
+            0,
+            0,
+            0.9 * tip + Math.max(0, Math.sin(time * 0.37 + i)) ** 8 * Math.sin(time * 9 + way) * 0.15,
+          );
+        tail.turn.set(0, Math.sin(time * 1.3) * 0.15, 0.5 * tip);
       });
-      mesh.instanceMatrix.needsUpdate = true;
+      troupe.pose();
     },
     getState: () => animals.map(({ up, alarm }) => ({ up, alarm: alarm > 0 })),
   };
@@ -674,7 +703,7 @@ function createLynx(scene) {
       const moving = Math.abs(player.speed ?? 0) > 1;
       if (state.mode === 'sit') {
         // It turns its head, and the whole of it, after the car.
-        state.yaw += angleBetween(state.yaw, d < 90 ? Math.atan2(dz, -dx) : state.yaw) * Math.min(1, dt * 0.8);
+        state.yaw += angleDelta(state.yaw, d < 90 ? Math.atan2(dz, -dx) : state.yaw) * Math.min(1, dt * 0.8);
         if ((d < 22 && moving) || d < 11) {
           Object.assign(state, { mode: 'leave', away: Math.atan2(-dz, dx), time: 0 });
         }
@@ -683,7 +712,7 @@ function createLynx(scene) {
         position.set(LYNX.x, terrainHeight(LYNX.x, LYNX.z) + top, LYNX.z);
       } else if (state.mode === 'leave') {
         // Down off the rock and away, low, as a cat goes.
-        state.yaw += angleBetween(state.yaw, state.away) * Math.min(1, dt * 4);
+        state.yaw += angleDelta(state.yaw, state.away) * Math.min(1, dt * 4);
         const step = Math.min(3.4, 1 + state.time * 3) * dt;
         const x = state.x + Math.cos(state.yaw) * step;
         const z = state.z - Math.sin(state.yaw) * step;
@@ -711,16 +740,8 @@ function createLynx(scene) {
  * comes down to the beach, and are up again after.
  */
 function createSeals(scene) {
-  const SCALE = 1.8;
-  const HAULED = 3;
+  const SIZE = 1.35;
   const WATER = 2;
-  const bodies = makeMesh(scene, sealBody(), HAULED);
-  const heads = makeMesh(scene, sealHead(), HAULED + WATER);
-  const root = new THREE.Object3D();
-  root.rotation.order = 'YXZ';
-  const neck = new THREE.Object3D();
-  neck.position.set(0.78, 0.38, 0);
-  root.add(neck);
   const level = waterLevel(SEALS.x, SEALS.z);
   const top = level + SEALS.top - 0.12;
   const lying = [
@@ -732,6 +753,8 @@ function createSeals(scene) {
     { x: 4.2, z: 1.4, phase: 1, dive: 0, yaw: 3.3 },
     { x: -3.6, z: -3.0, phase: 4, dive: 0, yaw: 0.7 },
   ];
+  const middle = { x: SEALS.x, y: level, z: SEALS.z };
+  const seals = createCreatures(scene, 'greyseal', lying.length + WATER, { middle, reach: 11 });
   const state = { time: 0, alarm: 0 };
   return {
     hearHorn(x, z) {
@@ -739,9 +762,10 @@ function createSeals(scene) {
     },
     update(dt, player) {
       const close = near(player, SEALS, 230);
-      bodies.visible = heads.visible = close;
+      seals.show(close);
       if (!close) return;
       state.time += dt;
+      const { time } = state;
       const d = Math.hypot(SEALS.x - player.x, SEALS.z - player.z);
       const moving = Math.abs(player.speed ?? 0) > 1;
       if ((d < 30 && moving) || d < 14) state.alarm = 6;
@@ -751,39 +775,49 @@ function createSeals(scene) {
         const gone = state.alarm > 0 && state.alarm > 6 - 1 - i * 0.8 ? 1 : state.alarm > 0 ? 1 : 0;
         seal.slip += Math.max(-0.35 * dt, Math.min(0.9 * dt, gone - seal.slip));
         // Every so often the head comes up, turns, and goes down again.
-        const cycle = (state.time + seal.phase * 3) % 14;
+        const cycle = (time + seal.phase * 3) % 14;
         const raised = cycle < 4 ? Math.sin((cycle / 4) * Math.PI) : 0;
         seal.lift += (raised - seal.lift) * Math.min(1, dt * 3);
-        const sink = seal.slip * 1.6;
-        const yaw = seal.yaw + (cycle < 4 ? Math.sin(state.time * 0.6 + i) * 0.5 : 0);
-        root.position.set(SEALS.x + seal.x, top - sink, SEALS.z + seal.z);
-        root.rotation.set(0, yaw, seal.slip * 0.3);
-        root.scale.setScalar(SCALE);
-        neck.rotation.z = 0.12 + seal.lift * 0.55;
-        root.updateMatrixWorld(true);
-        bodies.setMatrixAt(i, root.matrixWorld);
-        heads.setMatrixAt(i, neck.matrixWorld);
+        const { head, tail, ...rest } = seals.all[i];
+        const moves = seal.slip > 0.02 && seal.slip < 0.98 ? 1 : 0;
+        seals.put(i, {
+          x: SEALS.x + seal.x,
+          y: top - seal.slip * 1.9,
+          z: SEALS.z + seal.z,
+          yaw: seal.yaw,
+          size: SIZE,
+          // Head first, humping along on its belly.
+          pitch: -seal.slip * 0.3 + moves * 0.05 * Math.sin(time * 7),
+        });
+        head.turn.set(0, seal.lift * 0.7 * Math.sin(time * 0.6 + i), -0.2 + seal.lift * 0.55 + seal.slip * 0.3);
+        // Both ends up at once, as they lie when they are at ease; and now and then a flipper scratches.
+        tail.turn.z = -0.3 * seal.lift + moves * 0.25 * Math.sin(time * 7 + 1);
+        for (const [side, way] of SIDES) {
+          const scratch = smoothstep(Math.sin(time * 0.21 + i * 2 + way), 0.9, 0.97) * Math.sin(time * 11) * 0.25;
+          rest[`flipper.${side}`].turn.set(way * scratch, 0, moves * 0.5 * Math.sin(time * 7 + 2));
+        }
       });
       swimmers.forEach((seal, j) => {
-        const cycle = (state.time + seal.phase * 5) % 22;
+        const cycle = (time + seal.phase * 5) % 22;
         // Heads show, bob, and go under for a few seconds now and then, or all the while the car is near.
         const under = state.alarm > 0 || cycle > 17 ? 1 : 0;
         seal.dive += Math.max(-0.5 * dt, Math.min(1.2 * dt, under - seal.dive));
-        const yaw = seal.yaw + Math.sin(state.time * 0.2 + j) * 0.4;
-        const bob = Math.sin(state.time * 1.3 + seal.phase) * 0.05;
-        setInstance(
-          heads,
-          HAULED + j,
-          SEALS.x + seal.x,
-          level - 0.1 + bob - seal.dive * 0.7,
-          SEALS.z + seal.z,
+        const yaw = seal.yaw + Math.sin(time * 0.2 + j) * 0.4;
+        const bob = Math.sin(time * 1.3 + seal.phase) * 0.05;
+        // It lies in the water with its tail down a little, and only its head is out.
+        seals.put(lying.length + j, {
+          x: SEALS.x + seal.x - Math.cos(yaw) * 1.25,
+          y: level - 1.03 + bob - seal.dive * 0.55,
+          z: SEALS.z + seal.z + Math.sin(yaw) * 1.25,
           yaw,
-          SCALE,
-        );
+          size: SIZE,
+          pitch: 0.25 - 0.3 * seal.dive,
+        });
+        const { head, tail } = seals.all[lying.length + j];
+        head.turn.set(0, 0.5 * Math.sin(time * 0.37 + j * 2), -0.22 + 0.2 * seal.dive);
+        tail.turn.set(0, 0.3 * Math.sin(time * 2.2 + j), 0);
       });
-      bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
-      bodies.computeBoundingSphere();
-      heads.computeBoundingSphere();
+      seals.pose();
     },
     getState: () => ({
       slipped: lying.map(seal => seal.slip),
@@ -797,58 +831,70 @@ function createSeals(scene) {
 /** Bats flitting in and out round the mouths of the tunnel in the dusk, and through the night. */
 function createBats(scene) {
   const COUNT = 5;
-  const mesh = makeMesh(scene, bat(), COUNT);
-  const bats = Array.from({ length: COUNT }, (_, i) => ({
+  const SIZE = 1.3;
+  const flitting = Array.from({ length: COUNT }, (_, i) => ({
     mouth: BATS[i % 2],
     radius: 4 + (i % 3) * 2.2,
     height: 3 + (i % 4) * 1.1,
     speed: (i % 2 ? -1 : 1) * (1.5 + (i % 3) * 0.35),
     phase: i * 1.7,
   }));
+  const ground = BATS.map(({ x, z }) => terrainHeight(x, z));
+  const middle = {
+    x: (BATS[0].x + BATS[1].x) / 2,
+    y: (ground[0] + ground[1]) / 2 + 5,
+    z: (BATS[0].z + BATS[1].z) / 2,
+  };
+  const reach = Math.hypot(BATS[0].x - middle.x, BATS[0].z - middle.z) + 16;
+  const bats = createCreatures(scene, 'bat', COUNT, { middle, reach, high: 0.5 });
   let time = 0;
   return {
     update(dt, player, night) {
       const close = near(player, BATS[0], 200);
       const show = smoothstep(night, 0.15, 0.35);
-      mesh.visible = close && show > 0;
-      if (!mesh.visible) return;
+      bats.show(close && show > 0);
+      if (!bats.mesh.visible) return;
       time += dt;
-      bats.forEach((bird, i) => {
+      flitting.forEach((bat, i) => {
         // Round the mouth, jinking about as bats do.
-        const a = bird.phase + time * bird.speed + Math.sin(time * 1.3 + i) * 0.7;
-        const r = bird.radius + Math.sin(time * 0.9 + i * 2) * 1.6;
-        const x = bird.mouth.x + Math.cos(a) * r;
-        const z = bird.mouth.z + Math.sin(a) * r;
-        const y = terrainHeight(bird.mouth.x, bird.mouth.z) + bird.height + Math.sin(time * 2.1 + i) * 1.2;
-        const yaw = Math.atan2(-Math.cos(a) * Math.sign(bird.speed), -Math.sin(a) * Math.sign(bird.speed));
-        const beat = 0.35 + 0.65 * Math.abs(Math.sin(time * 11 + i));
-        setInstance(
-          mesh,
-          i,
-          x,
-          y,
-          z,
-          yaw,
-          [show * 1.6, show * 1.6 * beat, show * 1.6],
-          0,
-          Math.sin(time * 3 + i) * 0.4,
-        );
+        const a = bat.phase + time * bat.speed + Math.sin(time * 1.3 + i) * 0.7;
+        const r = bat.radius + Math.sin(time * 0.9 + i * 2) * 1.6;
+        const beat = time * 15 + i;
+        bats.put(i, {
+          x: bat.mouth.x + Math.cos(a) * r,
+          y: ground[i % 2] + bat.height + Math.sin(time * 2.1 + i) * 1.2 - Math.sin(beat) * 0.05,
+          z: bat.mouth.z + Math.sin(a) * r,
+          yaw: Math.atan2(-Math.cos(a) * Math.sign(bat.speed), -Math.sin(a) * Math.sign(bat.speed)),
+          size: Math.max(GONE, show * SIZE),
+          pitch: Math.cos(time * 2.1 + i) * 0.25,
+          roll: 0.3 * Math.sign(bat.speed) + Math.sin(time * 3 + i) * 0.4,
+        });
+        spread(bats.all[i], 0.25 + 0.85 * Math.sin(beat));
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      bats.pose();
     },
-    getState: () => ({ shown: mesh.visible }),
+    getState: () => ({ shown: bats.mesh.visible }),
   };
 }
 
 /** A handful of butterflies drifting over the wildflowers of the meadow by day. */
 function createButterflies(scene) {
-  const COUNT = 8;
-  const mesh = makeMesh(scene, butterfly(), COUNT);
+  const SIZE = 1.1;
   const colors = ['#f2d24a', '#f4f0e4', '#e8873a', '#7aa0e0', '#f2d24a', '#f4f0e4', '#d66a78', '#e8873a'];
-  colors.forEach((color, i) => mesh.setColorAt(i, new THREE.Color(color)));
-  mesh.instanceColor.needsUpdate = true;
-  const flies = Array.from({ length: COUNT }, (_, i) => ({
+  const middle = { ...BUTTERFLIES, y: terrainHeight(BUTTERFLIES.x, BUTTERFLIES.z) + 2 };
+  const butterflies = createCreatures(scene, 'butterfly', colors.length, {
+    middle,
+    reach: BUTTERFLIES.radius + 6,
+    high: 0.3,
+    // White in the model, its hind wings a little darker, and each painted a colour of its own.
+    look: i => ({
+      paints: [
+        ['#ffffff', colors[i]],
+        ['#dedede', `#${new THREE.Color(colors[i]).multiplyScalar(0.74).getHexString()}`],
+      ],
+    }),
+  });
+  const flies = colors.map((_, i) => ({
     a: i * 1.9,
     b: 0.11 + (i % 4) * 0.03,
     c: 0.17 + (i % 3) * 0.05,
@@ -859,8 +905,8 @@ function createButterflies(scene) {
   return {
     update(dt, player, night) {
       const day = 1 - smoothstep(night, 0.15, 0.4);
-      mesh.visible = near(player, BUTTERFLIES, 120) && day > 0;
-      if (!mesh.visible) return;
+      butterflies.show(near(player, BUTTERFLIES, 120) && day > 0);
+      if (!butterflies.mesh.visible) return;
       time += dt;
       flies.forEach((fly, i) => {
         const t = time + fly.a * 10;
@@ -868,24 +914,23 @@ function createButterflies(scene) {
         const z = BUTTERFLIES.z + Math.cos(t * fly.c + fly.a * 2) * fly.r + Math.cos(t * 1.1) * 0.6;
         const ahead = Math.cos(t * fly.b + fly.a) * fly.b * fly.r;
         const side = -Math.sin(t * fly.c + fly.a * 2) * fly.c * fly.r;
-        const y = terrainHeight(x, z) + fly.h + Math.sin(t * 1.7) * 0.25;
-        const beat = 0.3 + 0.7 * Math.abs(Math.sin(time * 9 + i * 2));
-        setInstance(
-          mesh,
-          i,
+        // A few beats, each a hop up through the air, and then a moment on spread wings.
+        const beat = time * 13 + i * 2;
+        const hard = 0.25 + 0.75 * smoothstep(Math.sin(time * 1.1 + i * 1.7), -0.5, 0.1);
+        butterflies.put(i, {
           x,
-          y,
+          y: terrainHeight(x, z) + fly.h + Math.sin(t * 1.7) * 0.25 - Math.sin(beat) * 0.05 * hard,
           z,
-          Math.atan2(-side, ahead),
-          [day * 2.6, day * 2.6 * beat, day * 2.6],
-          0,
-          Math.sin(t * 1.3) * 0.25,
-        );
+          yaw: Math.atan2(-side, ahead),
+          size: Math.max(GONE, day * SIZE),
+          pitch: 0.2,
+          roll: Math.sin(t * 1.3) * 0.25,
+        });
+        spread(butterflies.all[i], 0.35 + (0.3 + 0.8 * Math.sin(beat)) * hard);
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      butterflies.pose();
     },
-    getState: () => ({ shown: mesh.visible }),
+    getState: () => ({ shown: butterflies.mesh.visible }),
   };
 }
 
@@ -940,28 +985,65 @@ function createLakeSwans(scene) {
 
 /** Two falcons circling high over the scarp by the falls, banking into the turn, one round a wider circle than the other. */
 function createFalcons(scene) {
-  const mesh = makeMesh(scene, falconFlying(), FALCONS.circles.length);
-  const SCALE = 2.4;
-  const state = { time: 0, at: FALCONS.circles.map(() => ({ x: 0, z: 0 })) };
+  const SIZE = 1.9;
+  const SAT = 1.6;
+  /** How far up its body is tipped as it sits. */
+  const UPRIGHT = 0.85;
+  const { circles } = FALCONS;
+  const ledge = falconLedge();
+  const middle = { x: FALCONS.x, y: (circles[0].height + ledge.y) / 2, z: FALCONS.z };
+  const falcons = createCreatures(scene, 'falcon', circles.length + 1, { middle, reach: 75, high: 1 });
+  const state = { time: 0, at: circles.map(() => ({ x: 0, z: 0 })) };
+  for (const { fold, feet } of falcons.all.slice(0, -1)) for (const piece of [fold, feet]) piece.size.setScalar(GONE);
+  const sitter = falcons.all.at(-1);
+  for (const [side] of SIDES) sitter[`wing.${side}`].size.setScalar(GONE);
+  sitter.feet.turn.z = -UPRIGHT;
+  // On its stone beside the nest, looking out from the face.
+  const stone = model('falconledge').node('perch').modelPosition;
+  const [sin, cos] = [Math.sin(ledge.out), Math.cos(ledge.out)];
+  const perch = {
+    // A building is set down with its back to where its file has its front.
+    x: ledge.x - stone.x * cos - stone.z * sin,
+    y: ledge.y + stone.y + 0.3 * SAT,
+    z: ledge.z + stone.x * sin - stone.z * cos,
+    yaw: ledge.out - Math.PI / 2 + 0.3,
+    size: SAT,
+    pitch: UPRIGHT,
+  };
+  /** The upright as its body has it, and how its head is turned about that and back level. */
+  const upright = new THREE.Vector3(Math.sin(UPRIGHT), Math.cos(UPRIGHT), 0);
+  const [round, level] = [new THREE.Quaternion(), new THREE.Quaternion()];
   return {
     update(dt, player) {
       const close = near(player, FALCONS, 260);
-      mesh.visible = close;
+      falcons.show(close);
       if (!close) return;
       state.time += dt;
-      FALCONS.circles.forEach((circle, i) => {
-        const a = (state.time * Math.PI * 2) / circle.period + circle.phase;
+      const { time } = state;
+      circles.forEach((circle, i) => {
+        const a = (time * Math.PI * 2) / circle.period + circle.phase;
         const x = FALCONS.x + Math.cos(a) * circle.radius;
         const z = FALCONS.z + Math.sin(a) * circle.radius;
         state.at[i] = { x, z };
         // Flying round the circle clockwise seen from above: its heading is the circle's tangent, and it leans in.
-        const yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
-        setInstance(mesh, i, x, circle.height + Math.sin(state.time * 0.35 + i * 2) * 1.4, z, yaw, SCALE, 0, 0.3);
+        const y = circle.height + Math.sin(time * 0.35 + i * 2) * 1.4;
+        falcons.put(i, { x, y, z, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)), size: SIZE, roll: 0.3 });
+        // It soars, and every few seconds puts in a handful of quick stiff beats.
+        const hard = smoothstep(Math.sin(time * 0.55 + i * 2.6), 0.6, 0.8);
+        const beat = time * 15;
+        spread(falcons.all[i], 0.07 + 0.38 * hard * Math.sin(beat), -0.05 + 0.3 * hard * Math.sin(beat - 0.9));
+        falcons.all[i].head.turn.set(0, -0.35 - 0.25 * Math.sin(time * 0.4 + i), -0.15);
+        falcons.all[i].tail.turn.set(0.2 * Math.sin(time * 0.7 + i), 0, 0);
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      // The one on the ledge looks out one way for a while, then another, quickly, and bobs its head to see better.
+      const look = clamp(Math.sin(time * 0.45) * 3 + Math.sin(time * 0.17) * 2, -1, 1) * 0.9;
+      const bob = smoothstep(Math.sin(time * 0.31), 0.9, 0.97) * Math.sin(time * 9) * 0.12;
+      falcons.put(circles.length, perch);
+      level.setFromAxisAngle(ACROSS, bob - UPRIGHT);
+      sitter.head.turn.setFromQuaternion(round.setFromAxisAngle(upright, look).multiply(level));
+      falcons.pose();
     },
-    getState: () => ({ shown: mesh.visible, at: state.at }),
+    getState: () => ({ shown: falcons.mesh.visible, at: state.at }),
   };
 }
 
@@ -970,8 +1052,11 @@ function createFalcons(scene) {
  * eight metres one slips off the stone and into the heather, and it is back on it once the car has gone.
  */
 function createLizards(scene) {
-  const SCALE = 3;
-  const mesh = makeMesh(scene, lizard(), LIZARDS.length);
+  const SIZE = 0.85;
+  const [first, last] = [LIZARDS[0], LIZARDS.at(-1)];
+  const middle = { x: (first.x + last.x) / 2, y: terrainHeight(first.x, first.z), z: (first.z + last.z) / 2 };
+  const reach = Math.hypot(first.x - middle.x, first.z - middle.z) + 5;
+  const lizards = createCreatures(scene, 'lizard', LIZARDS.length, { middle, reach });
   const animals = LIZARDS.map((stone, i) => ({
     stone,
     top: rockBase(stone) - terrainHeight(stone.x, stone.z) + rockTop(stone.seed, stone.size, { moss: 0.1 }),
@@ -980,15 +1065,19 @@ function createLizards(scene) {
     yaw: i * 2.4,
     away: 0,
     time: 0,
+    /** How far it has run, and how fast it is going, from 0 to 1. */
+    ran: 0,
+    pace: 0,
   }));
   return {
     update(dt, player) {
       const close = near(player, LIZARDS[0], 120);
-      mesh.visible = close;
+      lizards.show(close);
       if (!close) return;
       animals.forEach((animal, i) => {
         const { stone } = animal;
         animal.time += dt;
+        const was = animal.off;
         const d = Math.hypot(stone.x - player.x, stone.z - player.z);
         const there = d < 8 && Math.abs(player.speed ?? 0) > 0.5;
         if (there && animal.away === 0) animal.away = Math.atan2(stone.z - player.z, stone.x - player.x);
@@ -998,89 +1087,66 @@ function createLizards(scene) {
           animal.off = Math.max(0, animal.off - dt * 0.12);
           if (animal.off === 0) animal.away = 0;
         }
+        const gone = Math.abs(animal.off - was) * 1.3;
+        animal.ran += gone;
+        animal.pace = damp(animal.pace, gone > 0 ? 1 : 0, 12, dt);
         const along = animal.off * 1.3;
         const x = stone.x + Math.cos(animal.away) * along;
         const z = stone.z + Math.sin(animal.away) * along;
-        const height = terrainHeight(x, z);
         const onStone = animal.top * (1 - smoothstep(animal.off, 0.1, 0.5));
-        // Head up now and then when it is lying still on the stone.
-        const lift = animal.off === 0 ? Math.max(0, Math.sin(animal.time * 0.4 + i * 3)) * 0.12 : 0;
-        const yaw = animal.off > 0 ? -animal.away + Math.sin(animal.time * 9) * 0.2 * animal.off : animal.yaw;
-        setInstance(mesh, i, x, height + onStone - 0.02, z, yaw, SCALE, lift);
+        // Its feet go in pairs, a fore one with the hind one across from it, and its body bends from side to side.
+        const stride = (animal.ran * Math.PI * 2) / 0.22;
+        const bend = Math.sin(stride) * animal.pace;
+        const yaw = animal.off > 0 ? -animal.away : animal.yaw;
+        lizards.put(i, { x, y: terrainHeight(x, z) + onStone - 0.02, z, yaw: yaw + bend * 0.16, size: SIZE });
+        const { head, tail, tip, ...legs } = lizards.all[i];
+        // Head up now and then when it is lying still on the stone, and round to the other side.
+        const still = 1 - animal.pace;
+        const lift = Math.max(0, Math.sin(animal.time * 0.4 + i * 3)) * still;
+        const look = clamp(Math.sin(animal.time * 0.53 + i) * 3, -1, 1) * still;
+        head.turn.set(0, look * 0.35 - bend * 0.2, lift * 0.35);
+        tail.turn.y = 0.25 * Math.sin(animal.time * 0.23 + i) * still - bend * 0.35;
+        tip.turn.y = 0.4 * Math.sin(animal.time * 0.23 + i - 0.6) * still - Math.sin(stride - 1) * 0.5 * animal.pace;
+        for (const [side, way] of SIDES) {
+          legs[`leg.f${side}`].turn.y = way * bend * 0.55;
+          legs[`leg.r${side}`].turn.y = -way * bend * 0.55;
+        }
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      lizards.pose();
     },
     getState: () => animals.map(({ off }) => ({ off })),
   };
 }
 
+/** Every kind of them, by name: where it is to be met, and what makes it (see wildkinds.js). */
+export const KINDS = {
+  storks: { at: [STORKS], make: createStorks },
+  heron: { at: HERON.perches, make: scene => createHeron(scene, HERON.perches) },
+  pondHeron: { at: POND_HERON.perches, make: scene => createHeron(scene, POND_HERON.perches) },
+  swans: { at: SWANS.stations, make: createSwans },
+  beaver: { at: [BEAVERS.lodge], make: createBeaver },
+  hares: { at: HARES, make: createHares },
+  hedgehog: { at: [HEDGEHOG], make: createHedgehog },
+  squirrels: { at: SQUIRRELS, make: createSquirrels },
+  marmots: { at: MARMOTS, make: createMarmots },
+  lynx: { at: [LYNX], make: createLynx },
+  seals: { at: [SEALS], make: createSeals },
+  bats: { at: BATS, make: createBats },
+  butterflies: { at: [BUTTERFLIES], make: createButterflies },
+  lakeSwans: { at: [ROCK_SWANS], make: createLakeSwans },
+  falcons: { at: [FALCONS], make: createFalcons },
+  lizards: { at: LIZARDS, make: createLizards },
+};
+
+/** The quieter wild animals, those of the forest and of the gorge among them. */
 export function createCritters(scene) {
-  const storks = createStorks(scene);
-  const heron = createHeron(scene);
-  const pondHeron = createHeron(scene, POND_HERON);
-  const swans = createSwans(scene);
-  const beaver = createBeaver(scene);
-  const hares = createHares(scene);
-  const hedgehog = createHedgehog(scene);
-  const squirrels = createSquirrels(scene);
-  const marmots = createMarmots(scene);
-  const lynx = createLynx(scene);
-  const seals = createSeals(scene);
-  const bats = createBats(scene);
-  const butterflies = createButterflies(scene);
-  const lakeSwans = createLakeSwans(scene);
-  const falcons = createFalcons(scene);
-  const lizards = createLizards(scene);
-  const forest = createForestCritters(scene);
-  const gorge = createGorgeCritters(scene);
-  const kinds = [
-    storks,
-    heron,
-    pondHeron,
-    swans,
-    beaver,
-    hares,
-    hedgehog,
-    squirrels,
-    marmots,
-    lynx,
-    seals,
-    bats,
-    butterflies,
-    lakeSwans,
-    falcons,
-    lizards,
-    forest,
-    gorge,
-  ];
+  const sets = [createKinds(scene, KINDS), createForestCritters(scene), createGorgeCritters(scene)];
   return {
     /** What the animals do at a honk. Returns the calls they make back, as { call, x, z }. */
-    hearHorn(x, z) {
-      return kinds.flatMap(kind => kind.hearHorn?.(x, z) ?? []);
-    },
+    hearHorn: (x, z) => sets.flatMap(set => set.hearHorn(x, z)),
     update(dt, player, night = 0) {
-      for (const kind of kinds) kind.update(dt, player, night);
+      for (const set of sets) set.update(dt, player, night);
     },
-    getState: () => ({
-      storks: storks.getState(),
-      heron: heron.getState(),
-      pondHeron: pondHeron.getState(),
-      swans: swans.getState(),
-      beaver: beaver.getState(),
-      hares: hares.getState(),
-      hedgehog: hedgehog.getState(),
-      squirrels: squirrels.getState(),
-      marmots: marmots.getState(),
-      lynx: lynx.getState(),
-      seals: seals.getState(),
-      bats: bats.getState(),
-      butterflies: butterflies.getState(),
-      lakeSwans: lakeSwans.getState(),
-      falcons: falcons.getState(),
-      lizards: lizards.getState(),
-      forest: forest.getState(),
-      gorge: gorge.getState(),
-    }),
+    getState: () => ({ ...sets[0].getState(), forest: sets[1].getState(), gorge: sets[2].getState() }),
   };
 }

@@ -13,6 +13,7 @@ import { smoothstep } from '../core/math.js';
 import { critterMaterial, lynxSitting, lynxWalking, rockTop } from './critterparts.js';
 import { rockBase } from './critterplaces.js';
 import { layTrunk } from './landmarks/forestkit.js';
+import { createKinds } from './wildkinds.js';
 
 /** A kind further than this from the player isn't moved or drawn. */
 const DRAW_DISTANCE = 240;
@@ -482,27 +483,22 @@ function createOwl(group) {
   };
 }
 
-/** The forest's shyer animals, as one kind for critters.js. */
+const { wild } = FOREST;
+
+/** Every kind of them, by name: where it is to be met, and what makes it (see wildkinds.js). */
+export const FOREST_KINDS = {
+  lynx: { at: [wild.lynx], make: createLynx },
+  stork: { at: wild.stork.map(s => RIVER.path.at(s)), make: createStork },
+  otters: { at: [RIVER.path.at(wild.otters)], make: createOtters },
+  capercaillie: { at: [wild.capercaillie], make: createCapercaillie },
+  woodpeckers: { at: wild.snags, make: createWoodpeckers },
+  owl: { at: [wild.owl], make: createOwl },
+};
+
+/** The forest's shyer animals, for critters.js. */
 export function createForestCritters(scene) {
   const group = new THREE.Group();
   group.name = 'forest-critters';
   scene.add(group);
-  const kinds = {
-    lynx: createLynx(group),
-    stork: createStork(group),
-    otters: createOtters(group),
-    capercaillie: createCapercaillie(group),
-    woodpeckers: createWoodpeckers(group),
-    owl: createOwl(group),
-  };
-  return {
-    hearHorn(x, z) {
-      for (const kind of Object.values(kinds)) kind.hearHorn?.(x, z);
-      return [];
-    },
-    update(dt, player, night = 0) {
-      for (const name in kinds) kinds[name].update(dt, player, night);
-    },
-    getState: () => Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, kind.getState()])),
-  };
+  return createKinds(group, FOREST_KINDS);
 }
