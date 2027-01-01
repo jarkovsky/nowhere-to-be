@@ -337,6 +337,20 @@ function seenApart(near, far) {
   };
 }
 
+/** Which way counts as the front of glass that is as deep and as large on several sides: no two sides of a lantern face it alike. */
+const SOONER = new THREE.Vector3(0.38, 0.11, 0.92);
+
+/**
+ * Whether of a pane's triangles `face` is its front sooner than `best`: the one less deep in the far shape, then the
+ * larger, then the one that faces more the way of SOONER. Sides that are equal but for the rounding of their corners
+ * are taken for equal, or which of them is the front would change as the model is moved a little.
+ */
+function isBefore(face, best) {
+  if (Math.abs(face.deep - best.deep) > 1e-3) return face.deep < best.deep;
+  if (Math.abs(face.area - best.area) > 0.01 * best.area) return face.area > best.area;
+  return face.out.dot(SOONER) > best.out.dot(SOONER) + 1e-3;
+}
+
 /**
  * The glass of the building's near shape, the nodes `parts`, as a node of its own in the building's frame, set on
  * the far shape, whose corners are `far` and which is closed. Each pane (the glass that touches) faces the way of whichever of
@@ -346,7 +360,7 @@ function seenApart(near, far) {
  * glass, stays where it is if it is in the open, and is left out if it is inside the far shape. With `moved`, the
  * furthest any pane went. Null where the building has no glass; or a word on the first pane that can't be seen.
  */
-function glassOn(parts, far, proud) {
+export function glassOn(parts, far, proud) {
   const [positions, normals, bases, shades] = [[], [], [], []];
   const [a, b, c, start, facing] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3());
   const turned = new THREE.Matrix3();
@@ -379,11 +393,7 @@ function glassOn(parts, far, proud) {
         faces.push({ t, out, middle, area, deep: hits.length % 2 ? Math.max(0, Math.min(...hits)) : 0 });
       }
       if (!faces.length) continue;
-      const front = faces.reduce((best, face) =>
-        face.deep < best.deep - 1e-4 || (Math.abs(face.deep - best.deep) <= 1e-4 && face.area > best.area)
-          ? face
-          : best,
-      );
+      const front = faces.reduce((best, face) => (isBefore(face, best) ? face : best));
       const where = () => {
         const [x, y, z] = front.middle.toArray().map(value => value.toFixed(1));
         return `the window of ${node.name} at x ${x}, y ${y}, z ${z}`;
@@ -401,11 +411,13 @@ function glassOn(parts, far, proud) {
         if (nearest > proud && Math.max(...behind) <= REACH) move = proud - nearest;
       }
       // Set there, nothing may stand right before it: that would be a wall inside the far shape, or a second skin.
-      for (const face of fronts) {
-        start.copy(face.middle).addScaledVector(front.out, move + 0.005);
-        if (crossings(far, start, front.out).some(hit => hit <= REVEAL)) {
-          return `its far shape has a wall right before ${where()} where the glass is set on it: it must be one closed shape, with no faces inside it and none twice`;
-        }
+      // Glass that goes round a lantern out in the open stays where it is, and one side of it is always to the wall
+      // the lantern hangs on: of that it is enough that some of it has nothing before it.
+      const isHidden = ({ middle, out }) =>
+        crossings(far, start.copy(middle).addScaledVector(out, move + 0.005), out).some(hit => hit <= REVEAL);
+      const hangs = move === 0 && fronts.length < faces.length;
+      if (hangs ? faces.every(isHidden) : fronts.some(isHidden)) {
+        return `its far shape has a wall right before ${where()} where the glass is set on it: it must be one closed shape, with no faces inside it and none twice`;
       }
       moved = Math.max(moved, Math.abs(move));
       for (const face of faces) {

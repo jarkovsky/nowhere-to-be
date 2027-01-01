@@ -311,13 +311,20 @@ far shape of a piece is goes by what the piece is:
 - a stretch of the building (a bay, an end wall, a wing, a tower) has what a whole building's has: its walls,
   its roof and its plinth as a few closed solids. Shade it by itself, as its piece is shaded, since its
   neighbours are no part of it; where the walls of the piece are evened out by their height (`even_walls`),
-  give the far walls corners at the same heights and even them out the same; and give a roof that is seen
+  give the far walls corners at the same heights and even them out the same, or, where the shade turns only
+  behind the plinth and under the eaves, even them to what it comes to between; and give a roof that is seen
   from below at an open end its underside in that colour;
 - a small piece that repeats (a window in its frame, a dormer, a door) has one closed block, as big as its
   frame and its sill and in their colour. The game sets its panes on the block, so the window is there by day
-  and lit at night, and it takes over from 45 m;
+  and lit at night. A window in a moulded frame is a fifth of a metre from its block, and changes from 125 m;
 - a piece that a far shape would make no cheaper (a pier of twelve triangles, a lamp) has none, and is drawn
   as it is from any distance, alone or among pieces that change over. So is a piece that moves.
+
+A far shape weighs in its file's budget with the near one, a corner 36 bytes, so it is made of few faces
+rather than few solids. What stands a hand proud of a wall (its plinth, white corners, the band round a door)
+is a course or a strip of the far wall itself in that colour, flush with it; the moulding under the eaves is
+the skirt of the far roof; a round face is six-sided. A box for each of those costs three times as much
+(`models/stationhouse.py`: 1,784 triangles as 222, in a tenth of the file).
 
 `npm run sheet -- model <name>` says how far apart the two are, where the worst place is (in the file's own
 frame, y up), how far their outlines are apart and from how far off the far shape takes over, for a kit of each

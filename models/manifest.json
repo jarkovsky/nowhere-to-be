@@ -5457,14 +5457,18 @@
       ]
     },
     "stationhouse": {
-      "kind": "prop",
-      "source": "3484a05362b4cc3c",
-      "file": "f015f7975d7159c2",
+      "kind": "landmark",
+      "source": "50d9e57d83144ce1",
+      "file": "61d7c3bd54d00ffd",
       "blender": "5.2.1",
-      "bytes": 131876,
+      "bytes": 154704,
       "triangles": 1996,
-      "far": 0,
+      "far": 266,
       "nodes": [
+        { "name": "far.flowers", "parent": null, "triangles": 20 },
+        { "name": "far.house", "parent": null, "triangles": 222 },
+        { "name": "far.window", "parent": null, "triangles": 12 },
+        { "name": "far.window.b", "parent": null, "triangles": 12 },
         { "name": "flowers", "parent": null, "triangles": 124 },
         { "name": "house", "parent": null, "triangles": 1784 },
         { "name": "window", "parent": null, "triangles": 44 },

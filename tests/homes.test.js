@@ -3,13 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { PartsBuilder } from '../src/world/build.js';
+import { PartsBuilder, createSmoke } from '../src/world/build.js';
 import { castRun, castingInto, plainerIndex } from '../src/world/casting.js';
 import { runToEnd } from '../src/core/slices.js';
 import { WINDOW_TURNS, smoothWindowMaterial } from '../src/world/windowlight.js';
 import { useModels } from '../src/vehicles/modelled.js';
-import { building, farShapeOf, kitOf } from '../src/world/landmarks/homes.js';
+import { building, farShapeOf, glassOn, kitOf } from '../src/world/landmarks/homes.js';
 import { FAR_LEAST, farFrom } from '../src/world/farshapes.js';
+import { PUFF_APART, PUFF_SWELL, THICK } from '../src/world/flames.js';
 import { buildCampsites } from '../src/world/landmarks/camp.js';
 import { buildFarm } from '../src/world/landmarks/farm.js';
 import { buildWindmill } from '../src/world/landmarks/windmill.js';
@@ -184,6 +185,56 @@ test('from far off a building is drawn as its far shape, and one stopped at the 
   assert.deepEqual(drawnFrom(mesh, cameraAt(mesh, 0, line * 0.9, 62)), asFar);
 });
 
+test('the smoke of a chimney is balls from near and squares with the ball drawn on them from far off, a fortieth of the triangles', () => {
+  const scene = new THREE.Scene();
+  const { puffs } = createSmoke(scene, new THREE.Vector3(40, 6, -20), { count: 7, size: 0.6 });
+  const middle = puffs.boundingSphere.center;
+  const triangles = () => {
+    const { index, attributes } = puffs.geometry;
+    return ((index ?? attributes.position).count / 3) * puffs.count;
+  };
+  const from = away => {
+    const camera = new THREE.PerspectiveCamera(50, 1.6, 0.5, 4000);
+    camera.position.set(middle.x + away, middle.y, middle.z);
+    camera.lookAt(middle);
+    camera.updateMatrixWorld();
+    puffs.onBeforeRender(null, null, camera);
+    return [triangles(), puffs.material.customProgramCacheKey()];
+  };
+  const [round, drawn] = [
+    [7 * THICK * 80, 'smoke'],
+    [7 * THICK * 2, 'smoke drawn'],
+  ];
+  // The biggest puff is 1.4 m across its half and its faces lie 9 cm inside the ball: two dots of the picture at 52 m.
+  const line = farFrom(0.6 * PUFF_SWELL * PUFF_APART);
+  assert.ok(line > FAR_LEAST && line < 60, `it takes over at ${line} m`);
+  assert.deepEqual(from(20), round);
+  assert.deepEqual(from(line * 1.02), round, 'not yet, a little past the line');
+  assert.deepEqual(from(line * 1.06), drawn);
+  assert.deepEqual(from(600), drawn);
+  assert.deepEqual(from(line * 0.98), drawn, 'nor back, a little short of it');
+  assert.deepEqual(from(line * 0.94), round);
+  // A place that colours its smoke has it that colour from far off too.
+  from(20);
+  puffs.material.setValues({ color: '#f1f3f0', opacity: 0.2 });
+  from(600);
+  assert.deepEqual([puffs.material.color.getHexString(), puffs.material.opacity], ['f1f3f0', 0.2]);
+  // A small chimney's is no nearer than any far shape.
+  const small = createSmoke(scene, new THREE.Vector3(), { size: 0.35 }).puffs;
+  const close = new THREE.PerspectiveCamera(50, 1.6, 0.5, 4000);
+  close.position.copy(small.boundingSphere.center).x += FAR_LEAST * 0.9;
+  close.updateMatrixWorld();
+  small.onBeforeRender(null, null, close);
+  assert.equal(small.geometry.attributes.position.count, 240);
+  // The square is as wide as the ball.
+  from(600);
+  puffs.geometry.computeBoundingBox();
+  assert.deepEqual(
+    puffs.geometry.boundingBox.max.toArray().map(value => +value.toFixed(5)),
+    [0.6, 0.6, 0],
+  );
+});
+
 test('a building casts its shadow with its far shape into a map too coarse to show the difference, near or far', () => {
   const parts = new PartsBuilder();
   parts.box(2, 1, 2, '#777777', { x: 30 });
@@ -296,6 +347,41 @@ test('the far shape has the glass of the building on it: the same panes, lit in 
       alone.children[0].geometry.attributes.position.count,
       name,
     );
+  }
+});
+
+test('a lantern with glass all round hangs on the wall of a far shape as it does on the building, whichever way it is turned', () => {
+  const node = (geometry, colour, matrix = new THREE.Matrix4()) => {
+    const plain = geometry.toNonIndexed();
+    const { count } = plain.attributes.position;
+    plain.userData.shade = new Float32Array(count).fill(1);
+    const { r, g, b } = new THREE.Color(colour);
+    return {
+      name: 'lamp',
+      geometry: plain,
+      base: Float32Array.from({ length: count * 3 }, (_, i) => [r, g, b][i % 3]),
+      modelMatrix: matrix,
+    };
+  };
+  // A wall 4 m wide and its lantern 20 cm before it, both turned about the same spot.
+  const wall = new THREE.BoxGeometry(4, 3, 0.3).translate(0, 0, -0.15).toNonIndexed();
+  // Turned about itself a quarter at a time, so that each of its sides is the first of them in turn.
+  const sides = [0, 1, 2, 3].map(quarter =>
+    new THREE.CylinderGeometry(0.127, 0.085, 0.225, 4)
+      .rotateY(Math.PI / 4 + (quarter * Math.PI) / 2)
+      .translate(0, 0, 0.2),
+  );
+  const round = new THREE.BoxGeometry(6, 5, 6).toNonIndexed();
+  for (let turn = 0; turn < 40; turn++) {
+    const matrix = new THREE.Matrix4().makeRotationY(turn * 0.157).setPosition(turn * 0.37, 1.1, turn * -0.83);
+    const corners = geometry => geometry.clone().applyMatrix4(matrix).attributes.position.array;
+    const lantern = [node(sides[turn % 4], '#b9b29a', matrix)];
+    const set = glassOn(lantern, corners(wall), 0.02);
+    assert.equal(typeof set, 'object', `turned ${turn} times: ${set}`);
+    assert.equal(set.moved, 0);
+    assert.equal(set.geometry.attributes.position.count, 48, 'all of its glass');
+    // One that is inside the far shape altogether is still refused.
+    assert.match(glassOn(lantern, corners(round), 0.02), /hides the window of lamp/);
   }
 });
 
