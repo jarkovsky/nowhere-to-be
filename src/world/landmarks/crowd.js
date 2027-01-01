@@ -118,7 +118,7 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
     shown: null,
   }));
   const limbs = people.flatMap(person => NAMES.map(name => [person[name], person.far[name]]));
-  const rig = createRig([...limbs, ...others], options);
+  const rig = createRig([...limbs, ...others], { ...options, turn: () => people.forEach((_, index) => turn(index)) });
   const first = limbs.length;
   const placed = people.map(() => Object.fromEntries(NAMES.map(name => [name, new THREE.Matrix4()])));
   /** Where each was last put, and how: `turns` is null once their limbs are there. */
@@ -145,21 +145,8 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
     });
   }
 
-  /** Whether anyone's limbs are still to be turned before the crowd is drawn. */
-  let due = false;
   /** Whether anyone goes over to their other shape, which is done however far off they are; and all of them at first. */
   let reshaped = true;
-  function turnAll() {
-    if (!due) return;
-    due = false;
-    people.forEach((_, index) => turn(index));
-    rig.flush();
-  }
-  rig.mesh.onBeforeRender = rig.mesh.onBeforeShadow = turnAll;
-  rig.mesh.userData.asItStands = () => {
-    turnAll();
-    return rig.asItStands();
-  };
 
   return {
     mesh: rig.mesh,
@@ -187,13 +174,8 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
     flush() {
       if (!reshaped && puts.every(({ away }) => away > STILL)) return;
       reshaped = false;
-      due = true;
       rig.flush();
     },
-    settle() {
-      due = true;
-      turnAll();
-      rig.settle();
-    },
+    settle: () => rig.settle(),
   };
 }

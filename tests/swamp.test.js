@@ -157,15 +157,17 @@ test('the animals of the swamp move in one piece, and no further than they are l
     const animal = make(group);
     let mesh = null;
     group.traverse(object => {
-      if (!mesh && object.geometry?.attributes.position.usage === THREE.DynamicDrawUsage) mesh = object;
+      if (!mesh && object.userData.joints) mesh = object;
     });
     assert.ok(mesh, `there is no ${name}`);
-    const { array } = mesh.geometry.attributes.position;
-    const before = array.slice();
+    const standing = () => mesh.userData.asItStands().attributes.position.array;
+    const before = standing();
+    let array = before;
     const middle = mesh.getWorldPosition(new THREE.Vector3());
     let most = 0;
     for (let t = 0; t < 14; t += STEP) {
       animal.update(STEP, 0, { x: middle.x + 12, z: middle.z + 6 });
+      array = standing();
       for (let i = 0; i < array.length; i += 31) most = Math.max(most, Math.abs(array[i] - before[i]));
     }
     assert.ok(array.every(Number.isFinite), `the ${name} has come apart`);

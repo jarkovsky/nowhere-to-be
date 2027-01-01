@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { PartsBuilder } from '../src/world/build.js';
 import { FAR_LEAST } from '../src/world/farshapes.js';
 import { createCrowd } from '../src/world/landmarks/crowd.js';
+import { createTroupe } from '../src/world/landmarks/rainforest-troupe.js';
 import { person, place } from '../src/world/landmarks/footfolk.js';
 import { geometriesApart } from '../src/world/landmarks/homes.js';
 import {
@@ -164,4 +165,38 @@ test('whoever is far off in a crowd is drawn with the limbs of their far shape, 
   for (const end of ['min', 'max'])
     assert.ok(near[end].distanceTo(far[end]) < 0.15, `${end}: ${near[end].toArray()} and ${far[end].toArray()}`);
   assert.ok(far.max.y > 1.85, `the raised hand is ${far.max.y.toFixed(2)} m up from far off`);
+});
+
+test('what is too far off to be seen to move is not sent again until it has moved by a dot of the picture', () => {
+  const group = new THREE.Group();
+  const troupe = createTroupe(group, { x: 0, y: 0, z: 0 });
+  const body = troupe.add(null, [0, 0, 0], new PartsBuilder().box(1, 1, 1, '#808080').geometry());
+  const head = troupe.add(body, [0, 1, 0], new PartsBuilder().box(0.2, 0.2, 0.2, '#808080').geometry());
+  const mesh = troupe.done(2);
+  const { joints } = mesh.userData;
+  const camera = new THREE.PerspectiveCamera(50, 1.5, 0.1, 4000);
+  const sent = (away, move) => {
+    camera.position.z = away;
+    camera.updateMatrixWorld();
+    move();
+    troupe.pose();
+    const before = joints.version;
+    mesh.onBeforeRender(null, null, camera);
+    return joints.version > before;
+  };
+  assert.ok(
+    sent(1000, () => {}),
+    'never sent',
+  );
+  // At a kilometre a dot is most of a metre wide.
+  assert.ok(!sent(1000, () => (head.turn.y = 0.8)));
+  assert.ok(
+    sent(20, () => {}),
+    'left as it was from near',
+  );
+  assert.ok(!sent(20, () => {}));
+  // What moves slowly is let go by no more than a dot.
+  let steps = 0;
+  for (let k = 1; k <= 40; k++) if (sent(1000, () => (body.at.x = k * 0.1))) steps++;
+  assert.ok(steps >= 3 && steps <= 6, `${steps} steps for four metres`);
 });

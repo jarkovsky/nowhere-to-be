@@ -1,12 +1,11 @@
 // A mesh made of several parts that move on their own, drawn in one call: people at a camp, a kite
 // and its string, the flames of a fire. Each part is built round its own joint, and put where it is
-// each frame by a transform. The mesh itself never changes: each corner says which joint it goes
-// with, and the shader moves it by that joint's matrix, out of a small texture that is all that is
-// sent for a frame (as the animals of a flock are moved, see animals.js). Where a part is a model's
-// (a modelled person's limb), which is lit by its own normals, the normals are turned with it too.
+// each frame by a transform, which is all that is sent for it (see ../joints.js). Where a part is a
+// model's (a modelled person's limb), which is lit by its own normals, the normals are turned with it too.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { smoothColorMaterial, vertexColorMaterial } from '../build.js';
+import { createJoints } from '../joints.js';
 
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const quaternion = new THREE.Quaternion();
@@ -23,56 +22,6 @@ export function pose(
   return out.compose(point.set(x, y, z), quaternion, size.set(sx, sy, sz));
 }
 
-/** How many dots of the texture a joint takes: the rows of its matrix, but for the last, which is always the same. */
-const ROWS = 3;
-
-// The normal is turned by the matrix's inverse transposed, so that a part stretched more one way than
-// another, a rope, is still lit rightly.
-const JOINTS = /* glsl */ `
-  attribute float joint;
-  uniform highp sampler2D joints;
-  mat4 jointMatrix() {
-    int at = int( joint + 0.5 ) * ${ROWS};
-    return transpose( mat4(
-      texelFetch( joints, ivec2( at, 0 ), 0 ),
-      texelFetch( joints, ivec2( at + 1, 0 ), 0 ),
-      texelFetch( joints, ivec2( at + 2, 0 ), 0 ),
-      vec4( 0.0, 0.0, 0.0, 1.0 )
-    ) );
-  }
-  vec3 turnedByJoint( vec3 normal ) {
-    mat3 m = mat3( jointMatrix() );
-    mat3 turn = mat3( cross( m[1], m[2] ), cross( m[2], m[0] ), cross( m[0], m[1] ) );
-    return turn * normal * sign( dot( m[0], turn[0] ) );
-  }
-`;
-
-/** A copy of `material` for one rig, which moves each corner by its joint's matrix out of the texture `joints`. */
-function jointed(material, joints) {
-  const copy = material.clone();
-  const own = material.onBeforeCompile;
-  const uniform = { value: joints };
-  copy.onBeforeCompile = (shader, renderer) => {
-    own.call(material, shader, renderer);
-    shader.uniforms.joints = uniform;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${JOINTS}`)
-      .replace(
-        '#include <beginnormal_vertex>',
-        '#include <beginnormal_vertex>\nobjectNormal = turnedByJoint( objectNormal );',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\ntransformed = ( jointMatrix() * vec4( transformed, 1.0 ) ).xyz;',
-      );
-  };
-  // The same for every rig of the material, so that all of them are drawn by one program.
-  copy.customProgramCacheKey = () => `jointed ${material.customProgramCacheKey()}`;
-  return copy;
-}
-/** What draws their shadows. */
-const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-
 const HIDDEN = -1;
 
 /**
@@ -86,9 +35,10 @@ const HIDDEN = -1;
  *   hide(part)                 leaves it out, which then costs nothing to draw
  *   flush()                    has whatever changed sent when the mesh is next drawn
  *   settle()                   measures the mesh as its parts stand
- *   asItStands()               its shape with every part where it is, for what looks at corners
+ *
+ * `turn()` is called before the mesh is drawn or measured, if it has been flushed, for what is set only then.
  */
-export function createRig(geometries, { material, castShadow = true, receiveShadow = false, reach = null } = {}) {
+export function createRig(geometries, { material, castShadow = true, receiveShadow = false, reach = null, turn } = {}) {
   const shapes = geometries.map(geometry => [geometry].flat());
   // With a model's part among them the mesh is lit by normals: the parts built in code are given
   // those of their faces, so they look as flat as they did.
@@ -107,26 +57,20 @@ export function createRig(geometries, { material, castShadow = true, receiveShad
     }),
   );
   const merged = mergeGeometries(pieces);
-  const places = new Float32Array(geometries.length * ROWS * 4);
-  // Each where it was built, until it is put somewhere.
-  for (let at = 0; at < places.length; at += ROWS * 4) places[at] = places[at + 5] = places[at + 10] = 1;
-  const joints = new THREE.DataTexture(places, geometries.length * ROWS, 1, THREE.RGBAFormat, THREE.FloatType);
-  joints.needsUpdate = true;
-  const mesh = new THREE.Mesh(
+  const joints = createJoints(
     merged,
-    jointed(material ?? (smooth ? smoothColorMaterial : vertexColorMaterial), joints),
+    geometries.length,
+    material ?? (smooth ? smoothColorMaterial : vertexColorMaterial),
+    turn,
   );
-  mesh.customDepthMaterial = jointed(depth, joints);
+  const { mesh } = joints;
   mesh.castShadow = castShadow;
   mesh.receiveShadow = receiveShadow;
-  // What looks at the corners on this side of the card, and what lets go of a land, asks for these.
-  Object.assign(mesh.userData, { joints, textures: [joints], asItStands });
 
   /** Which of its shapes each part is drawn as, and what it was before it was hidden. */
   const shown = shapes.map(() => 0);
   const before = shapes.map(() => 0);
   let regrouped = shapes.some(list => list.length > 1);
-  let changed = true;
 
   /** Has only what is on show drawn, by an index that is made once not all of it is. */
   function regroup() {
@@ -159,63 +103,29 @@ export function createRig(geometries, { material, castShadow = true, receiveShad
     regrouped = true;
   }
 
-  const placed = new THREE.Matrix4();
-  /** Where part `part` is now. */
-  function placeOf(part) {
-    const at = part * ROWS * 4;
-    return placed.set(...places.subarray(at, at + ROWS * 4), 0, 0, 0, 1);
-  }
-
-  /** Calls `each` with where every corner on show is, its number, and the matrix that put it there. */
-  function everyCorner(each) {
-    const { position } = merged.attributes;
-    spans.forEach((list, part) => {
-      if (shown[part] === HIDDEN) return;
-      const matrix = placeOf(part);
-      const [from, to] = list[shown[part]];
-      for (let i = from; i < to; i++) each(point.fromBufferAttribute(position, i).applyMatrix4(matrix), i, matrix);
-    });
-  }
-
-  function asItStands() {
-    const geometry = merged.clone();
-    const { position, normal } = geometry.attributes;
-    const turn = new THREE.Matrix3();
-    everyCorner((corner, i, matrix) => {
-      position.setXYZ(i, corner.x, corner.y, corner.z);
-      if (!smooth) return;
-      corner.fromBufferAttribute(normal, i).applyMatrix3(turn.getNormalMatrix(matrix)).normalize();
-      normal.setXYZ(i, corner.x, corner.y, corner.z);
-    });
-    return geometry;
-  }
-
-  const result = {
+  return {
     mesh,
     show,
     set(part, matrix, parent) {
-      const { elements: m } = parent ? hung.multiplyMatrices(parent, matrix) : matrix;
       if (shown[part] === HIDDEN) show(part, before[part]);
-      let at = part * ROWS * 4;
-      for (let row = 0; row < ROWS; row++) {
-        for (let column = 0; column < 4; column++, at++) {
-          const value = Math.fround(m[column * 4 + row]);
-          if (places[at] === value) continue;
-          places[at] = value;
-          changed = true;
-        }
-      }
+      joints.put(part, parent ? hung.multiplyMatrices(parent, matrix) : matrix);
     },
     hide: part => show(part, HIDDEN),
     flush() {
       if (regrouped) regroup();
-      if (changed) joints.needsUpdate = true;
-      changed = false;
+      joints.flush();
     },
     settle() {
       this.flush();
+      turn?.();
       const box = new THREE.Box3();
-      everyCorner(corner => box.expandByPoint(corner));
+      const { position } = merged.attributes;
+      spans.forEach((list, part) => {
+        if (shown[part] === HIDDEN) return;
+        const matrix = joints.placeOf(part);
+        const [from, to] = list[shown[part]];
+        for (let i = from; i < to; i++) box.expandByPoint(point.fromBufferAttribute(position, i).applyMatrix4(matrix));
+      });
       if (box.isEmpty()) return;
       merged.boundingBox = box;
       // With a `reach`, { x, y, z, radius }, it is drawn while that sphere is in view, however its parts move.
@@ -223,7 +133,5 @@ export function createRig(geometries, { material, castShadow = true, receiveShad
         ? new THREE.Sphere(new THREE.Vector3(reach.x, reach.y, reach.z), reach.radius)
         : box.getBoundingSphere(new THREE.Sphere());
     },
-    asItStands,
   };
-  return result;
 }
