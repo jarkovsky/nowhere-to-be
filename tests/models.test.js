@@ -46,7 +46,7 @@ const names = readdirSync(folder)
 /** What is longer in one piece than any lorry: the ships, the lighthouse, the footbridge, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
 const LONG = [
   ...['baobab', 'cablebridge', 'chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
-  ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
+  ...['policestation', 'policeyard', 'supermarket', 'towercrane', 'trawler', 'tug'],
   ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
   ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
   ...['loghotel', 'mountainhut'],
@@ -55,8 +55,8 @@ const LONG = [
   ...['goodsshed', 'yardhall'],
   ...['risingflats', 'risingtop'],
 ];
-/** And what is a hundred metres and more: the container ship and the quay's gantry crane. */
-const GIANTS = ['boxship', 'portcrane'];
+/** And what is eighty metres and more: the container ship, the quay's gantry crane and the main building of a hospital. */
+const GIANTS = ['boxship', 'hospitalblock', 'portcrane'];
 
 /** The linear value of each level of an sRGB byte, as a Color set from '#rrggbb' holds it. */
 const LINEAR = Float32Array.from(
@@ -255,7 +255,7 @@ test('the file a page starts with, the far lands’ packs and those that come af
         for (let k = 0; k < 3; k++) {
           // A place to within half a step of the 65,535 along its mesh's box: a step is under a
           // tenth of a millimetre in a car, under a third in the longest lorry and the hangar (19 m), and
-          // under one in what is longer than those, and under two and a half in what is a hundred metres and more.
+          // under one in what is longer than those, and under two and a half in what is eighty metres and more.
           const step = (box[k + 3] - box[k]) / 65535;
           const at = box[k] + position[i * 3 + k] * step;
           assert.ok(Math.abs(at - mesh.position[i * 3 + k]) <= step * 0.5 + 1e-6, `${name}: a corner moved`);
