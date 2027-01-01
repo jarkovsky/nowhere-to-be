@@ -3339,6 +3339,50 @@
         { "name": "far", "parent": null, "triangles": 608 }
       ]
     },
+    "liftchair": {
+      "kind": "prop",
+      "source": "7368bd142d4f7f8d",
+      "file": "9f4223ad17023f62",
+      "blender": "5.2.1",
+      "bytes": 32156,
+      "triangles": 632,
+      "far": 0,
+      "nodes": [
+        { "name": "chair", "parent": null, "triangles": 176 },
+        { "name": "wheel", "parent": null, "triangles": 456 }
+      ]
+    },
+    "liftpylon": {
+      "kind": "landmark",
+      "source": "b7fd27e909244949",
+      "file": "1ee56653b45f4a95",
+      "blender": "5.2.1",
+      "bytes": 40652,
+      "triangles": 740,
+      "far": 196,
+      "nodes": [
+        { "name": "far.pylon", "parent": null, "triangles": 196 },
+        { "name": "foot", "parent": null, "triangles": 48 },
+        { "name": "pylon", "parent": null, "triangles": 692 }
+      ]
+    },
+    "liftstation": {
+      "kind": "landmark",
+      "source": "1f2b25f1a97cb54c",
+      "file": "5acfecb67b79d899",
+      "blender": "5.2.1",
+      "bytes": 90056,
+      "triangles": 1390,
+      "far": 282,
+      "nodes": [
+        { "name": "deck", "parent": null, "triangles": 296 },
+        { "name": "far.shed", "parent": null, "triangles": 68 },
+        { "name": "far.station", "parent": null, "triangles": 214 },
+        { "name": "ramp", "parent": null, "triangles": 66 },
+        { "name": "shed", "parent": null, "triangles": 312 },
+        { "name": "station", "parent": null, "triangles": 716 }
+      ]
+    },
     "lighthouse": {
       "kind": "prop",
       "source": "cf325ddc0b379047",
