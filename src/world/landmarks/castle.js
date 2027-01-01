@@ -18,11 +18,20 @@ import { building } from './homes.js';
 const RING = 12.3;
 /**
  * The tower as models/roundtower.py makes it, in its own frame, whose front (+Z) looks into the yard: how far
- * out its face is at its foot, and the round that holds the piece torn off it and the stones fallen before that.
+ * out its face is at its foot, how high its rim is, half the width of the square that fits within its stone all
+ * the way up, and the round that holds the piece torn off it and the stones fallen before that, with the square
+ * that fits within that piece's round (where its middle is, which way it is turned, half its width, how tall).
  */
 const TOWER = {
   radius: 3.4,
-  shard: { x: -1.53, z: -1.29, radius: 3.1 },
+  rim: 10.9,
+  within: 2.1,
+  shard: {
+    x: -1.53,
+    z: -1.29,
+    radius: 3.1,
+    block: { x: -2.45, z: -2.06, turn: (230 * Math.PI) / 180, half: 1.5, tall: 7.8 },
+  },
 };
 /** How far the tower's middle is from the castle's: its face just clear of the yard, the ring wall running into its sides. */
 const TOWER_OUT = 12.5;
@@ -161,7 +170,21 @@ function tower(parts, obstacles, gate) {
   const keep = building('roundtower');
   keep.add(parts, { x: here.x, y: base, z: here.z, ry: gate });
   obstacles.push({ x: here.x, z: here.z, radius: TOWER.radius });
-  obstacles.push({ ...local(TOWER.shard.x, TOWER.shard.z), radius: TOWER.shard.radius });
+  // To the camera both are buildings besides (see BLOCK in core/camera.js): a car backed up against one is looked
+  // down on from over its own roof, two metres clear of the stone, where the shell alone would bring the camera
+  // down to within a finger of the wall. Each square lies inside the rounds above, so nothing more stops a car.
+  const { block } = TOWER.shard;
+  obstacles.push(
+    { x: here.x, z: here.z, halfX: TOWER.within, halfZ: TOWER.within, rotation: gate, radius: 0, tall: TOWER.rim },
+    {
+      ...local(block.x, block.z),
+      halfX: block.half,
+      halfZ: block.half,
+      rotation: gate + block.turn,
+      radius: 0,
+      tall: block.tall,
+    },
+  );
   return keep.file.far.map(node => {
     const shell = new THREE.Mesh(node.geometry);
     set({ x: here.x, y: base, z: here.z }, gate)
