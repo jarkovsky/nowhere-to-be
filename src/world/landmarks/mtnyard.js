@@ -15,7 +15,7 @@ import { arm, person, place } from './footfolk.js';
 import { MINE_FLOOR, MINE_PATH, boreEnd } from '../mineplan.js';
 import { building } from './homes.js';
 import { addCart } from './mine.js';
-import { heap, wagon } from './mtnmine.js';
+import { between, heap, wagon } from './mtnmine.js';
 
 const M = MOUNTAINS;
 const F = MINE_FLOOR;
@@ -24,15 +24,11 @@ const FRAME = '#8e4f3c';
 const DARK = '#3a4042';
 const CONCRETE = '#b0aca1';
 const STONE = '#8f8a80';
-const ROPE = '#2c2f30';
 const BOARD = '#9a5440';
 const OLD_BOARD = '#7d6248';
 const TRIM = '#e6e0d0';
 const ROOF = '#4b4f52';
 const SNOW = '#eef3f8';
-const TIMBER = '#7a5a3c';
-const RAIL = '#8a8c8a';
-const SLEEPER = '#5a4636';
 const YELLOW = '#e2b23a';
 const OLD_PAINT = '#6a645b';
 
@@ -90,6 +86,9 @@ function cage() {
 /** The two ropes over the headframe's sheaves lie this far either side of its middle: the cage hangs from the western one. */
 const APART = 0.4;
 
+/** A wire rope drawn tight from `a` to `b`. */
+const rope = (parts, a, b) => building('boreworks')?.addAt(parts, 'rope', between(a, b));
+
 /**
  * The rope from the winding house up over a wheel whose hub is at northing `wheelA`, along the easting `c`,
  * as far as where it meets the wheel.
@@ -103,12 +102,7 @@ function houseRope(parts, wheelA, c) {
     (da * Math.cos(turn) - dy * Math.sin(turn)) / length,
     (da * Math.sin(turn) + dy * Math.cos(turn)) / length,
   ];
-  parts.beam(
-    yard(HOUSE_ROPE.a - 0.1, c, HOUSE_ROPE.y),
-    yard(HOUSE_ROPE.a + ua * run, c, HOUSE_ROPE.y + uy * run),
-    0.05,
-    ROPE,
-  );
+  rope(parts, yard(HOUSE_ROPE.a - 0.1, c, HOUSE_ROPE.y), yard(HOUSE_ROPE.a + ua * run, c, HOUSE_ROPE.y + uy * run));
 }
 
 /**
@@ -140,14 +134,15 @@ function* buildHeadframe(parts, thin, lamps, group, obstacles) {
     lift = cab.mesh();
     hang = C - APART;
     for (const c of [hang, C + APART]) houseRope(thin, A - WHEEL.radius, c);
-    const [top, down] = [yard(A, C + APART, WHEEL.y), yard(A, C + APART, F + 0.5)];
-    thin.box(0.05, top.y - down.y, 0.05, ROPE, { ...top, y: (top.y + down.y) / 2 });
+    rope(thin, yard(A, C + APART, F + 0.5), yard(A, C + APART, WHEEL.y));
   } else {
     wheels = [{ mesh: headframeInCode(parts, thin, lamps), way: -1 }];
     lift = cage().mesh();
   }
   lift.name = 'cage';
-  const drop = new PartsBuilder().box(0.05, 1, 0.05, ROPE).mesh({ castShadow: false });
+  const hanging = new PartsBuilder();
+  rope(hanging, { x: 0, y: -0.5, z: 0 }, { x: 0, y: 0.5, z: 0 });
+  const drop = hanging.mesh({ castShadow: false });
   const foot = yard(A, hang);
   drop.position.set(foot.x, 0, foot.z);
   lift.position.set(foot.x, F + 1.05, foot.z);
@@ -347,18 +342,9 @@ function buildShed(parts, glow, obstacles) {
   const model = building('mineshed');
   if (model) model.add(parts, { ...centre, ry: Math.PI / 2 });
   else shedInCode(parts, glow, frame, width, depth);
-  // The props: three layers of round timbers, held by stakes.
-  const log = new THREE.CylinderGeometry(0.11, 0.11, 2.6, 7);
-  const sawn = new THREE.CylinderGeometry(0.085, 0.085, 2.62, 7);
-  for (let k = 0; k < 3; k++) {
-    const count = 6 - k;
-    for (let i = 0; i < count; i++) {
-      const x = width / 2 + 0.75 + (i - (count - 1) / 2) * 0.22;
-      const lies = at(x, 0.11 + k * 0.19, 0, { rx: Math.PI / 2 });
-      parts.add(log, k % 2 ? '#8f6b47' : '#7d5c3e', lies).add(sawn, '#d2b283', lies);
-    }
-  }
-  for (const z of [-1, 1]) parts.box(0.1, 0.9, 0.1, TIMBER, at(width / 2 + 1.5, 0.35, z));
+  // The props: three layers of round timbers, held by stakes, along its north wall.
+  const stack = at(width / 2 + 0.76, 0, 0);
+  building('mineyard')?.add(parts, { x: stack.x, y: F, z: stack.z, ry: Math.PI / 2 }, ['props']);
   const middle = local(0.8, 0);
   obstacles.push({ x: middle.x, z: middle.z, halfX: 4.95, halfZ: depth / 2 + 0.1, rotation: Math.PI / 2, radius: 0 });
 }
@@ -383,7 +369,7 @@ function shedInCode(parts, glow, frame, width, depth) {
  * The rails out of the portal across the yard, from the line in the mine's floor to the rail bed
  * (MOUNTAINS.railBed) and along it to a buffer at its end, with three loaded wagons standing there.
  */
-function buildRails(thin, parts, obstacles) {
+function buildRails(parts, obstacles) {
   const start = MINE_PATH.offset(boreEnd('south', -2.1) + 0.1, -2.1);
   const bed = M.railBed;
   const end = bed.at(bed.length - 0.6);
@@ -392,31 +378,20 @@ function buildRails(thin, parts, obstacles) {
       [start.x, start.z],
       [yard(-62, 393).x, yard(-62, 393).z],
       [yard(-72, 394.2).x, yard(-72, 394.2).z],
-      ...[0.2, 0.5, 0.8].map(t => [bed.at(bed.length * t).x, bed.at(bed.length * t).z]),
+      ...[0.35, 0.6, 0.8].map(t => [bed.at(bed.length * t).x, bed.at(bed.length * t).z]),
       [end.x, end.z],
     ].map(([x, z]) => new THREE.Vector3(x, 0, z)),
     false,
     'centripetal',
   );
   const points = curve.getSpacedPoints(Math.ceil(curve.getLength() / 0.8));
-  const GAUGE = 0.31;
   // From the mine's floor down to the yard's over the first few metres.
   const height = i => F + 0.07 * Math.max(0, 1 - i / 4);
+  const track = building('boreworks');
   for (let i = 0; i < points.length - 1; i++) {
     const [p, q] = [points[i], points[i + 1]];
-    const [dx, dz] = [q.x - p.x, q.z - p.z];
-    const run = Math.hypot(dx, dz) || 1;
-    const [nx, nz] = [-dz / run, dx / run];
-    for (const side of [-1, 1]) {
-      thin.beam(
-        { x: p.x + nx * GAUGE * side, y: height(i) + 0.035, z: p.z + nz * GAUGE * side },
-        { x: q.x + nx * GAUGE * side, y: height(i + 1) + 0.035, z: q.z + nz * GAUGE * side },
-        0.07,
-        RAIL,
-        0.05,
-      );
-    }
-    thin.box(1, 0.03, 0.18, SLEEPER, { x: p.x, y: height(i) + 0.005, z: p.z, ry: Math.atan2(dx, dz) });
+    if (i < 4) track?.addAt(parts, 'rail', between({ ...p, y: height(i) }, { ...q, y: height(i + 1) }, 0.8));
+    else track?.add(parts, { x: p.x, y: F, z: p.z, ry: Math.atan2(q.x - p.x, q.z - p.z) }, ['rail']);
   }
   // The buffer at the end, and the wagons standing against it.
   const last = points.at(-1);
@@ -424,11 +399,7 @@ function buildRails(thin, parts, obstacles) {
   const ry = Math.atan2(last.x - before.x, last.z - before.z);
   const [fx, fz] = [Math.sin(ry), Math.cos(ry)];
   const ahead = (d, side = 0) => ({ x: last.x + fx * d + fz * side, z: last.z + fz * d - fx * side });
-  for (const side of [-0.42, 0.42]) {
-    parts.box(0.2, 1, 0.2, TIMBER, { ...ahead(0.3, side), y: F + 0.4, ry });
-    parts.beam({ ...ahead(-0.5, side), y: F }, { ...ahead(0.3, side), y: F + 0.75 }, 0.14, TIMBER);
-  }
-  parts.box(1.2, 0.3, 0.26, '#b8483a', { ...ahead(0.15), y: F + 0.62, ry });
+  building('mineyard')?.add(parts, { ...ahead(0.15), y: F, ry }, ['buffer']);
   for (let n = 0; n < 3; n++) {
     const at = { ...ahead(-1.05 - n * 2.15), y: F + 0.06, ry };
     if (addCart(parts, at, { color: n === 1 ? OLD_PAINT : undefined, loaded: true })) continue;
@@ -484,15 +455,10 @@ function buildSpoilHeap(parts, obstacles) {
 }
 
 /** The lamp on a post between the headframe and the rails, its lamp over the yard. */
-function buildLampPost(parts, lamps, obstacles) {
+function buildLampPost(parts, obstacles) {
   const foot = yard(-84, 399.5);
-  parts.box(0.42, 0.5, 0.42, CONCRETE, { ...foot, y: F + 0.05 });
-  parts.box(0.18, 4.4, 0.18, TIMBER, { ...foot, y: F + 2.3 });
-  const tip = yard(-84, 398.4, F + 4.35);
-  parts.beam({ ...foot, y: F + 4.35 }, tip, 0.1, DARK);
-  parts.beam({ ...foot, y: F + 3.7 }, yard(-84, 399, F + 4.33), 0.07, DARK);
-  parts.add(new THREE.ConeGeometry(0.34, 0.26, 10), DARK, { ...tip, y: F + 4.2 });
-  lamps.add(new THREE.SphereGeometry(0.13, 8, 6), '#ffffff', { ...tip, y: F + 4.04 });
+  // Its bracket reaches west, over the yard.
+  building('mineyard')?.add(parts, foot, ['lamp']);
   obstacles.push({ x: foot.x, z: foot.z, radius: 0.32 });
 }
 
@@ -511,11 +477,11 @@ export function* mountainYardSlices(group, obstacles) {
   yield 'house';
   buildShed(parts, glow, obstacles);
   yield 'shed';
-  buildRails(thin, parts, obstacles);
+  buildRails(parts, obstacles);
   yield 'rails';
   buildSpoilHeap(parts, obstacles);
   yield 'heap';
-  buildLampPost(parts, lamps, obstacles);
+  buildLampPost(parts, obstacles);
 
   // The miner by the shaft, in a yellow helmet with a lamp on it, whose right arm is a mesh of its
   // own, so he can wave.

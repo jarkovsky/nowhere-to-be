@@ -248,11 +248,11 @@
       "why": "the walls of snow and the ice are land; the poles and the rails are things"
     },
     "src/world/landmarks/mtnmine.js": {
-      "shapes": 131,
+      "shapes": 23,
       "why": "the shell of rock is land; the timbers, rails, lamps and carts are things"
     },
     "src/world/landmarks/mtnyard.js": {
-      "shapes": 95,
+      "shapes": 75,
       "why": "the spoil heap is land; the yard and what stands in it are things"
     },
     "src/world/landmarks/newtownkit.js": { "shapes": 22, "why": "the ground of a plot is land; the rest is things" },

@@ -334,6 +334,40 @@
         { "name": "wheel.rr", "parent": null, "triangles": 468 }
       ]
     },
+    "boreworks": {
+      "kind": "landmark",
+      "source": "29589e557412d5d0",
+      "file": "2f8d457e2a81e747",
+      "blender": "5.2.1",
+      "bytes": 144368,
+      "triangles": 2002,
+      "far": 36,
+      "nodes": [
+        { "name": "amber.a", "parent": null, "triangles": 34 },
+        { "name": "amber.b", "parent": null, "triangles": 34 },
+        { "name": "arm", "parent": null, "triangles": 28 },
+        { "name": "cable", "parent": null, "triangles": 36 },
+        { "name": "collar", "parent": null, "triangles": 136 },
+        { "name": "far.rail", "parent": null, "triangles": 36 },
+        { "name": "flood", "parent": null, "triangles": 136 },
+        { "name": "flood.glow", "parent": null, "triangles": 12 },
+        { "name": "hole", "parent": null, "triangles": 38 },
+        { "name": "ice.a", "parent": null, "triangles": 34 },
+        { "name": "ice.b", "parent": null, "triangles": 34 },
+        { "name": "lamp", "parent": null, "triangles": 260 },
+        { "name": "lamp.glow", "parent": null, "triangles": 60 },
+        { "name": "lump", "parent": null, "triangles": 26 },
+        { "name": "mouth", "parent": null, "triangles": 156 },
+        { "name": "pendant", "parent": null, "triangles": 242 },
+        { "name": "pendant.glow", "parent": null, "triangles": 112 },
+        { "name": "pipe", "parent": null, "triangles": 28 },
+        { "name": "plate", "parent": null, "triangles": 56 },
+        { "name": "rail", "parent": null, "triangles": 152 },
+        { "name": "rope", "parent": null, "triangles": 16 },
+        { "name": "set", "parent": null, "triangles": 364 },
+        { "name": "wire", "parent": null, "triangles": 8 }
+      ]
+    },
     "boxship": {
       "kind": "machine",
       "source": "6b7342720ee0b6c3",
@@ -1368,6 +1402,19 @@
       "nodes": [
         { "name": "body", "parent": null, "triangles": 734 },
         { "name": "head", "parent": null, "triangles": 376 }
+      ]
+    },
+    "drillrig": {
+      "kind": "landmark",
+      "source": "815a63423d5affb3",
+      "file": "9539bf8fdc538d79",
+      "blender": "5.2.1",
+      "bytes": 234280,
+      "triangles": 4420,
+      "far": 0,
+      "nodes": [
+        { "name": "rig", "parent": null, "triangles": 4348 },
+        { "name": "rig.glow", "parent": null, "triangles": 72 }
       ]
     },
     "duck": {
@@ -3782,6 +3829,34 @@
         { "name": "far", "parent": null, "triangles": 192 }
       ]
     },
+    "minemouth": {
+      "kind": "landmark",
+      "source": "291876d3aac45f7e",
+      "file": "4bf37d9ad2b85182",
+      "blender": "5.2.1",
+      "bytes": 162692,
+      "triangles": 2214,
+      "far": 258,
+      "nodes": [
+        { "name": "concrete", "parent": null, "triangles": 1230 },
+        { "name": "far.concrete", "parent": null, "triangles": 118 },
+        { "name": "far.timber", "parent": null, "triangles": 140 },
+        { "name": "timber", "parent": null, "triangles": 984 }
+      ]
+    },
+    "minerest": {
+      "kind": "landmark",
+      "source": "a62ebcb32b74cb1d",
+      "file": "968f25cbf11f7918",
+      "blender": "5.2.1",
+      "bytes": 137900,
+      "triangles": 2788,
+      "far": 0,
+      "nodes": [
+        { "name": "corner", "parent": null, "triangles": 2692 },
+        { "name": "corner.glow", "parent": null, "triangles": 96 }
+      ]
+    },
     "mineshed": {
       "kind": "prop",
       "source": "a5cfb5233e900344",
@@ -3791,6 +3866,23 @@
       "triangles": 1540,
       "far": 0,
       "nodes": [{ "name": "body", "parent": null, "triangles": 1540 }]
+    },
+    "mineyard": {
+      "kind": "landmark",
+      "source": "f75b9ff2758842e9",
+      "file": "487b662553da482f",
+      "blender": "5.2.1",
+      "bytes": 93316,
+      "triangles": 1288,
+      "far": 206,
+      "nodes": [
+        { "name": "buffer", "parent": null, "triangles": 324 },
+        { "name": "far.buffer", "parent": null, "triangles": 72 },
+        { "name": "far.lamp", "parent": null, "triangles": 54 },
+        { "name": "far.props", "parent": null, "triangles": 80 },
+        { "name": "lamp", "parent": null, "triangles": 416 },
+        { "name": "props", "parent": null, "triangles": 548 }
+      ]
     },
     "mixerlorry": {
       "kind": "machine",
@@ -4160,6 +4252,16 @@
         { "name": "wheel.rr", "parent": null, "triangles": 226 }
       ]
     },
+    "orechute": {
+      "kind": "landmark",
+      "source": "da60b9ece3bf7551",
+      "file": "9473b4e94a896621",
+      "blender": "5.2.1",
+      "bytes": 104408,
+      "triangles": 1342,
+      "far": 0,
+      "nodes": [{ "name": "chute", "parent": null, "triangles": 1342 }]
+    },
     "ostrich": {
       "kind": "beast",
       "source": "ee7088ad44e9580e",
@@ -4446,6 +4548,19 @@
       "nodes": [
         { "name": "far", "parent": null, "triangles": 350 },
         { "name": "pillbox", "parent": null, "triangles": 944 }
+      ]
+    },
+    "pitloco": {
+      "kind": "prop",
+      "source": "38bade30a22a5611",
+      "file": "6cb0d68c11272547",
+      "blender": "5.2.1",
+      "bytes": 140968,
+      "triangles": 2470,
+      "far": 0,
+      "nodes": [
+        { "name": "loco", "parent": null, "triangles": 2402 },
+        { "name": "loco.glow", "parent": null, "triangles": 68 }
       ]
     },
     "planttrailer": {
