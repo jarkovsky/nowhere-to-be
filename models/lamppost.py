@@ -35,10 +35,13 @@ OUT, FOOT = ARM - 0.1, 1.66
 
 
 def lantern(house, x, y):
-    # The tank with its cap, the burner's neck, the glass, the hood and its cap.
-    house.lathe((x, y, 0), [(0.0, 0.0), (0.07, 0.0, RED), (0.07, 0.035), (0.03, 0.06), (0.03, 0.085), (0.0, 0.085)], RED, 6, 50)
-    house.lathe((x, y + 0.08, 0), [(0.0, 0.0), (0.034, 0.0, LAMP), (0.052, 0.055), (0.03, 0.125), (0.0, 0.125)], LAMP, 6, 50)
-    house.lathe((x, y + 0.2, 0), [(0.0, 0.0), (0.043, 0.0, RED), (0.043, 0.035), (0.028, 0.06), (0.05, 0.066), (0.0, 0.08)], RED, 6, 50)
+    # The tank with its cap, the burner's neck, the glass, the hood and its cap. They are turned so that none of
+    # the six sides of the glass looks straight at the post: from far off the game sets the glass round the far
+    # shape's lantern, and nothing of that may stand before a pane (see farOf in src/world/landmarks/homes.js).
+    turn = math.pi / 6
+    house.lathe((x, y, 0), [(0.0, 0.0), (0.07, 0.0, RED), (0.07, 0.035), (0.03, 0.06), (0.03, 0.085), (0.0, 0.085)], RED, 6, 50, turn)
+    house.lathe((x, y + 0.08, 0), [(0.0, 0.0), (0.034, 0.0, LAMP), (0.052, 0.055), (0.03, 0.125), (0.0, 0.125)], LAMP, 6, 50, turn)
+    house.lathe((x, y + 0.2, 0), [(0.0, 0.0), (0.043, 0.0, RED), (0.043, 0.035), (0.028, 0.06), (0.05, 0.066), (0.0, 0.08)], RED, 6, 50, turn)
     # A tube up each side, from the tank out and up to the hood.
     for side in (-1, 1):
         house.pipe([(x, y + 0.03, side * 0.05), (x, y + 0.05, side * 0.078), (x, y + 0.2, side * 0.078), (x, y + 0.225, side * 0.04)], 0.011, toned(RED, 0.9), 3, 80)
@@ -58,14 +61,16 @@ post = house.node('post')
 add_point('lamp', (OUT, FOOT + 0.14, 0.0))
 bake_shade([post], reach=0.4, darkest=0.55)
 
-# From far off: the post, its arm and the lantern as a block.
+# From far off: the post, its arm and brace as blocks, and the lantern as its tank and its hood with a slender
+# core between them. It has no glass of its own: the game sets the lantern's own round that core, and lights it.
 simple = House()
-simple.box((-0.055, 0.0, -0.055), (0.055, TALL, 0.055), WOOD)
-simple.box((0.0, TALL - 0.18, -0.035), (ARM, TALL - 0.1, 0.035), WOOD)
-simple.box((OUT - 0.05, FOOT, -0.05), (OUT + 0.05, FOOT + 0.2, 0.05), LAMP)
-simple.box((OUT - 0.05, FOOT + 0.2, -0.05), (OUT + 0.05, FOOT + 0.28, 0.05), RED)
+simple.box((-0.055, -0.3, -0.055), (0.055, TALL, 0.055), WOOD)
+simple.box((0.051, TALL - 0.18, -0.035), (ARM, TALL - 0.1, 0.035), toned(WOOD, 1.06))
+simple.box((OUT - 0.06, FOOT, -0.06), (OUT + 0.06, FOOT + 0.082, 0.06), RED)
+simple.box((OUT - 0.008, FOOT + 0.078, -0.008), (OUT + 0.008, FOOT + 0.204, 0.008), toned(RED, 0.7))
+simple.box((OUT - 0.045, FOOT + 0.2, -0.045), (OUT + 0.045, FOOT + 0.28, 0.045), RED)
 # What it hangs by, so that it hangs from the arm far off too.
 simple.box((OUT - 0.012, FOOT + 0.276, -0.012), (OUT + 0.012, TALL - 0.176, 0.012), WIRE)
 far = simple.node('far')
-bake_shade([far], reach=0.4, darkest=0.6)
+bake_shade([far], reach=0.4, darkest=0.55)
 export('prop', __file__)

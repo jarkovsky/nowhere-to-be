@@ -47,8 +47,6 @@ WHITE = '#ffffff'
 POLE, ROPE, PEG = '#8a6c4a', '#d9d0b6', '#9a7a52'
 SHEET, BEDS = '#5d5648', ('#8a4f3c', '#40606c')
 PILLOW = '#d8d2c2'
-#: The colour the far shape is in: canvas that has seen some summers.
-CANVAS = '#cf9a62'
 
 
 def slope(t):
@@ -92,6 +90,28 @@ def gable(house, z, way, pieces):
         house.loft([[(x, y, z0) for x, y in outline] for z0 in (z, z - way * 0.018)], tone)
 
 
+def walls(house, flaps=True):
+    """The walls, the back gable all of a piece, and the front one in two with the door between; with `flaps`,
+    those rolled back along the edges of the door and tied."""
+    for side in (-1, 1):
+        house.box((side * WX - 0.01, -DEEP + 0.01, -LONG), (side * WX + 0.01, EY + 0.03, LONG), toned(WHITE, 0.9 if side > 0 else 0.86))
+    edge = [(WX, EY + 0.02), (EX * 0.55, under(EX * 0.55)), (0.0, under(0.0))]
+    back = [(-WX, -DEEP), (WX, -DEEP)] + edge + [(-x, y) for x, y in reversed(edge[:-1])]
+    gable(house, -LONG + 0.004, -1, [(back, toned(WHITE, 0.84))])
+    for side in (-1, 1):
+        half = [(side * WX, -DEEP), (side * DOOR, -DEEP), (side * 0.03, PART), (0.0, under(0.0)), (side * EX * 0.55, under(EX * 0.55)), (side * WX, EY + 0.02)]
+        gable(house, LONG - 0.004, 1, [(half if side > 0 else half[::-1], toned(WHITE, 0.9))])
+        if flaps:
+            house.pipe([(side * (DOOR + 0.05), 0.02, LONG + 0.05), (side * (DOOR * 0.55 + 0.05), PART * 0.5, LONG + 0.06), (side * 0.1, PART - 0.08, LONG + 0.05)],
+                       0.055, toned(WHITE, 0.8), 4, 80)
+
+
+def groundsheet(house):
+    """The groundsheet: the top of a slab that goes down as deep as the walls, so that nothing shows under it at
+    the door where the ground falls away."""
+    house.box((-WX + 0.06, -DEEP, -LONG + 0.06), (WX - 0.06, 0.025, LONG - 0.08), SHEET)
+
+
 start()
 
 house = House()
@@ -99,28 +119,18 @@ roof(house, -1)
 roof(house, 1)
 canvas = house.node('roof')
 
-# The walls, the back gable all of a piece, and the front one in two with the door between.
+
+# The walls and the gables.
 house = House()
-for side in (-1, 1):
-    house.box((side * WX - 0.01, -DEEP + 0.01, -LONG), (side * WX + 0.01, EY + 0.03, LONG), toned(WHITE, 0.9 if side > 0 else 0.86))
-edge = [(WX, EY + 0.02), (EX * 0.55, under(EX * 0.55)), (0.0, under(0.0))]
-back = [(-WX, -DEEP), (WX, -DEEP)] + edge + [(-x, y) for x, y in reversed(edge[:-1])]
-gable(house, -LONG + 0.004, -1, [(back, toned(WHITE, 0.84))])
-for side in (-1, 1):
-    half = [(side * WX, -DEEP), (side * DOOR, -DEEP), (side * 0.03, PART), (0.0, under(0.0)), (side * EX * 0.55, under(EX * 0.55)), (side * WX, EY + 0.02)]
-    gable(house, LONG - 0.004, 1, [(half if side > 0 else half[::-1], toned(WHITE, 0.9))])
-    # The flap, rolled back along the edge of the door and tied.
-    house.pipe([(side * (DOOR + 0.05), 0.02, LONG + 0.05), (side * (DOOR * 0.55 + 0.05), PART * 0.5, LONG + 0.06), (side * 0.1, PART - 0.08, LONG + 0.05)],
-               0.055, toned(WHITE, 0.8), 4, 80)
+walls(house)
 ends = house.node('ends')
 
-# The poles, and what is inside. The groundsheet is the top of a slab that goes down as deep as the walls, so
-# that nothing shows under it at the door where the ground falls away.
+# The poles, and what is inside.
 house = House()
 for z in (-LONG + 0.06, LONG - 0.06):
     house.pipe([(0.0, -DEEP, z), (0.0, RY + 0.16, z)], 0.03, POLE, 6, 80)
 house.pipe([(0.0, RY - 0.06, -LONG + 0.02), (0.0, RY - 0.06, LONG - 0.02)], 0.026, toned(POLE, 0.9), 5, 80)
-house.box((-WX + 0.06, -DEEP, -LONG + 0.06), (WX - 0.06, 0.025, LONG - 0.08), SHEET)
+groundsheet(house)
 for side, tone in zip((-1, 1), BEDS):
     house.box((side * 0.9 - 0.34, 0.02, -LONG + 0.3), (side * 0.9 + 0.34, 0.15, 0.2), tone, soft=True, bevel=0.03)
     house.box((side * 0.9 - 0.26, 0.1, -LONG + 0.34), (side * 0.9 + 0.26, 0.21, -LONG + 0.72), PILLOW, soft=True, bevel=0.03)
@@ -151,10 +161,19 @@ for way, name in ((-1, 'back'), (1, 'front')):
 bake_shade([canvas, ends], [canvas, ends], reach=0.9, darkest=0.42)
 bake_shade([frame, *ropes], [canvas, ends, frame, *ropes], reach=0.9, darkest=0.45)
 
-# From far off: the roof as two slopes over the walls and the gables.
+# From far off: the two halves of the roof as slabs, each in the tone of its own side, over the same walls and
+# gables without the flaps, and the groundsheet in the door. The ropes, the pegs, the poles and the beds are too
+# slender to be missed. Each is white where the canvas it stands for is, to take the same colour, and shaded as
+# that is.
 simple = House()
-outline = [(-WX, -DEEP), (WX, -DEEP), (WX, EY), (EX, EY), (0.0, RY), (-EX, EY), (-WX, EY)]
-simple.loft([[(x, y, z) for x, y in outline] for z in (LONG, -LONG)], CANVAS)
+for side, tone in ((-1, 0.96), (1, 0.895)):
+    ring = [(0.0, RY), (side * EX, EY), (side * EX, EY - HEM), (side * (EX - THICK), EY - HEM), (side * (EX - THICK), EY - 0.012), (0.0, RY - THICK)]
+    simple.loft([[(x, y, z) for x, y in ring] for z in (LONG + 0.08, -LONG - 0.08)], toned(WHITE, tone))
+far_roof = simple.node('far.roof')
+walls(simple, flaps=False)
+far_ends = simple.node('far.ends')
+groundsheet(simple)
 far = simple.node('far')
-bake_shade([far], reach=1.0, darkest=0.6)
+bake_shade([far_roof, far_ends], [far_roof, far_ends], reach=0.9, darkest=0.42)
+bake_shade([far], [far_roof, far_ends, far], reach=0.9, darkest=0.45)
 export('prop', __file__)

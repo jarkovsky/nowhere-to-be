@@ -224,15 +224,16 @@
     },
     "beehive": {
       "kind": "prop",
-      "source": "6a5728e25e3e73bd",
-      "file": "930a73f7798479bc",
+      "source": "8f07e1d07a645454",
+      "file": "e1e561222248f806",
       "blender": "5.2.1",
-      "bytes": 23916,
+      "bytes": 25756,
       "triangles": 244,
-      "far": 24,
+      "far": 36,
       "nodes": [
         { "name": "boxes", "parent": null, "triangles": 144 },
         { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "far.boxes", "parent": null, "triangles": 12 },
         { "name": "stand", "parent": null, "triangles": 100 }
       ]
     },
@@ -1082,15 +1083,16 @@
     },
     "crate": {
       "kind": "prop",
-      "source": "ca45fbe459b3736f",
-      "file": "66a2f7b688ee1a81",
+      "source": "cc4f4bea173bedae",
+      "file": "22ed14fa6265189d",
       "blender": "5.2.1",
-      "bytes": 30944,
+      "bytes": 32824,
       "triangles": 536,
-      "far": 12,
+      "far": 24,
       "nodes": [
         { "name": "crate", "parent": null, "triangles": 188 },
         { "name": "far", "parent": null, "triangles": 12 },
+        { "name": "far.fruit", "parent": null, "triangles": 12 },
         { "name": "fruit", "parent": null, "triangles": 348 }
       ]
     },
@@ -1822,15 +1824,15 @@
     },
     "fishinghut": {
       "kind": "landmark",
-      "source": "2242d54e2660f7de",
-      "file": "fe7d03301bed62de",
+      "source": "af9a18ae31e2e0d8",
+      "file": "c9113ba8ae14c13f",
       "blender": "5.2.1",
-      "bytes": 349156,
+      "bytes": 356588,
       "triangles": 5538,
-      "far": 308,
+      "far": 418,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 5538 },
-        { "name": "far", "parent": null, "triangles": 308 }
+        { "name": "far", "parent": null, "triangles": 418 }
       ]
     },
     "fishingrod": {
@@ -3043,15 +3045,15 @@
     },
     "lakeboathouse": {
       "kind": "prop",
-      "source": "e5bffbb8c0b14564",
-      "file": "d8537374c2c3069d",
+      "source": "073a63b56f558968",
+      "file": "b48464cf15eccad7",
       "blender": "5.2.1",
-      "bytes": 128196,
+      "bytes": 129132,
       "triangles": 1856,
-      "far": 60,
+      "far": 72,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 1856 },
-        { "name": "far", "parent": null, "triangles": 60 }
+        { "name": "far", "parent": null, "triangles": 72 }
       ]
     },
     "lampbar": {
@@ -3071,14 +3073,14 @@
     },
     "lamppost": {
       "kind": "prop",
-      "source": "dc6c508e2638732c",
-      "file": "3aea146118fcf267",
+      "source": "c3a997176c88256e",
+      "file": "b2e7bb8495e2989e",
       "blender": "5.2.1",
-      "bytes": 22984,
+      "bytes": 23940,
       "triangles": 264,
-      "far": 60,
+      "far": 72,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 60 },
+        { "name": "far", "parent": null, "triangles": 72 },
         { "name": "lamp", "parent": null, "triangles": 0 },
         { "name": "post", "parent": null, "triangles": 264 }
       ]
@@ -3260,14 +3262,14 @@
     },
     "logpile": {
       "kind": "prop",
-      "source": "f2022e0f1fa2c39f",
-      "file": "cd1c9987095e787e",
+      "source": "5fffd71be2efa9f1",
+      "file": "544a4fa78a19fd69",
       "blender": "5.2.1",
-      "bytes": 29832,
+      "bytes": 32436,
       "triangles": 476,
-      "far": 12,
+      "far": 48,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 12 },
+        { "name": "far", "parent": null, "triangles": 48 },
         { "name": "pile", "parent": null, "triangles": 416 },
         { "name": "stakes", "parent": null, "triangles": 60 }
       ]
@@ -4570,16 +4572,18 @@
     },
     "ridgetent": {
       "kind": "prop",
-      "source": "0a36c5876d8f2d88",
-      "file": "31c32bfc8bc32160",
+      "source": "9f0de2b1b73073b7",
+      "file": "50571295f40fae1c",
       "blender": "5.2.1",
-      "bytes": 41028,
+      "bytes": 51532,
       "triangles": 680,
-      "far": 24,
+      "far": 140,
       "nodes": [
         { "name": "back", "parent": null, "triangles": 48 },
         { "name": "ends", "parent": null, "triangles": 128 },
-        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "far", "parent": null, "triangles": 12 },
+        { "name": "far.ends", "parent": null, "triangles": 88 },
+        { "name": "far.roof", "parent": null, "triangles": 40 },
         { "name": "frame", "parent": null, "triangles": 148 },
         { "name": "front", "parent": null, "triangles": 48 },
         { "name": "left", "parent": null, "triangles": 96 },
@@ -4745,14 +4749,15 @@
     },
     "rowingboat": {
       "kind": "prop",
-      "source": "063b52ab5b705c04",
-      "file": "2556de7929872fc2",
+      "source": "d022a9b1255b8624",
+      "file": "2cbb963d2c4024ed",
       "blender": "5.2.1",
-      "bytes": 126792,
+      "bytes": 133336,
       "triangles": 2322,
-      "far": 56,
+      "far": 136,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 56 },
+        { "name": "far", "parent": null, "triangles": 80 },
+        { "name": "far.painted", "parent": null, "triangles": 56 },
         { "name": "oars", "parent": null, "triangles": 140 },
         { "name": "painted", "parent": null, "triangles": 680 },
         { "name": "trim", "parent": null, "triangles": 1502 }

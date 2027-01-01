@@ -453,13 +453,44 @@ oars = house.node('oars')
 
 bake_shade([painted, trim, oars], [painted, trim, oars], reach=0.45, darkest=0.5)
 
-# From far off: the hull as one shell with a lid on it the colour of what lies in it.
+# From far off: the hull as one shell in its paint, its lid the grey of the planking inside, which takes the paint
+# too; and lying on the lid what is seen in the boat from above: the seat in the stern, the red boards to stand
+# on and the boards in the bow. The transom is a board on the hull's end.
+ALONG = (0.0, 0.3, 0.6, 0.86, 1.0)
 simple = House()
 rings = []
-for along in (0.0, 0.3, 0.6, 0.86, 1.0):
+for along in ALONG:
     side = [point(5, along), point(3, along), point(1, along)]
     rings.append(port(side) + list(reversed(side)))
-simple.loft(rings, [PAINT, PAINT, PAINT, PAINT, PAINT, '#96694a'], 60, ends=VARNISH)
+simple.loft(rings, [PAINT] * 5 + [toned(INSIDE, 0.85)], 60)
+far_painted = simple.node('far.painted')
+
+
+def rim(z):
+    """The starboard edge of the far hull's lid at `z`: the lid is flat from one ring to the next."""
+    edge = [ring[5] for ring in rings]
+    for one, two in zip(edge, edge[1:]):
+        if z <= two.z or two is edge[-1]:
+            return one.lerp(two, (z - one.z) / (two.z - one.z))
+
+
+def lying(aft, fore, half, tone):
+    """A board on the lid from `aft` to `fore`, `half(z)` wide to either side, in `tone`."""
+    marks = [aft] + [ring[5].z for ring in rings if aft < ring[5].z < fore] + [fore]
+    slab = []
+    for z in marks:
+        edge = rim(z)
+        wide = min(half(z), edge.x * 0.93)
+        slab.append([Vector((side * wide, edge.y + lift, z)) for side, lift in ((-1, 0.012), (1, 0.012), (1, -0.02), (-1, -0.02))])
+    simple.loft(slab, tone)
+
+
+simple = House()
+lying(STERN + 0.03, STERN_SEAT + 0.06, lambda z: 0.63, toned(VARNISH, 0.95))
+lying(STERN_SEAT + 0.08, THWARTS[2] + 0.05, lambda z: 0.36, toned(RED, 0.85))
+lying(THWARTS[2] + 0.11, 1.86, lambda z: 1.0, VARNISH)
+middle = sum(rings[0], Vector()) / len(rings[0])
+simple.loft([[middle + (at - middle) * 0.96 + Vector((0, 0, shift)) for at in rings[0]] for shift in (-0.012, 0.02)], VARNISH)
 far = simple.node('far')
-bake_shade([far], reach=0.45, darkest=0.6)
+bake_shade([far_painted, far], [far_painted, far], reach=0.45, darkest=0.6)
 export('prop', __file__)
