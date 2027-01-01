@@ -3567,20 +3567,30 @@ function* gorgeScenerySlices(scatter, obstacles) {
     yield 'ribbon';
   }
   const leaves = foliageMaterial('boughs');
+  // The crag is steep right up to the castle's walls, so trees are kept there; but none whose crown would reach through them.
+  const { castle } = GORGE;
+  const standing = (trees, item) =>
+    trees
+      .map(tree => [tree, item(tree)])
+      .filter(([tree]) => Math.hypot(tree.x - castle.x, tree.z - castle.z) > castle.walls + 7)
+      .map(([, made]) => made);
   yield* addConifersSlices(
     scatter,
-    pines.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint), pine: tree.tint === 'pine' })),
+    standing(pines, tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint), pine: tree.tint === 'pine' })),
     leaves,
   );
   yield* scatter.addSlices({
     ...inItsShapes(roundTreeGeometry),
     material: leaves,
-    items: rounds.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
+    items: standing(rounds, tree => ({ matrix: placed(tree, 0.2), color: tinted(tree.tint) })),
   });
   yield* scatter.addSlices({
     ...inItsShapes(birchGeometry),
     material: leaves,
-    items: birches.map(tree => ({ matrix: placed(tree, 0.2), color: tinted(landRandom() < 0.6 ? 'yellow' : 'birch') })),
+    items: standing(birches, tree => ({
+      matrix: placed(tree, 0.2),
+      color: tinted(landRandom() < 0.6 ? 'yellow' : 'birch'),
+    })),
   });
   // The bracken is ferns, and the rest low bushes; and there is more of both under the trees.
   const more = yield* undergrowthRoundSlices(
