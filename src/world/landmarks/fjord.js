@@ -97,7 +97,7 @@ function boathouse(parts, obstacles, spot, { model, halfX, halfZ, tall, back, sl
   );
 }
 
-/** What a boat laid up ashore is painted. */
+/** What a boat laid up ashore is painted, unless it is told otherwise. */
 const BOAT_PAINT = '#e7e2d3';
 
 /**
@@ -108,9 +108,9 @@ const KEEL = { aft: 1.9, fore: 1.3, heel: 0.2, sunk: 0.03 };
 
 /**
  * A rowing boat laid up on the grass `lx` to the right and `lz` to the front of a spot, its bow inland and `yaw`
- * off the way the spot's back faces, lying along the ground as it falls there. Its oars are indoors.
+ * off the way the spot's back faces, lying along the ground as it falls there, painted `hull`. Its oars are indoors.
  */
-function laidUp(parts, obstacles, spot, lx, lz, yaw) {
+export function laidUp(parts, obstacles, spot, lx, lz, yaw, hull = BOAT_PAINT) {
   const skiff = building('rowingboat');
   if (!skiff) return;
   const { x, z } = framer(spot).local(lx, lz);
@@ -124,7 +124,7 @@ function laidUp(parts, obstacles, spot, lx, lz, yaw) {
     new THREE.Vector3(1, 1, 1),
   );
   for (const [name, paint] of [
-    ['painted', BOAT_PAINT],
+    ['painted', hull],
     ['trim', null],
   ])
     parts.add(skiff.shape(name), paint, base.clone().multiply(skiff.file.node(name).modelMatrix));

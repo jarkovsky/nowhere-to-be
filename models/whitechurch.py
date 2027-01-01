@@ -26,8 +26,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
-from kit.coast import banded, blend, far_node, lantern, sash, seen_as, stone_foot  # noqa: E402
-from kit.house import DARK, PANES, House, Place, grown, rect, toned, walls  # noqa: E402
+from kit.coast import banded, blend, lantern, sash, stone_foot  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
+from kit.house import DARK, PANES, House, Place, even_walls, grown, rect, toned, walls  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
 FLOOR = 0.3
@@ -41,11 +42,21 @@ CZ, END, CANT = -7.0, -8.4, 1.5
 SPIRE = 10.5
 
 WHITE, TRIM, SHADED = '#efebe0', '#f7f4ec', '#e3decf'
+# The same white for the front, the tower and the chancel, each a shade of a shade off it, so that each has its own shade.
+FACE, STEEPLE, APSE = '#eeebe0', '#efeadf', '#efebdf'
+CORNER = '#f6f3eb'                                     # the corner boards, for the same reason
 RED = ['#94402f', '#983f33', '#8f3b2e', '#9a4536']
 SLATE = ['#3b3d40', '#45474a']
 IRON = '#2f3032'
 FIELD = ['#8f8577', '#9d9382', '#857b6e', '#a59a87', '#948a7c', '#7c7267']
 CORE = toned(FIELD[5], 0.6)
+
+
+def batten(place, u, v0, v1, shaded):
+    """A batten from `v0` to `v1`, with corners half a metre short of its top where that is `shaded` by a roof, so that the
+    shade there ends and does not run down the whole of it."""
+    rows = [v0, v1] if not shaded or v1 - v0 < 1.0 else [v0, v1 - 0.5, v1]
+    house.loft([[place(u - 0.035, v, -0.012), place(u + 0.035, v, -0.012), place(u, v, 0.03)] for v in rows], TRIM, 180)
 
 
 def battens(place, u0, u1, top, holes=(), pitch=0.34, base=FLOOR - 0.03):
@@ -57,10 +68,10 @@ def battens(place, u0, u1, top, holes=(), pitch=0.34, base=FLOOR - 0.03):
         for a, b, c, d in holes:
             if a - 0.05 < u < c + 0.05 and b < end:
                 if b - v > 0.15:
-                    house.bar(place(u, v), place(u, b), place.out, 0.07, 0.03, TRIM)
+                    batten(place, u, v, b, False)
                 v = max(v, d)
         if end - v > 0.15:
-            house.bar(place(u, v), place(u, end), place.out, 0.07, 0.03, TRIM)
+            batten(place, u, v, end, True)
 
 
 SILL, SPRING, APEX, HALF = FLOOR + 0.95, FLOOR + 2.15, FLOOR + 2.66, 0.43
@@ -113,7 +124,7 @@ def nave(to, more=0.0, **how):
 
 
 def porch(to, more=0.0, **how):
-    to.gabled(PW + more, FRONT - Z1 + 0.4 + more, FLOOR - 0.06, PEAVE, PRIDGE, WHITE, {}, *PORCH, **how)
+    to.gabled(PW + more, FRONT - Z1 + 0.4 + more, FLOOR - 0.06, PEAVE, PRIDGE, FACE, {}, *PORCH, **how)
 
 
 def apse(by=0.0, way=0.0):
@@ -122,10 +133,12 @@ def apse(by=0.0, way=0.0):
             (-CW / 2 - by, CZ - by * 0.4), (-CW / 2 - by, Z0 + 0.3)]
 
 
-nave(house)
-porch(house)
-banded(house, apse(), [FLOOR - 0.02, CEAVE + 0.1], [WHITE])
-house.box((-TW / 2, FLOOR - 0.09, FRONT + 0.02 - TW), (TW / 2, TOWER, FRONT + 0.02), WHITE)
+# Rows of corners where the dark at the foot ends and where the shade of the roof begins: the walls between are in the open.
+nave(house, levels=(FLOOR + 0.5, EAVE - 0.5))
+porch(house, levels=(FLOOR + 0.5, PEAVE - 0.5))
+banded(house, apse(), [FLOOR - 0.02, FLOOR + 0.5, CEAVE - 0.5, CEAVE + 0.1], [APSE] * 3)
+banded(house, [(-TW / 2, FRONT + 0.02), (TW / 2, FRONT + 0.02), (TW / 2, FRONT + 0.02 - TW), (-TW / 2, FRONT + 0.02 - TW)],
+       [FLOOR - 0.09, FLOOR + 0.5, PRIDGE - 0.5, TOWER - 0.6, TOWER], [STEEPLE] * 4)
 
 SLOPE = (RIDGE - EAVE) / (W / 2)
 ROWS = [3.95, 1.65, -0.65, -2.95]                      # where the windows stand along the nave
@@ -187,7 +200,7 @@ for x, z, top in CORNERS:
         sz = 1 if z > 4.9 else -1
         base = FLOOR - 0.05 if z != FRONT + 0.02 - TW else 4.3
         house.box((min(sx * (x - 0.13), sx * (x + 0.045)), base, min(z - sz * 0.13, z + sz * 0.045)),
-                  (max(sx * (x - 0.13), sx * (x + 0.045)), top, max(z - sz * 0.13, z + sz * 0.045)), TRIM, soft=True)
+                  (max(sx * (x - 0.13), sx * (x + 0.045)), top, max(z - sz * 0.13, z + sz * 0.045)), CORNER, soft=True)
 
 # --- The roofs: red sheets -------------------------------------------------------------------------------------------------
 
@@ -267,9 +280,8 @@ house.lathe((0, SPIRE - 0.15, MID), [(0.04, 0), (0.035, 0.28), (0.075, 0.36), (0
 for k in range(4):
     a = math.pi / 2 * k
     x, z = math.cos(a), math.sin(a)
-    points = [(0.02, 0.5), (0.13, 0.46), (0.17, 0.56), (0.07, 0.72), (0.02, 0.78)]
-    for (r0, h0), (r1, h1) in zip(points, points[1:]):
-        house.beam((x * r0, SPIRE - 0.15 + h0, MID + z * r0), (x * r1, SPIRE - 0.15 + h1, MID + z * r1), 0.022, 0.022, IRON)
+    points = [(0.01, 0.5), (0.13, 0.46), (0.17, 0.56), (0.07, 0.72), (0.0, 0.78)]
+    house.pipe([(x * r, SPIRE - 0.15 + h, MID + z * r) for r, h in points], 0.013, IRON, sides=3)
 
 # --- The door, the steps, the lamp ------------------------------------------------------------------------------------------------
 SILLY = FLOOR + 0.2
@@ -309,11 +321,16 @@ for side in (-1, 1):
 # --- The footing: low under the nave, and the rubble base under the chancel, where the ground falls away ------------------------------
 FOOT = [(-PW / 2, FRONT), (PW / 2, FRONT), (PW / 2, Z1), (W / 2, Z1), (W / 2, Z0), (CW / 2, Z0), (CW / 2, CZ), (CANT, END), (-CANT, END), (-CW / 2, CZ),
         (-CW / 2, Z0), (-W / 2, Z0), (-W / 2, Z1), (-PW / 2, Z1)]
-banded(house, [(x * 0.998, z) for x, z in FOOT], [-1.3, FLOOR - 0.01], [CORE])
+banded(house, grown(FOOT[::-1], -0.02), [-1.3, FLOOR - 0.01], [CORE])
 stone_foot(house, FOOT, FLOOR - 0.015, lambda i: [0.42, 0.45] if 4 < i < 11 or i in (5, 9) else [0.5], FIELD, salt=3, size=0.85, pairs=0.35, out=0.05)
 
 church = house.node('church')
 bake_shade([church], reach=1.2, darkest=0.5)
+# The walls by their height alone: their corners are inside the corner boards, where it is dark.
+for colour, low, eave, more in ((WHITE, FLOOR, EAVE, [(RIDGE, 0.84)]), (FACE, FLOOR, PEAVE, [(PRIDGE, 0.88)]), (STEEPLE, FLOOR, TOWER, []),
+                                (APSE, FLOOR, CEAVE, [])):
+    even_walls(church, colour, [(low - 0.1, 0.82), (low + 0.5, 1.0), (eave - 0.5, 1.0), (eave, 0.8), *more])
+even_walls(church, CORNER, [(FLOOR - 0.1, 0.86), (TOWER, 0.96)])
 darken_low(church, 0.3, 1.4, 0.06)
 
 # --- From far away ---------------------------------------------------------------------------------------------------------------------

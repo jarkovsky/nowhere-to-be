@@ -9,32 +9,14 @@ import { runToEnd } from '../../core/slices.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FJORD, LOFOTEN, LOFOTEN_QUAY } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, createSmoke, localFrame } from '../build.js';
+import { PartsBuilder, createSmoke } from '../build.js';
 import { ribbonMesh, ribbonSlices } from '../scenery.js';
-import { FISHING_BOAT, fishingBoat } from '../ships.js';
+import { fishingBoat } from '../ships.js';
 import { snowOver } from '../snow.js';
-import { ferryQuay, stand } from './fjord.js';
+import { ferryQuay, laidUp, stand } from './fjord.js';
 import { building } from './homes.js';
-import { WINDOWS, addDoor, addWindow, drumGeometry, litAtNight } from './house.js';
 import { framer } from './frame.js';
-
-const WHITE = '#f1ede2';
-const GLASS = '#3f5559';
-const PLANK = '#8a6a49';
-const PILE = '#5d4a39';
-const STONE = '#8e8f86';
-const FISH = '#eadfc6';
-
-/** A stockfish hung up by its tail, the point it hangs from at the origin and a metre long: split flat, narrow at the tail. */
-const STOCKFISH = new THREE.BoxGeometry(1, 1, 1).translate(0, -0.5, 0);
-STOCKFISH.attributes.position.array.forEach((v, i, all) => {
-  if (i % 3 === 0 && all[i + 1] === 0) all[i] = v * 0.35;
-});
-
-/** Hangs a stockfish `long` at `place`. */
-function hang(parts, place, long, shade) {
-  parts.add(STOCKFISH, shade ? FISH : '#d8cbae', { ...place, sx: 0.15, sy: long, sz: 0.05 });
-}
+import { moved, setDown, stretched } from './setdown.js';
 
 /**
  * The two cabins, each traced from one that stands (see models/<its name>.py), in the cabin's own frame: x to the
@@ -115,166 +97,135 @@ function church(parts, obstacles, spot) {
   solid(7.9, 1.05, 0.7);
 }
 
+/** How long a bay of a rack is, and how far from its middle the poles of a frame stand (see models/hjell.py). */
+const RACK = { bay: 2.75, foot: 1.35 };
+
 /**
- * A rack for drying fish (hjell): a long frame of tall poles in pairs with cross poles between
- * them, hung with rows of stockfish in pairs, tied by the tails.
+ * A rack for drying fish (hjell): frames of poles leant together, with rails along both slopes that the cod hang over
+ * in pairs. As many bays as its spot is long, each lying along the ground from its own frame to the next one's.
  */
 function rack(parts, obstacles, spot) {
-  const frame = framer(spot);
-  const { at, local } = frame;
-  const half = spot.length / 2;
-  const posts = Math.round(spot.length / 2.6);
-  // Each pair of poles stands 1.1 m apart at the foot and leans together at the top, which is
-  // `lean` of its height.
-  const lean = 0.17;
-  const reach = y => 0.55 - lean * y;
-  for (let k = 0; k <= posts; k++) {
-    const lx = -half + (k * spot.length) / posts;
-    for (const side of [-1, 1])
-      parts.box(0.14, 3.3, 0.14, PILE, at(lx, 1.6, side * (0.55 - lean * 1.6), { rx: -side * lean }));
-    parts.box(0.14, 0.14, 2 * reach(3.1), PILE, at(lx, 3.1, 0));
-  }
-  for (const y of [1.3, 1.95, 2.6]) {
-    for (const side of [-1, 1]) {
-      const lz = side * reach(y);
-      parts.box(spot.length + 0.4, 0.09, 0.09, PLANK, at(0, y, lz));
-      // The fish hang in pairs, a hand's width apart, the first of every pair a little shorter.
-      for (let lx = -half + 0.2, n = 0; lx < half; lx += 0.24, n++)
-        hang(parts, at(lx, y - 0.02, lz), 0.66 - (n % 2) * 0.08, n % 2);
-    }
-  }
-  const [a, b] = [local(-half, 0), local(half, 0)];
-  obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.9 });
+  const model = building('hjell');
+  const { local, ground, rotation } = framer(spot);
+  const bays = Math.round((spot.length - 0.5) / RACK.bay);
+  const half = (bays * RACK.bay) / 2;
+  // The ground under a frame, from its lower foot: the poles go on down into it.
+  const foot = lx => Math.min(ground(lx, -RACK.foot), ground(lx, RACK.foot));
+  const set = (name, lx, next) => {
+    const at = new THREE.Vector3(local(lx, 0).x, foot(lx), local(lx, 0).z);
+    const slope = Math.atan2(foot(next) - foot(Math.min(lx, next - RACK.bay)), RACK.bay);
+    const turn = new THREE.Euler(0, rotation, slope, 'YXZ');
+    const frame = new THREE.Matrix4().compose(
+      at,
+      new THREE.Quaternion().setFromEuler(turn),
+      new THREE.Vector3(1, 1, 1),
+    );
+    if (model) setDown(parts, model, frame, [name]);
+  };
+  for (let k = 0; k < bays; k++) set('bay', k * RACK.bay - half, (k + 1) * RACK.bay - half);
+  set('end', half, half);
+  obstacles.push({ ...local(0, 0), halfX: half + 0.3, halfZ: RACK.foot, rotation, radius: 0, tall: 4.3 });
 }
 
 /**
- * A small fishing boat with a white wheelhouse, at (x, z) afloat or aground, turned by `ry`,
- * `y` high at the waterline. Its length lies along local Z, bow to +Z. `length` is that of the hull
- * without its bow. Boats this small are the island's drawn smaller (see ships.js); they are boxes
- * if the model could not be had.
+ * The jetty is the plank landing stage of models/landingstage.py, whose numbers these are: how long a bay is, how far
+ * to the side its piles and its bollards stand and how far in from an edge, how deep under the planks they end, and
+ * how far its ramp reaches back and drops.
  */
-function boat(parts, { x, z, y, ry, ashore = false }, { hull, cabin = WHITE, length = 5.4 }) {
-  const size = (length + 1) / FISHING_BOAT.length;
-  // Ashore it stands on its keel, let into the snow a little.
-  const lift = ashore ? FISHING_BOAT.keel * size - 0.2 : 0;
-  if (fishingBoat(parts, { x, z, y: y + lift, ry: ry + Math.PI }, { hull, size })) return;
-  const frame = localFrame(x, z, ry);
-  const at = (lx, ly, lz, extra = {}) => ({ ...frame(lx, lz), y: y + ly, ry, ...extra });
-  // The hull stands a full metre out of the water, as a working boat's does.
-  parts.box(1.9, 1.1, length, hull, at(0, 0.45, 0));
-  // The pointed bow, a hair lower than the hull, so the snow on the two doesn't flicker where they meet.
-  parts.box(1.3, 1.06, 1.3, hull, at(0, 0.45, length / 2 + 0.1, { ry: ry + Math.PI / 4 }));
-  // A white stripe along each side, just proud of the hull.
-  for (const side of [-1, 1]) parts.box(0.05, 0.14, length - 0.3, WHITE, at(side * 0.96, 0.8, -0.1));
-  parts.box(1.3, 1, 1.7, cabin, at(0, 1.54, -0.7));
-  parts.box(1.34, 0.34, 1.74, GLASS, at(0, 1.76, -0.7));
-  parts.box(1.5, 0.1, 1.9, '#5b4a3d', at(0, 2.08, -0.7));
-  parts.box(0.1, 2.4, 0.1, '#6f5843', at(0, 2.1, 0.9));
-  parts.box(0.1, 0.1, 1.6, '#6f5843', at(0, 2.75, 0.35, { rx: 0.1 }));
-}
+const STAGE = { bay: 2.2, pile: 0.8, bollard: 1.085, in: 0.18, deep: 3.6, ramp: 1.2, drop: 0.42 };
+/** How high the jetty's planks are over the water, and how far back onto the beach its ramp reaches. */
+const JETTY = { deck: 0.9, ramp: 1.2 };
 
-/** The jetty: planks on piles, out over the shallows from the shore, with fishing boats along it. */
+/** What lies at the jetty: how far to its side and how far along it, and the paint of its hull. Bows to the shore but one. */
+const MOORED = [
+  { lx: -2.9, along: 13, hull: '#a5382b' },
+  { lx: 2.9, along: 22, hull: '#3f6f8f', out: true },
+  { lx: -2.9, along: 24, hull: '#4f7a5a' },
+];
+const ROWING = [
+  { lx: 2.05, along: 14.2, hull: '#d8a43f' },
+  { lx: 2.05, along: 29.7, hull: '#e7e2d3', out: true },
+];
+/** How deep a rowing boat with nobody in it lies in the water. */
+const DRAUGHT = 0.12;
+
+/** The jetty: planks on piles that stand in the bed, out from the beach, with fishing boats and rowing boats along it. */
 function* jetty(parts, obstacles) {
-  const { jetty: spot } = LOFOTEN;
-  const [root, tip] = [LOFOTEN.shore(-31, 153.5), spot.to];
-  const [dx, dz] = [tip.x - root.x, tip.z - root.z];
-  const length = Math.hypot(dx, dz);
-  const heading = Math.atan2(dx, dz);
-  const frame = localFrame(root.x, root.z, heading);
-  // The deck stands well above the water and the shallows at its foot, like a pier.
-  const deck = FJORD.level + 1.45;
-  for (let along = 0; along <= length; along += 0.5) {
-    if (along % 12 === 11.5) yield 'lofoten';
-    const p = frame(0, along);
-    parts.box(spot.width, 0.1, 0.44, Math.round(along * 2) % 3 ? PLANK : '#7a5d3f', {
-      x: p.x,
-      y: deck - 0.05,
-      z: p.z,
-      ry: heading,
-    });
-  }
-  for (const side of [-1, 1]) {
-    const [a, b] = [frame(side * (spot.width / 2 - 0.2), 0), frame(side * (spot.width / 2 - 0.2), length)];
-    parts.beam({ ...a, y: deck - 0.22 }, { ...b, y: deck - 0.22 }, 0.18, PILE, 0.22);
-  }
-  for (let along = 1; along <= length; along += 3.5) {
-    for (const side of [-1, 1]) {
-      const p = frame(side * (spot.width / 2 - 0.2), along);
-      const bottom = Math.min(terrainHeight(p.x, p.z), FJORD.level - 1.2) - 0.4;
-      parts.box(0.26, deck - 0.2 - bottom, 0.26, PILE, { x: p.x, y: (deck - 0.2 + bottom) / 2, z: p.z });
-      parts.box(0.3, 1.1, 0.3, PILE, { x: p.x, y: deck + 0.45, z: p.z });
+  const [root, tip] = [LOFOTEN.shore(-31, 153.5), LOFOTEN.jetty.to];
+  const heading = Math.atan2(tip.x - root.x, tip.z - root.z);
+  const spot = { x: root.x, z: root.z, rotation: heading };
+  const { at, local, rotation } = framer(spot, FJORD.level);
+  const bays = Math.round(Math.hypot(tip.x - root.x, tip.z - root.z) / STAGE.bay) - 1;
+  const end = bays * STAGE.bay;
+  const stage = building('landingstage');
+  const set = (names, along, mirrored = false) => stage?.add(parts, at(0, JETTY.deck, along), names, mirrored);
+  // A pile and a bollard are the left ones of a pair: their mirror images are the right ones. Where the bed lies deeper
+  // than one reaches, a pile is set down once more under it, drawn out as far as it takes.
+  const pair = (name, along) => {
+    for (const mirrored of [false, true]) {
+      set([name], along, mirrored);
+      const lx = (mirrored ? 1 : -1) * (name === 'pile' ? STAGE.pile : STAGE.bollard);
+      const lz = along + (name === 'pile' ? STAGE.in : -STAGE.in);
+      const p = local(lx, lz);
+      const bed = FJORD.level + JETTY.deck - terrainHeight(p.x, p.z) + 0.5;
+      if (!stage || bed < STAGE.deep) continue;
+      // The pile's own middle goes to where this one stands, and its head up into the foot of the one above.
+      const head = STAGE.deep - 0.4;
+      const low = new THREE.Matrix4().makeRotationY(rotation).setPosition(p.x, FJORD.level + JETTY.deck - head, p.z);
+      // A little thinner than that, so that the two never share a face.
+      low.multiply(stretched(0.94, (bed - head) / STAGE.deep, 0.94)).multiply(moved(STAGE.pile, 0, -STAGE.in));
+      setDown(parts, stage, low, ['pile']);
     }
-  }
-  // Boats along both sides: red, blue and green hulls, bows to the shore.
-  const hulls = ['#a5382b', '#3f6f8f', '#4f7a5a', '#d8a43f'];
-  // Each is solid from its stern to its stem: a car can wade out in the shallows as far as the first of them.
-  const moor = (lx, along, ry, looks) => {
-    const p = frame(lx, along);
-    boat(parts, { x: p.x, z: p.z, y: FJORD.level - 0.05, ry }, looks);
-    const reach = looks.length / 2 - 0.35;
-    const [a, b] = [frame(lx, along - reach), frame(lx, along + reach)];
-    obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.85 });
   };
-  yield 'lofoten';
-  for (const [i, along] of [10, 19, 28].entries()) {
-    const side = i % 2 ? 1 : -1;
-    moor(side * 2.4, Math.min(along, length - 3), heading + Math.PI, { hull: hulls[i], length: 5.4 });
+  if (stage) {
+    const fall = JETTY.deck - (terrainHeight(local(0, -JETTY.ramp).x, local(0, -JETTY.ramp).z) - FJORD.level);
+    const up = new THREE.Matrix4()
+      .makeRotationY(rotation)
+      .setPosition(local(0, 0).x, FJORD.level + JETTY.deck, local(0, 0).z);
+    setDown(parts, stage, up.multiply(stretched(1, fall / STAGE.drop, JETTY.ramp / STAGE.ramp)), ['ramp']);
+  }
+  for (let k = 0; k < bays; k++) {
+    set(['bay'], k * STAGE.bay);
+    pair('pile', k * STAGE.bay);
+    if (k % 4 === 3) yield 'lofoten';
+  }
+  set(['end', 'line'], end);
+  pair('bollard', end);
+  // The last pair stands as far in from the end as the others do from the near edge of their bays.
+  pair('pile', end - 2 * STAGE.in);
+  obstacles.push({
+    ...local(0, (end - JETTY.ramp) / 2),
+    halfX: 1.1,
+    halfZ: (end + JETTY.ramp) / 2,
+    rotation,
+    radius: 0,
+  });
+  // Each boat is solid from its stern to its stem, which reaches further out from its middle: a car can wade out in the
+  // shallows as far as the first of them.
+  for (const { lx, along, hull, out } of MOORED) {
+    fishingBoat(parts, { ...local(lx, along), y: FJORD.level, ry: heading + (out ? Math.PI : 0) }, { hull });
+    const middle = along + (out ? 0.62 : -0.62);
+    obstacles.push({ ...local(lx, middle), halfX: 1.5, halfZ: 5.25, rotation, radius: 0 });
     yield 'lofoten';
   }
-  moor(2.4, 5, heading, { hull: hulls[3], length: 4.6 });
+  for (const { lx, along, hull, out } of ROWING) {
+    const place = { ...local(lx, along), y: FJORD.level - DRAUGHT, ry: heading + (out ? 0 : Math.PI) };
+    building('rowingboat')?.add(parts, place, null, false, { painted: hull });
+    obstacles.push({ ...local(lx, along), halfX: 0.85, halfZ: 2.25, rotation, radius: 0 });
+  }
 }
 
-/** A fishing boat pulled up on the beach, its bow to the water: nobody drives into it. */
-function aground(parts, obstacles, bearing, hull) {
-  const spot = LOFOTEN.shore(bearing, 156);
-  const frame = localFrame(spot.x, spot.z, spot.rotation);
-  // It rests on the ground, its keel at the height of the lowest ground under it.
-  const low = Math.min(
-    ...[-2.4, 0, 2.4].flatMap(lz => [-0.95, 0.95].map(lx => terrainHeight(frame(lx, lz).x, frame(lx, lz).z))),
-  );
-  boat(parts, { x: spot.x, z: spot.z, y: low + 0.1, ry: spot.rotation, ashore: true }, { hull, length: 4.6 });
-  // Timbers from the ground to its sides hold it upright.
-  for (const side of [-1, 1]) {
-    for (const lz of [-1.2, 1]) {
-      const [foot, top] = [frame(side * 1.3, lz * 1.15), frame(side * 0.68, lz)];
-      parts.beam({ ...foot, y: terrainHeight(foot.x, foot.z) - 0.1 }, { ...top, y: low + 0.72 }, 0.11, PILE);
-    }
-  }
-  const [a, b] = [frame(0, -2.2), frame(0, 2.4)];
-  obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 1.15 });
-}
+/** Two rowing boats drawn up on the beach, their bows inland: how far round the shore each lies, and the paint of its hull. */
+const ASHORE = [
+  { bearing: 9, hull: '#3f6f8f' },
+  { bearing: -11, hull: '#a5382b' },
+];
 
-/** The lighthouse on the knoll at the end of the shore: a white tower with a red lantern. */
-function lighthouse(parts, obstacles) {
-  const { x, z, rotation } = LOFOTEN.lighthouse;
-  const y = terrainHeight(x, z);
-  const frame = framer({ x, z, rotation });
-  const { at } = frame;
-  const low = Math.min(...[-1, 1].flatMap(sx => [-1, 1].map(sz => frame.ground(sx * 2.6, sz * 2.6)))) - y;
-  parts.box(5.2, 0.9 - low, 5.2, STONE, at(0, (0.1 + 0.55 + low) / 2, 0));
-  // Eight flat sides that lean in from the plinth up to the gallery, one of them facing +Z, with a red band round them.
-  const [foot, head, wide, narrow] = [0.7, 10.4, 2, 1.35];
-  const radius = up => wide + ((narrow - wide) * (up - foot)) / (head - foot);
-  parts.add(drumGeometry(narrow, wide, foot, head, 8, { under: 1 }), WHITE, at(0, 0, 0));
-  const band = drumGeometry(radius(6.8) + 0.04, radius(5.4) + 0.04, 5.4, 6.8, 8, { ground: false, eaves: false });
-  parts.add(band, '#b8352a', at(0, 0, 0));
-  parts.add(new THREE.CylinderGeometry(1.95, 1.45, 0.4, 8), '#3b3a38', at(0, 10.6, 0, { ry: rotation + Math.PI / 8 }));
-  // The lamp room's glass, lit at night.
-  parts.add(litAtNight(new THREE.CylinderGeometry(1.0, 1.0, 1.5, 8), 0.9), '#93a5a6', at(0, 11.6, 0));
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
-    parts.box(0.12, 1.5, 0.12, '#b8352a', at(Math.cos(a) * 1.02, 11.6, Math.sin(a) * 1.02));
-  }
-  parts.add(new THREE.ConeGeometry(1.3, 1.2, 8), '#b8352a', at(0, 12.9, 0));
-  // The door, and a small window on the stairs below the band and above it, leaning with the side they are in.
-  const flat = Math.cos(Math.PI / 8);
-  const lean = Math.atan(((wide - narrow) * flat) / (head - foot));
-  const side = up => at(0, up, radius(up) * flat, { rx: -lean });
-  addDoor(parts, side(0.8), { width: 0.85, height: 1.8, color: '#7d2a20', frame: '#b8352a', step: null });
-  for (const up of [4.2, 8.6])
-    addWindow(parts, side(up), { width: 0.4, height: 0.7, style: { ...WINDOWS.shed, frame: '#b8352a' }, lit: true });
-  obstacles.push({ x, z, radius: 2.7 });
-  return y;
+/** The small iron light on the knoll at the end of the shore (see models/ironlight.py), its ladder up its left side. */
+function light(parts, obstacles) {
+  const { x, z } = LOFOTEN.lighthouse;
+  building('ironlight')?.add(parts, framer(LOFOTEN.lighthouse).at(0, 0, 0));
+  obstacles.push({ x, z, radius: 1.6 });
 }
 
 /** The roads of packed snow: two pale ruts either side of a trodden middle, in one mesh. */
@@ -316,10 +267,9 @@ export function* lofotenSlices(scene, obstacles) {
   yield 'lofoten';
   yield* jetty(parts, obstacles);
   yield 'lofoten';
-  aground(parts, obstacles, 9, '#3f6f8f');
-  aground(parts, obstacles, -11, '#a5382b');
+  for (const { bearing, hull } of ASHORE) laidUp(parts, obstacles, LOFOTEN.shore(bearing, 156), 0, 0, 0.2, hull);
   yield 'lofoten';
-  lighthouse(parts, obstacles);
+  light(parts, obstacles);
   yield 'lofoten';
   snowOver(parts);
   yield 'lofoten';

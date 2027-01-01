@@ -38,8 +38,10 @@
     "drive-in at -69.2, 16.1, -224.5": "Inside the tunnel mouth, which the car cannot get into."
   },
   "landmark.lofoten": {
-    "gap-under at -1070.6, 30.7, -1044.1": "A boat pulled up on the beach stands on its keel, its sides held up by timbers.",
-    "gap-under at -1103.4, 30.7, -1001.2": "A boat pulled up on the beach stands on its keel, its sides held up by timbers."
+    "gap-under at -1103.1, 30.3, -949.1": "A rowing boat afloat at the jetty: its bow and stern rise clear of the water.",
+    "gap-under at -1103.0, 30.3, -949.7": "A rowing boat afloat at the jetty: its bow and stern rise clear of the water.",
+    "gap-under at -1087.7, 30.3, -947.7": "A rowing boat afloat at the jetty: its bow and stern rise clear of the water.",
+    "gap-under at -1087.7, 30.3, -947.1": "A rowing boat afloat at the jetty: its bow and stern rise clear of the water."
   },
   "landmark.fishing": {
     "gap-under at -443.1, 45.2, 586.7": "The rowing boat pulled up on the bank lies on its keel and the turn of one bilge: the planking of its other side is clear of the ground."
@@ -304,10 +306,7 @@
     "gap-under at 1759.8, 45.1, -1298.8": "found when the checks first reached this place: not looked at yet",
     "one-sided at 1747.8, 46.3, -1391.9": "found when the checks first reached this place: not looked at yet",
     "flicker at 1709.1, 46.1, -1274.6": "found when the checks first reached this place: not looked at yet",
-    "sinks at 1694.3, 46.2, -1262.4": "found when the checks first reached this place: not looked at yet",
-    "sinks at 1708.7, 43.4, -1261.8": "found when the checks first reached this place: not looked at yet",
-    "sinks at 1708.7, 46.1, -1261.8": "found when the checks first reached this place: not looked at yet",
-    "sinks at 1705.7, 46.2, -1262.4": "found when the checks first reached this place: not looked at yet"
+    "sinks at 1694.3, 46.2, -1262.4": "found when the checks first reached this place: not looked at yet"
   },
   "landmark.glacier": {
     "gap-under at 1456.1, 68.8, -1485.7": "found when the checks first reached this place: not looked at yet",

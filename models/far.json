@@ -33,7 +33,7 @@
   "haybarn/east": { "apart": 3.162, "outline": 1.113 },
   "haybarn/west": { "apart": 3.155, "outline": 1.638 },
   "hipcottage": { "apart": 4.103, "outline": 0.885 },
-  "hjell/bay": { "apart": 0.646, "outline": 0.204 },
+  "hjell/bay": { "apart": 0.306, "outline": 0.204 },
   "hoodoos/bent": { "apart": 0.363, "outline": 0.322 },
   "hoodoos/small": { "apart": 0.319, "outline": 0.203 },
   "hoodoos/stout": { "apart": 0.471, "outline": 0.257 },
@@ -91,6 +91,6 @@
   "turfhouse": { "apart": 0.309, "outline": 0.247 },
   "waymark": { "apart": 0.176, "outline": 0.154 },
   "wayshrine": { "apart": 0.221, "outline": 0.193 },
-  "whitechurch": { "apart": 0.354, "outline": 0.118 },
+  "whitechurch": { "apart": 0.236, "outline": 0.118 },
   "winchpost": { "apart": 0.599, "outline": 0.599 }
 }

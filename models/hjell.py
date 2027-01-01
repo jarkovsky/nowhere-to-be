@@ -45,7 +45,7 @@ def slope(y):
 def frame(house, x, salt=0):
     """Two poles leant together at `x`, down into the ground, the one passing just beside the other."""
     for side in (-1, 1):
-        at = x + side * 0.062
+        at = x + side * 0.067
         low, high = -0.7, TOP + 0.3
         a, b = Vector((at, low, side * slope(low))), Vector((at, high, side * slope(high)))
         house.beam(a, b, 0.125, 0.125, POLE[(salt + (side > 0)) % 2], up=(1, 0, 0))
@@ -74,7 +74,7 @@ def cod(house, at, long, tone, turn):
     face = Vector((-side.z, 0, side.x))
     top = Vector(at)
     waist = top - Vector((0, long * 0.5, 0))
-    a, b, c = waist - side * 0.1, waist + side * 0.1, waist + face * 0.075
+    a, b, c = waist - side * 0.11, waist + side * 0.11, waist + face * 0.075
     low = top - Vector((0, long, 0)) + face * 0.01
     d, e = low - side * 0.065, low + side * 0.075
     dark = toned(tone, 0.82)
@@ -86,21 +86,21 @@ start()
 house = House()
 frame(house, 0)
 rails(house, 0, BAY, 1)
-COUNT = 8
+COUNT = 10
 for side in (-1, 1):
     for k in HUNG:
         y = RAILS[k]
         for n in range(COUNT):
             # Two and two, over the rail.
-            x = 0.24 + (BAY - 0.3) * (n + 0.5 + (0.13 if n % 2 == 0 else -0.13)) / COUNT
+            x = 0.24 + side * 0.055 + (BAY - 0.34) * (n + 0.5 + (0.06 if n % 2 == 0 else -0.06)) / COUNT
             salt = n + k * 17 + side * 5
             cod(house, (x, y + 0.03, side * (slope(y) + 0.085 + 0.02 * (n % 2))), 0.52 + 0.1 * chance(salt, 1), FISH[int(chance(salt, 2) * 5)],
-                (chance(salt, 3) - 0.5) * 1.3)
+                (chance(salt, 3) - 0.5) * 1.1)
 bay = house.node('bay')
 bake_shade([bay], reach=0.5, darkest=0.55)
 darken_low(bay, 0.0, 0.8, 0.08)
 
-frame(house, 0, 1)
+frame(house, 0)
 for side in (-1, 1):
     out = Vector((0, FOOT, side * TOP)).normalized()
     for k in (0, 2, 4):
@@ -111,17 +111,19 @@ end = house.node('end')
 bake_shade([end], reach=0.5, darkest=0.55)
 darken_low(end, 0.0, 0.8, 0.08)
 
-# --- From far away: the poles of the frame, the one along the top, and each slope's fish as one sheet, which is what
+# --- From far away: the poles of the frame, the one along the top, and each rail's fish as one strip, which is what
 # they come together to -------------------------------------------------------------------------------------------------
 WHOLE = '#aca089'
 for side in (-1, 1):
-    at = side * 0.062
+    at = side * 0.067
     house.beam((at, -0.7, side * slope(-0.7)), (at, TOP + 0.3, side * slope(TOP + 0.3)), 0.125, 0.125, POLE[side > 0], up=(1, 0, 0))
-    high, low = RAILS[3] + 0.03, RAILS[1] - 0.42
-    z0, z1 = side * (slope(high) + 0.09), side * (slope(RAILS[1]) + 0.1)
-    house.loft([[Vector((x, high, z0)), Vector((x, low, z1)), Vector((x, low, z1 - side * 0.05)), Vector((x, high, z0 - side * 0.05))]
-                for x in (0.2, BAY - 0.02)], WHOLE)
-    for y in (RAILS[0], RAILS[4]):
+    for k in HUNG:
+        # The uppermost reaches down to the one below it, which has no rail of its own to hang from.
+        high, low = RAILS[k] + 0.02, RAILS[k] - (0.6 if k == HUNG[-1] else 0.45)
+        z = side * (slope(RAILS[k]) + 0.1)
+        house.loft([[Vector((x, high, z)), Vector((x, low, z + side * 0.03)), Vector((x, low, z - side * 0.03)), Vector((x, high, z - side * 0.06))]
+                    for x in (0.27, BAY - 0.14)], WHOLE)
+    for y in RAILS[:2] + RAILS[3:]:
         house.bar((-0.2, y, side * (slope(y) + 0.07)), (BAY + 0.15, y, side * (slope(y) + 0.07)), (0, 0.3, side), 0.075, 0.06, RAIL[1])
 house.beam((-0.25, TOP + 0.14, 0), (BAY + 0.12, TOP + 0.14, 0), 0.09, 0.09, RAIL[0])
 far_bay = house.node('far.bay')

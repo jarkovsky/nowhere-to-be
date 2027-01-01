@@ -2750,16 +2750,16 @@
     },
     "hjell": {
       "kind": "prop",
-      "source": "05dd22c896f73660",
-      "file": "a4c68919eff0a848",
+      "source": "cd04d3e4d84f6c26",
+      "file": "57b1f036b361813d",
       "blender": "5.2.1",
-      "bytes": 35096,
-      "triangles": 596,
-      "far": 92,
+      "bytes": 45232,
+      "triangles": 692,
+      "far": 172,
       "nodes": [
-        { "name": "bay", "parent": null, "triangles": 512 },
+        { "name": "bay", "parent": null, "triangles": 608 },
         { "name": "end", "parent": null, "triangles": 84 },
-        { "name": "far.bay", "parent": null, "triangles": 92 }
+        { "name": "far.bay", "parent": null, "triangles": 172 }
       ]
     },
     "hoodoos": {
@@ -3039,10 +3039,10 @@
     },
     "ironlight": {
       "kind": "prop",
-      "source": "a17c8cece5c1a232",
-      "file": "4e5b475c45dcb6de",
+      "source": "b95981ca8894111d",
+      "file": "cd01ceb1094e2dd5",
       "blender": "5.2.1",
-      "bytes": 95316,
+      "bytes": 95460,
       "triangles": 1626,
       "far": 326,
       "nodes": [
@@ -6384,14 +6384,14 @@
     },
     "whitechurch": {
       "kind": "landmark",
-      "source": "a088a8687b3d0ff4",
-      "file": "d0b177622abea0bd",
+      "source": "9303db1058a79ae4",
+      "file": "02df29e1ddc9264e",
       "blender": "5.2.1",
-      "bytes": 269664,
-      "triangles": 5172,
+      "bytes": 295536,
+      "triangles": 5968,
       "far": 546,
       "nodes": [
-        { "name": "church", "parent": null, "triangles": 5172 },
+        { "name": "church", "parent": null, "triangles": 5968 },
         { "name": "far", "parent": null, "triangles": 546 }
       ]
     },

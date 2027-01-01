@@ -22,7 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
-from kit.coast import far_node, pane, seen_as  # noqa: E402
+from kit.coast import pane  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import PANES, House, Place, toned  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
