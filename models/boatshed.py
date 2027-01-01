@@ -41,8 +41,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start
-from kit.house import House, Place, chance
-from kit.lakeland import plank_wall
+from kit.far import far_node, seen_as
+from kit.house import House, Place, chance, walls
+from kit.lakeland import far_house, plank_wall
 from kit.works.base import bake_shade, darken_low
 from mathutils import Vector
 
@@ -166,20 +167,32 @@ if not PLAIN:
             wide, high = 0.5 + 0.35 * chance(salt, 2.7), 0.24 + 0.2 * chance(salt, 4.3)
             x = side * (1.72 - 0.15 * (z - APRON) / SLIP + 0.5 * wide - 0.12 + 0.1 * chance(salt, 6.1))
             boulder((x, 0.0, z + long / 2), wide, long, high, 0.4 + 0.16 * (z - APRON), BOULDERS[n % 3], salt)
-            z += long + 0.03 + 0.15 * chance(salt, 5.5)
+            z += long + 0.02 + 0.08 * chance(salt, 5.5)
             n += 1
 slip = house.node('slip', origin=(0, 0, APRON))
 bake_shade([slip], among=[slip], floor=False, reach=0.6, darkest=0.6)
 if not PLAIN:
     darken_low(body, 0.0, 0.9, 0.14)
 
-    # Far away: the walls and their gables as one block, the roof as two slabs.
-    house.loft([[Vector((x, y, z)) for x, y in ((-W, -SUNK), (W, -SUNK), (W, EAVE), (0, RIDGE - 0.05), (-W, EAVE))] for z in (-L, L)], PLANKS[0])
+    # Far away: the walls and their gables as one block with its dark mouth and its door, the roof as two slabs, the
+    # walkway and the shingle before the mouth; and the slip's bed with a row of stones down each side.
+    far_house(house, walls(WIDE + 0.06, LONG), WIDE + 0.06, LONG, -SUNK, EAVE, PLANKS[0], RIDGE - 0.05, levels=(0.5, EAVE), axis='z',
+              patches={'front': [(-W + 0.24, 0.0, W - 0.24, TIE - 0.14, INSIDE)], 'back': [(DOOR[0], DOOR[1], DOOR[2], DOOR[3])]})
     drop = (OVER + 0.02) * math.tan(SLOPE)
     for side in (-1, 1):
         house.loft([[Vector((side * x, y, z)) for x, y in ((0, RIDGE + 0.02), (W + OVER, EAVE - drop + 0.02), (W + OVER, EAVE - drop + 0.14), (0, RIDGE + 0.16))]
                     for z in (-L - VERGE, L + VERGE)], SHINGLES[0])
-    far = house.node('far')
-    bake_shade([far], reach=1.2, darkest=0.6)
+    house.box((-0.55, -0.08, -L - 2.7), (0.55, 0.06, -L + 0.01), WALK[0])
+    house.box((-1.9, -SUNK - 0.3, L - 0.2), (1.9, 0.025, APRON + 0.05), SHINGLE)
+    far_body = far_node(house, 'far.body')
+    seen_as([far_body], [body])
+
+    house.loft([[Vector((x, y, z)) for x, y in ((-wide - 0.45, low), (wide + 0.45, low), (wide, 0.0), (-wide, 0.0))]
+                for wide, low, z in ((1.7, -0.4, APRON - 0.1), (1.55, -1.3, APRON + SLIP))], SHINGLE)
+    for side in (-1, 1):
+        house.loft([[Vector((side * (x - lean), y, z)) for x, y in ((1.62, low), (2.3, low), (2.3, 0.4 * low), (2.3, 0.1), (2.05, 0.28), (1.85, 0.28), (1.62, 0.1))]
+                    for lean, low, z in ((0.0, -0.4, APRON + 0.1), (0.07, -0.85, APRON + 0.5 * SLIP), (0.15, -1.3, APRON + SLIP - 0.1 + 0.2 * side))], BOULDERS[0])
+    far_slip = far_node(house, 'far.slip', origin=(0, 0, APRON))
+    seen_as([far_slip], [slip])
 
 export('prop', __file__)

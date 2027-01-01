@@ -27,6 +27,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import House, chance, toned
 from kit.works.base import bake_shade, darken_low
 from mathutils import Vector
@@ -110,10 +111,15 @@ if not PLAIN:
     post = house.node('post')
     bake_shade([post], reach=0.6, darkest=0.6)
 
-    # Far away: the way as one slab and the pier under it.
-    run(-W - 0.3, W + 0.3, BACK, TO, -0.3, 0.1, SLABS[0])
-    house.loft([[Vector((x, y, z)) for x, y in ((-W + 0.3, BED), (W - 0.3, BED), (W - 0.3, top(z) - 0.25), (-W + 0.3, top(z) - 0.25))] for z in (0.4, TO - 0.05)], PIER)
-    far = house.node('far')
-    bake_shade([far], floor=False, reach=0.8, darkest=0.6)
+    # Far away: the way as one slab between its kerbs, the abutment, and the pier, dark as far up as it is wet.
+    run(-W - 0.3, W + 0.3, BACK, TO, -0.3, 0.0, SLABS[0], 0.02)
+    for side in (-1, 1):
+        x0, x1 = sorted((side * W, side * (W + 0.3)))
+        run(x0, x1, KERBS, TO - 0.42, -0.02, 0.2, KERB)
+    run(-W - 0.294, W + 0.294, BACK + 0.04, BANK, -1.9, -0.26, PIER)
+    run(-W - 0.294, W + 0.294, TO - 0.5, TO + 0.12, -0.6, -0.1, BAULK)
+    house.loft([[Vector((x, y, z)) for x, z in ((-W + 0.28, 0.4), (W - 0.28, 0.4), (W - 0.28, TO - 0.03), (-W + 0.28, TO - 0.03))] for y in (BED, 0.12, 0.3)], WET)
+    far = far_node(house, 'far.ramp')
+    seen_as([far], [ramp])
 
 export('prop', __file__)

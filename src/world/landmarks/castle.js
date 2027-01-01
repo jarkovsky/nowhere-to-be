@@ -13,6 +13,7 @@ import { LAKELAND, TRACKS } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { building } from './homes.js';
+import { moved, setDown } from './setdown.js';
 
 /** How far from the middle the wall runs. */
 const RING = 12.3;
@@ -87,15 +88,20 @@ const chord = long => 2 * Math.asin(long / 2 / RING);
 
 const HALF_TURN = new THREE.Matrix4().makeRotationY(Math.PI);
 const UPRIGHT = new THREE.Vector3(0, 1, 0);
-/**
- * Where a node made about its own origin goes: that origin at `at`, turned `turn` (a turn about the upright, or
- * any other), and as its own mirror image, end for end, if `mirrored`.
- */
-function set(at, turn, mirrored = false) {
+/** The frame of a thing at `at`, turned `turn` (about the upright, or any other way), its own mirror image, end for end, if `mirrored`. */
+function frameAt(at, turn, mirrored = false) {
   const quaternion = turn.isQuaternion ? turn : new THREE.Quaternion().setFromAxisAngle(UPRIGHT, turn);
-  return new THREE.Matrix4()
-    .compose(new THREE.Vector3(at.x, at.y, at.z), quaternion, new THREE.Vector3(mirrored ? -1 : 1, 1, 1))
-    .multiply(HALF_TURN);
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(at.x, at.y, at.z),
+    quaternion,
+    new THREE.Vector3(mirrored ? -1 : 1, 1, 1),
+  );
+}
+
+/** Sets a piece of the ring wall down in a frame, about its own foot: in the model the pieces stand in a row. */
+function lay(parts, stone, name, frame) {
+  const { x, y, z } = stone.hinge(name);
+  setDown(parts, stone, frame.multiply(moved(-x, -y, -z)), [name]);
 }
 
 /** The angle at which the track comes in over the ring, where it passes nearest the ring's line. */
@@ -139,7 +145,7 @@ function wall(parts, obstacles, stone, gate, { from, turn, pieces }) {
   );
   const level = (Math.min(...grounds) + Math.max(...grounds)) / 2;
   laid.forEach(({ name, piece, at, facing }, i) => {
-    parts.add(stone.shape(name), null, set({ ...at, y: level + (i % 2) * STAGGER }, facing, turn < 0));
+    lay(parts, stone, name, frameAt({ ...at, y: level + (i % 2) * STAGGER }, facing, turn < 0));
     // What stops the car: the foot of the piece, which reaches further out of the ring than into it at a pier, and
     // the stones fallen past its end.
     const [inward, outward] = piece.half;
@@ -187,7 +193,8 @@ function tower(parts, obstacles, gate) {
   );
   return keep.file.far.map(node => {
     const shell = new THREE.Mesh(node.geometry);
-    set({ x: here.x, y: base, z: here.z }, gate)
+    frameAt({ x: here.x, y: base, z: here.z }, gate)
+      .multiply(HALF_TURN)
       .multiply(node.modelMatrix)
       .decompose(shell.position, shell.quaternion, shell.scale);
     shell.updateMatrixWorld();
@@ -208,7 +215,7 @@ function slabs(parts, stone, random, gate) {
     const lie = new THREE.Quaternion()
       .setFromUnitVectors(UPRIGHT, new THREE.Vector3(-rise(SLAB_REACH, 0), 1, -rise(0, SLAB_REACH)).normalize())
       .multiply(new THREE.Quaternion().setFromAxisAngle(UPRIGHT, turn));
-    parts.add(stone.shape(SLABS[i % SLABS.length]), null, set({ ...spot, y: terrainHeight(spot.x, spot.z) }, lie));
+    lay(parts, stone, SLABS[i % SLABS.length], frameAt({ ...spot, y: terrainHeight(spot.x, spot.z) }, lie));
   }
 }
 

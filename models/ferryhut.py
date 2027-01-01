@@ -25,7 +25,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import PANES, House, Opening, even_walls, rect, toned, walls, window
+from kit.lakeland import far_house
 from kit.works.base import bake_shade
 from mathutils import Vector
 
@@ -79,7 +81,7 @@ for name, place in on.items():
 if not PLAIN:
     # The door's boards, its handle and the stone before it.
     front = on['front']
-    house.box((0.306, -0.7, -0.09), (1.435, 0.065, out - 0.005), '#a39d90', front)
+    house.box((0.306, -SUNK, -0.09), (1.435, 0.065, out - 0.005), '#a39d90', front)
     for u in (0.645, 0.87, 1.095):
         house.box((u - 0.008, 0.1, -0.092), (u + 0.008, 1.96, -0.082), toned(DOOR, 0.72), front)
     house.box((1.18, 1.0, -0.09), (1.24, 1.06, -0.04), IRON, front, soft=True)
@@ -111,14 +113,15 @@ bake_shade([body], reach=1.0, darkest=0.55)
 even_walls(body, WALL, [(PLINTH_TOP, 0.86), (PLINTH_TOP + 0.5, 1), (EAVE - 0.5, 1), (EAVE, 0.72)])
 
 if not PLAIN:
-    # Far away: the walls and their gables as one block, the roof as two slabs.
-    W, D = WIDTH / 2, DEPTH / 2
-    house.loft([[Vector((x, y, z)) for z, y in ((D, -SUNK), (D, EAVE), (0, RIDGE - 0.04), (-D, EAVE), (-D, -SUNK))] for x in (-W, W)], WALL)
+    # Far away: the walls and their gables as one block with its plinth and its door, and the roof as two slabs.
+    far_house(house, walls(WIDTH + 0.04, DEPTH + 0.04), WIDTH + 0.04, DEPTH + 0.04, -SUNK, EAVE, WALL, RIDGE - 0.04, levels=(PLINTH_TOP, 1.35, 1.9, EAVE, EAVE + 0.5),
+              patches={'front': [(0.42, 0.06, 1.32, 2.0)], 'right': [(-0.36, 1.18, 0.36, 2.16)]})
     drop = 0.24 * math.tan(math.radians(42))
     for side in (-1, 1):
-        house.loft([[Vector((x, y, side * z)) for z, y in ((0, RIDGE + 0.02), (D + 0.24, EAVE - drop + 0.02), (D + 0.24, EAVE - drop + 0.12), (0, RIDGE + 0.14))]
-                    for x in (-W - 0.16, W + 0.16)], TILES[0])
-    far = house.node('far')
-    bake_shade([far], reach=1.0, darkest=0.6)
+        house.loft([[Vector((x, y, side * z)) for z, y in ((0, RIDGE + 0.02), (DEPTH / 2 + 0.24, EAVE - drop + 0.02), (DEPTH / 2 + 0.24, EAVE - drop + 0.12), (0, RIDGE + 0.14))]
+                    for x in (-WIDTH / 2 - 0.16, WIDTH / 2 + 0.16)], TILES[0])
+    house.box((0.3, -0.5, -0.02), (1.44, 0.07, 0.42), '#a39d90', on['front'])
+    far = far_node(house, 'far')
+    seen_as([far], [body])
 
 export('prop', __file__)

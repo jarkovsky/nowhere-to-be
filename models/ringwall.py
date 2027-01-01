@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import House, toned
 from kit.lakestone import clear_of, crest, lump, ragged, scatter, stone, stones, triangles, weather
 from kit.works.base import bake_shade
@@ -89,9 +90,9 @@ start()
 house = House()
 
 
-def piece(name, x, long, stations, tops, budget, salt, holes=(), levels=LEVELS, clear=(), loose=(), ends=None, more=None, **faces):
+def piece(name, x, long, stations, tops, budget, salt, holes=(), levels=LEVELS, clear=(), loose=(), ends=None, more=None, fallen=None, **faces):
     """A piece of wall `long` metres long with its middle at `x`, as the node `name`, made about the middle of its
-    foot: its shell, what `more` adds to it, the stones left `loose` on its top, each (how far along, how far
+    foot: its shell, what `more` adds to it, the stones `fallen` beside it, the stones left `loose` on its top, each (how far along, how far
     across, how wide, how deep, how high, turned), and as many drawn stones in its two faces as bring it to
     `budget` triangles, none of them in the places `clear`: (from, to, from how high, to how high)."""
     face = sheet(x, long, **faces)
@@ -100,6 +101,8 @@ def piece(name, x, long, stations, tops, budget, salt, holes=(), levels=LEVELS, 
     if not PLAIN:
         if more:
             more(face)
+        if fallen:
+            fallen()
         for n, (u, w, wide, deep, high, turn) in enumerate(loose):
             lump(house, face(u, top(u) - 0.14, 0) + Vector((0, 0, w)), wide, deep, high + 0.08, turn, STONES[(n + salt) % 4],
                  tilt=(0.25 - 0.5 * (n % 2), 0.2), salt=salt + n)
@@ -118,6 +121,12 @@ def piece(name, x, long, stations, tops, budget, salt, holes=(), levels=LEVELS, 
     bake_shade([node], floor=False, reach=1.1, darkest=0.55)
     if not PLAIN:
         weather(node, lambda p: (p.x - x + long / 2, p.y), top, DAMP, strength=(0.35, 0.25), salt=salt)
+        # Far away: the same shell and the stones fallen from it, with nothing drawn on its faces.
+        ragged(house, face, stations, levels if holes else [DOWN, 0.5], tops, WALL, CORE, ends, holes, rough=0.0)
+        if fallen:
+            fallen()
+        far = far_node(house, 'far.' + name, origin=(x, 0, 0))
+        seen_as([far], [node])
     return node
 
 
@@ -146,22 +155,22 @@ piece('mid', -3.9, 2.6, [0.0, 0.7, 1.0, 1.45, 1.6, 2.1, 2.3, 2.6], [2.62, (2.56,
       loose=[(1.2, -0.15, 0.42, 0.32, 0.18, 0.5), (2.44, 0.1, 0.32, 0.3, 0.16, -0.2), (0.3, 0.12, 0.4, 0.3, 0.14, 2.0)])
 
 # --- The low length: breaking down from the middle one's height to a course or two ------------------------------
-def low_fallen(face):
+def low_fallen():
     for n, (u, w, wide, deep, high, turn) in enumerate(((2.75, 0.1, 0.62, 0.4, 0.24, 0.5), (2.2, -0.75, 0.5, 0.36, 0.2, 2.2))):
         lump(house, (-0.7 - 1.3 + u, 0.0, w), wide, deep, high, turn, STONES[n + 1], tilt=(0.3, -0.2), sunk=0.7, salt=30 + n)
 
 
 piece('low', -0.7, 2.6, [0.0, 0.6, 0.75, 1.45, 1.75, 1.95, 2.3, 2.6], [1.84, (1.8, 1.5), 1.46, 1.2, (0.8, 1.14), 1.1, (0.78, 0.5), 0.4], 244, 3,
-      loose=[(1.1, 0.1, 0.4, 0.3, 0.16, 0.8)], more=low_fallen)
+      loose=[(1.1, 0.1, 0.4, 0.3, 0.16, 0.8)], fallen=low_fallen)
 
 # --- The broken end: from the full height down to the ground, sloping here and upright there --------------------
-def end_fallen(face):
+def end_fallen():
     for n, (u, w, wide, deep, high, turn) in enumerate(((2.8, -0.12, 0.7, 0.42, 0.2, -0.4), (2.4, 0.8, 0.46, 0.34, 0.22, 1.9))):
         lump(house, (2.5 - 1.3 + u, 0.0, w), wide, deep, high, turn, STONES[n], tilt=(-0.3, 0.2), sunk=0.7, salt=40 + n)
 
 
 piece('end', 2.5, 2.6, [0.0, 0.36, 0.95, 1.1, 1.6, 1.75, 2.0, 2.3, 2.6], [3.34, (3.3, 2.98), 2.8, (2.7, 2.2), 1.9, (1.8, 1.4), (1.2, 1.5), (1.38, 1.05), 0.74],
-      372, 4, loose=[(1.36, 0.14, 0.36, 0.3, 0.18, 0.7), (0.66, -0.1, 0.4, 0.3, 0.16, -0.5)], more=end_fallen)
+      372, 4, loose=[(1.36, 0.14, 0.36, 0.3, 0.18, 0.7), (0.66, -0.1, 0.4, 0.3, 0.16, -0.5)], fallen=end_fallen)
 
 
 # --- The pier at a corner: of thicker wall, its outer face spreading to its foot ----------------------------------
@@ -210,12 +219,5 @@ for i, (name, x, wide, deep, turn) in enumerate(SLABS):
         faces += [([one[j], one[(j + 1) % 4], two[(j + 1) % 4], two[j]], colour) for j in range(4)]
     house.solid(faces)
     house.node(name, origin=(x, 0, 3.0))
-
-# --- The simple shape for far away, and out -----------------------------------------------------------------------
-if not PLAIN:
-    for x, long, high, thick in ((-7.6, 3.2, 3.3, 0.5), (-3.9, 2.6, 2.3, 0.5), (-0.7, 2.6, 1.2, 0.52), (2.5, 2.6, 1.9, 0.5), (5.6, 1.5, 3.0, 0.75), (8.2, 1.4, 3.6, 0.6)):
-        at = chord(x, long)
-        house.loft([[at(0.0, y, thick), at(long, y, thick), at(long, y, -thick), at(0.0, y, -thick)] for y in (DOWN, high)], FAR, ends=CORE)
-    house.node('far')
 
 export('landmark', __file__)

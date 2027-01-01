@@ -29,6 +29,7 @@ import bmesh
 from mathutils import Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import TO_MODEL, House, chance, toned
 from kit.lakestone import bond
 from kit.works.base import bake_shade, darken_low
@@ -146,10 +147,20 @@ if not PLAIN:
     bake_shade([pier], floor=False, reach=0.5, darkest=0.62)
     darken_low(pier, 0.0, 0.5, 0.12)
 
-    # Far away: a length as one block under its coping.
-    slab(-1, 1, ((-HALF, DOWN), (HALF, DOWN), (HALF, WALL_TOP), (-HALF, WALL_TOP)), toned(BLOCKS[0], 0.95))
-    slab(-1, 1, ((-c, WALL_TOP), (c, WALL_TOP), (c, TOP), (-c, TOP)), COPING[0])
-    far = house.node('far')
-    bake_shade([far], floor=False, reach=0.5, darkest=0.62)
+    # Far away, a length and the pier each as one block: the foot, the courses and the coping.
+    h = HALF + 0.02
+    side = ((out + 0.07, DOWN), (out, -0.12), (out, PLINTH), (h, PLINTH), (h, WALL_TOP), (c, WALL_TOP), (c, TOP))
+    section = [*side, *((-z, y) for z, y in reversed(side))]
+    ends = [[Vector((math.copysign(end(z), x), y, z)) for z, y in section] for x in (-1, 1)]
+    faces = [([ends[0][i], ends[0][i - 1], ends[1][i - 1], ends[1][i]], BLOCKS[0]) for i in range(len(section))]
+    # Each end is three surfaces, for what the wall is made of from its foot up.
+    faces += [([one[i] for i in of], BLOCKS[0]) for one in ends for of in ((0, 1, 2, -3, -2, -1), (3, 4, -5, -4), (5, 6, -7, -6))]
+    house.solid(faces)
+    far_wall = far_node(house, 'far.wall')
+    house.loft([[Vector((x * s, y, z * s)) for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                for s, y in ((p, DOWN), (p, -0.1), (p, PLINTH), (p, WALL_TOP), (p + 0.07, WALL_TOP + 0.01), (p + 0.03, TOP + 0.03))], BLOCKS[0])
+    far_pier = far_node(house, 'far.pier')
+    seen_as([far_wall], [wall])
+    seen_as([far_pier], [pier])
 
 export('prop', __file__)

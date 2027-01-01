@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from mathutils import Vector
 
 from ..house import Place, chance, rect
+from ..surface import SHADE
 
 
 def attic(house, length, half, base, apex, colour, openings, soffit, levels=()):
@@ -225,3 +226,70 @@ def plank_wall(house, place, half, base, top, tones, inside, wide=0.3, thick=0.0
     for u in (-half, half):
         faces.append(([place(u, base), place(u, top(u)), place(u, top(u), -thick), place(u, base, -thick)], inside))
     return house.solid(faces)
+
+
+def _clipped(outline, axis, limit, keep):
+    """What of a convex `outline` of (across, up) lies on one side of a line: where `axis` (0 or 1) is over `limit`
+    if `keep` is 1, or under it if that is -1."""
+    found = []
+    for a, b in zip(outline, outline[1:] + outline[:1]):
+        da, db = keep * (a[axis] - limit), keep * (b[axis] - limit)
+        if da >= 0:
+            found.append(a)
+        if da * db < 0:
+            t = da / (da - db)
+            found.append(tuple(p + (q - p) * t for p, q in zip(a, b)))
+    return found
+
+
+def far_wall(place, outline, colour, levels=(), patches=()):
+    """A wall of a far shape as faces for House.solid, each a surface that takes a tone of its own (see kit/far): what
+    is drawn as a convex `outline` of (across, up) on `place`, cut across at `levels`, with each of `patches` (from,
+    up from, to, up to, and if it is given its colour: a door, a dark opening) a surface by itself."""
+    low, high = min(v for _, v in outline), max(v for _, v in outline)
+    breaks = sorted({low, high, *(v for v in levels if low < v < high), *(v for patch in patches for v in (patch[1], patch[3]) if low < v < high)})
+    left, right = min(u for u, _ in outline), max(u for u, _ in outline)
+    faces = []
+    for v0, v1 in zip(breaks, breaks[1:]):
+        here = [patch for patch in patches if patch[1] < v1 - 1e-4 and patch[3] > v0 + 1e-4]
+        cuts = sorted({left, right, *(u for patch in here for u in (patch[0], patch[2]) if left < u < right)})
+        band = _clipped(_clipped(list(outline), 1, v0, 1), 1, v1, -1)
+        for u0, u1 in zip(cuts, cuts[1:]):
+            cell = _clipped(_clipped(band, 0, u0, 1), 0, u1, -1)
+            if len(cell) > 2:
+                own = [patch[4] for patch in here if len(patch) > 4 and patch[0] < u1 - 1e-4 and patch[2] > u0 + 1e-4]
+                faces.append(([place(u, v) for u, v in cell], own[0] if own else colour))
+    return faces
+
+
+def far_house(house, on, width, depth, base, eave, colour, ridge=None, levels=(), patches=None, axis='x', x=0.0, z=0.0):
+    """The walls of a house as the closed block of its far shape, with a gable at each end of a `ridge` along `axis` or
+    flat on top. `on` is its four walls (kit/house's walls, about the same `x` and `z`), `patches` those of each by
+    its name; `levels` cuts them all, the gables up to the ridge."""
+    patches = patches or {}
+    w, d = width / 2, depth / 2
+    faces = []
+    for name, place in on.items():
+        long = name in ('front', 'back')
+        half = w if long else d
+        outline = [(-half, base), (half, base), (half, eave), (-half, eave)]
+        if ridge is not None and long == (axis == 'z'):
+            outline.insert(3, (0.0, ridge))
+        faces += far_wall(place, outline, colour, levels, patches.get(name, ()))
+    around = ((-w, -d), (w, -d), (w, d), (-w, d))
+    faces.append(([Vector((x + u, base, z + v)) for u, v in around], colour))
+    if ridge is None:
+        faces.append(([Vector((x + u, eave, z + v)) for u, v in around], colour))
+    for side in (-1, 1) if ridge is not None else ():
+        ends = ((-w, 0), (w, 0), (w, side * d), (-w, side * d)) if axis == 'x' else ((0, -d), (0, d), (side * w, d), (side * w, -d))
+        faces.append(([Vector((x + u, high, z + v)) for (u, v), high in zip(ends, (ridge, ridge, eave, eave))], colour))
+    return house.solid(faces)
+
+
+def not_too_dark(nodes, least=0.32):
+    """Lifts the shade of `nodes` to `least` where it is darker. `seen_as` gives a surface of a painted far shape the
+    lightness of whatever is behind it, and behind the edge of a roof or a door that can be a dark timber, darker than
+    a model file may hold (0.3)."""
+    for node in nodes:
+        for corner in node.data.attributes[SHADE].data:
+            corner.value = max(corner.value, least)

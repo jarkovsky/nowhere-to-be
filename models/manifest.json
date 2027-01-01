@@ -303,16 +303,17 @@
     },
     "boatshed": {
       "kind": "prop",
-      "source": "7c3b3344e132e49a",
-      "file": "1104859276b52a5f",
+      "source": "05c8e4fc83d2c242",
+      "file": "a47d251baf784fd5",
       "blender": "5.2.1",
-      "bytes": 99520,
-      "triangles": 1636,
-      "far": 40,
+      "bytes": 113764,
+      "triangles": 1662,
+      "far": 204,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 1060 },
-        { "name": "far", "parent": null, "triangles": 40 },
-        { "name": "slip", "parent": null, "triangles": 576 }
+        { "name": "far.body", "parent": null, "triangles": 116 },
+        { "name": "far.slip", "parent": null, "triangles": 88 },
+        { "name": "slip", "parent": null, "triangles": 602 }
       ]
     },
     "boattrailer": {
@@ -609,14 +610,14 @@
     },
     "cableslip": {
       "kind": "prop",
-      "source": "745d0e98d0f202ac",
-      "file": "f5ff80b4996a3fe6",
+      "source": "92fcd85f5d9aa25c",
+      "file": "b0f2b4283b379ebb",
       "blender": "5.2.1",
-      "bytes": 47884,
+      "bytes": 52288,
       "triangles": 588,
-      "far": 24,
+      "far": 80,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "far.ramp", "parent": null, "triangles": 80 },
         { "name": "post", "parent": null, "triangles": 92 },
         { "name": "ramp", "parent": null, "triangles": 496 }
       ]
@@ -1056,20 +1057,26 @@
     },
     "cottageyard": {
       "kind": "prop",
-      "source": "92451d54058ba163",
-      "file": "e9ffacd029d36d89",
+      "source": "cc3bfac765cf7b43",
+      "file": "c56f3db92b1bd2c0",
       "blender": "5.2.1",
-      "bytes": 100640,
-      "triangles": 1334,
-      "far": 28,
+      "bytes": 123876,
+      "triangles": 1454,
+      "far": 160,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 28 },
+        { "name": "bench", "parent": null, "triangles": 96 },
+        { "name": "far.porch", "parent": null, "triangles": 52 },
+        { "name": "far.porch.roof", "parent": null, "triangles": 24 },
+        { "name": "far.shed", "parent": null, "triangles": 48 },
+        { "name": "far.shed.roof", "parent": null, "triangles": 12 },
+        { "name": "far.woodpile", "parent": null, "triangles": 24 },
         { "name": "fence.post", "parent": null, "triangles": 26 },
         { "name": "fence.rail", "parent": null, "triangles": 28 },
         { "name": "porch", "parent": null, "triangles": 264 },
         { "name": "porch.roof", "parent": null, "triangles": 120 },
         { "name": "shed", "parent": null, "triangles": 554 },
         { "name": "shed.roof", "parent": null, "triangles": 104 },
+        { "name": "steps", "parent": null, "triangles": 24 },
         { "name": "woodpile", "parent": null, "triangles": 238 }
       ]
     },
@@ -1716,15 +1723,15 @@
     },
     "ferryhut": {
       "kind": "prop",
-      "source": "cd64967b338a285a",
-      "file": "96842f04539411d1",
+      "source": "14147efe25570054",
+      "file": "57a54b3cd2a594be",
       "blender": "5.2.1",
-      "bytes": 77628,
+      "bytes": 84624,
       "triangles": 1174,
-      "far": 40,
+      "far": 136,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 1174 },
-        { "name": "far", "parent": null, "triangles": 40 }
+        { "name": "far", "parent": null, "triangles": 136 }
       ]
     },
     "ferryquay": {
@@ -2717,17 +2724,19 @@
     },
     "hipcottage": {
       "kind": "prop",
-      "source": "83c8ae8453d855e3",
-      "file": "46109220daa876e8",
+      "source": "bb765e1d20977c45",
+      "file": "03a177c921cfd6a9",
       "blender": "5.2.1",
-      "bytes": 121356,
+      "bytes": 128348,
       "triangles": 2160,
-      "far": 76,
+      "far": 148,
       "nodes": [
         { "name": "boards", "parent": null, "triangles": 524 },
         { "name": "body", "parent": null, "triangles": 1292 },
         { "name": "door", "parent": null, "triangles": 36 },
-        { "name": "far", "parent": null, "triangles": 44 },
+        { "name": "far", "parent": null, "triangles": 56 },
+        { "name": "far.boards", "parent": null, "triangles": 48 },
+        { "name": "far.door", "parent": null, "triangles": 12 },
         { "name": "far.roof", "parent": null, "triangles": 32 },
         { "name": "roof", "parent": null, "triangles": 308 },
         { "name": "smoke", "parent": null, "triangles": 0 }
@@ -3431,22 +3440,22 @@
     },
     "logcottage": {
       "kind": "prop",
-      "source": "2066929a975c8bed",
-      "file": "f1fb3f450b4b4070",
+      "source": "1cbf60c6dc02f986",
+      "file": "2035aed4f05444e1",
       "blender": "5.2.1",
-      "bytes": 148360,
-      "triangles": 2516,
-      "far": 44,
+      "bytes": 148988,
+      "triangles": 2396,
+      "far": 144,
       "nodes": [
-        { "name": "bench", "parent": null, "triangles": 96 },
         { "name": "body", "parent": null, "triangles": 1968 },
         { "name": "door", "parent": null, "triangles": 36 },
-        { "name": "far", "parent": null, "triangles": 20 },
-        { "name": "far.roof", "parent": null, "triangles": 24 },
+        { "name": "far", "parent": null, "triangles": 44 },
+        { "name": "far.door", "parent": null, "triangles": 12 },
+        { "name": "far.roof", "parent": null, "triangles": 40 },
+        { "name": "far.shutters", "parent": null, "triangles": 48 },
         { "name": "roof", "parent": null, "triangles": 280 },
         { "name": "shutters", "parent": null, "triangles": 112 },
-        { "name": "smoke", "parent": null, "triangles": 0 },
-        { "name": "steps", "parent": null, "triangles": 24 }
+        { "name": "smoke", "parent": null, "triangles": 0 }
       ]
     },
     "logpile": {
@@ -3530,14 +3539,15 @@
     },
     "lookoutwall": {
       "kind": "prop",
-      "source": "9bceb7940c598d5f",
-      "file": "70133d3b7ed0f57f",
+      "source": "e34d07737beefa64",
+      "file": "915a6ac3c44fc968",
       "blender": "5.2.1",
-      "bytes": 44376,
+      "bytes": 50512,
       "triangles": 672,
-      "far": 24,
+      "far": 96,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 24 },
+        { "name": "far.pier", "parent": null, "triangles": 44 },
+        { "name": "far.wall", "parent": null, "triangles": 52 },
         { "name": "pier", "parent": null, "triangles": 212 },
         { "name": "wall", "parent": null, "triangles": 460 }
       ]
@@ -4846,16 +4856,21 @@
     },
     "ringwall": {
       "kind": "landmark",
-      "source": "b245acb6c016233c",
-      "file": "0ea5f8ae67d0ed84",
+      "source": "c183fadcdb57538d",
+      "file": "79976d1217ca905f",
       "blender": "5.2.1",
-      "bytes": 146664,
+      "bytes": 198200,
       "triangles": 2100,
-      "far": 72,
+      "far": 732,
       "nodes": [
         { "name": "corner", "parent": null, "triangles": 246 },
         { "name": "end", "parent": null, "triangles": 372 },
-        { "name": "far", "parent": null, "triangles": 72 },
+        { "name": "far.corner", "parent": null, "triangles": 84 },
+        { "name": "far.end", "parent": null, "triangles": 176 },
+        { "name": "far.jamb", "parent": null, "triangles": 64 },
+        { "name": "far.low", "parent": null, "triangles": 142 },
+        { "name": "far.mid", "parent": null, "triangles": 126 },
+        { "name": "far.tall", "parent": null, "triangles": 140 },
         { "name": "jamb", "parent": null, "triangles": 278 },
         { "name": "low", "parent": null, "triangles": 242 },
         { "name": "mid", "parent": null, "triangles": 390 },
@@ -4989,15 +5004,15 @@
     },
     "roundtower": {
       "kind": "landmark",
-      "source": "59c005d3bdbbde72",
-      "file": "52e2c59c25c9fd30",
+      "source": "ec0a6541a9777657",
+      "file": "a2ec28c7dac608bb",
       "blender": "5.2.1",
-      "bytes": 277716,
+      "bytes": 311456,
       "triangles": 4448,
-      "far": 160,
+      "far": 604,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 4448 },
-        { "name": "far", "parent": null, "triangles": 160 }
+        { "name": "far", "parent": null, "triangles": 604 }
       ]
     },
     "rowingboat": {

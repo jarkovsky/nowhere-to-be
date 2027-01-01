@@ -22,6 +22,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke, localFrame } from '../build.js';
 import { building } from './homes.js';
 import { raise } from './raised.js';
+import { moved, setDown } from './setdown.js';
 
 /**
  * The two houses as their models make them, each in its own frame with the door in the long wall at +Z:
@@ -45,7 +46,7 @@ const BOATHOUSE = { halfWide: 3.5, halfLong: 3.6, ridge: 3.5, sleepers: 0.2 };
 const SLIP = { from: 4.8, long: 6, head: 0.025, under: 0.35, halfWide: 2.2, poles: 0.1 };
 /** How much room a rowing boat takes, and how far one heels when it lies on its keel: on to the turn of its bilge. */
 const BOAT = { halfX: 0.85, halfZ: 2.25, heel: 0.2 };
-/** Where the things built on to the log cottage (models/cottageyard.py, and its own bench) stand, each as [the middle along, the middle out, half along, half out]. */
+/** Where the things built on to the log cottage (models/cottageyard.py) stand, each as [the middle along, the middle out, half along, half out]. */
 const PORCH = [1.1, 4.5, 1.15, 0.85];
 const SHED = [6.5, -0.15, 1.25, 2.35];
 const BENCH = [-2.55, 3.85, 0.95, 0.22];
@@ -108,28 +109,25 @@ function cottage(scene, parts, obstacles, spec, site) {
   const side = spec.mirrored ? -1 : 1;
   const { roof, door, shutters, boards } = spec;
   const paint = { roof, door, shutters, boards, 'porch.roof': roof, 'shed.roof': roof };
-  const add = (...names) => home.add(parts, at(0, 0, 0), names, spec.mirrored, paint);
   // What is built on to a log cottage is a model of its own, made in the cottage's frame.
   const yard = building('cottageyard');
   const built = (...names) => yard.add(parts, at(0, 0, 0), names, spec.mirrored, paint);
   const solid = ([lx, lz, halfX, halfZ]) => obstacles.push(block(frame, side * lx, lz, halfX, halfZ));
 
-  add('body', 'roof', 'door');
-  if (spec.boards) add('boards');
-  if (spec.shutters) add('shutters');
+  home.add(parts, at(0, 0, 0), null, spec.mirrored, paint);
   obstacles.push({ ...block(frame, 0, 0, halfLong, halfDeep), tall: ridge });
 
   // The stone steps to a door without a porch are low enough to be driven over.
   if (spec.porch) {
     built('porch', 'porch.roof');
     solid(PORCH);
-  } else if (spec.house === 'logcottage') add('steps');
+  } else if (spec.house === 'logcottage') built('steps');
   if (spec.shed) {
     built('shed', 'shed.roof');
     solid(SHED);
   }
   if (spec.bench) {
-    add('bench');
+    built('bench');
     solid(BENCH);
   }
   if (spec.woodpile) {
@@ -200,15 +198,17 @@ function slip(parts, obstacles, frame) {
   const head = frame.y + SLIP.head;
   const fall = (head - (LAKELAND.level - SLIP.under)) / SLIP.long;
   const top = lz => head - fall * (lz - SLIP.from);
-  // The model's front is at -Z.
-  const turn = new THREE.Euler(-Math.atan(fall), frame.rotation + Math.PI, 0, 'YXZ');
+  const turn = new THREE.Euler(Math.atan(fall), frame.rotation, 0, 'YXZ');
   const { x, z } = frame.local(0, SLIP.from);
   const laid = new THREE.Matrix4().compose(
     new THREE.Vector3(x, head, z),
     new THREE.Quaternion().setFromEuler(turn),
     new THREE.Vector3(1, 1, 1),
   );
-  parts.add(building('boatshed').shape('slip'), null, laid);
+  // The slip is made where it lies before the shed: here it is set down about its own head.
+  const shed = building('boatshed');
+  const own = shed.hinge('slip');
+  setDown(parts, shed, laid.multiply(moved(-own.x, -own.y, -own.z)), ['slip']);
   // Solid from half a metre above its head, where its first poles lie at the shed's mouth, to where the water
   // covers it.
   const dry = (head - LAKELAND.level) / fall;

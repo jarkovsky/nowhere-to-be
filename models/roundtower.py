@@ -39,6 +39,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import export, start
+from kit.far import far_node, seen_as
 from kit.house import House, Place
 from kit.lakestone import TURN, clear_of, crest, faceted, leaning, lump, ragged, scatter, stone, stones, triangles, weather
 from kit.works.base import bake_shade
@@ -210,18 +211,22 @@ def shard(u, y, side, sunk=0.0):
     return away(Vector((math.sin(angle) * reach, y, math.cos(angle) * reach)))
 
 
+def fallen(house):
+    """The stones that fell from the tear, half in the ground between the two."""
+    for n, (degrees, reach, size) in enumerate(((208, 4.3, 0.5), (251, 4.3, 0.55), (228, 4.6, 0.42), (266, 3.8, 0.4), (190, 3.8, 0.36))):
+        angle = math.radians(degrees)
+        low = ground(angle) - 0.22 * (reach - 3.2)
+        lump(house, (math.sin(angle) * reach, low, math.cos(angle) * reach), size * 1.4, size, 0.5 * size, angle + n * 0.9, STONES[n % 4],
+             tilt=(0.25, 0.15), sunk=0.9, salt=20 + n)
+
+
 SHARD_AT = [-1.0, -0.5, 0.0, 0.5, 1.0]
 SHARD_TOPS = [6.5, (7.1, 7.5), SHARD, (7.8, 7.3), 6.9]
 shard_corners = clear_of(ragged(house, shard, SHARD_AT, [BOTTOM, 0.9, 2.2, 3.4, 4.4, 5.4], SHARD_TOPS, MORTAR, CORE,
                                 tone=lambda i, low, high, side: CORE if side < 0 else MORTAR, rough=0.14, salt=9), per=1.5)
 
 if not PLAIN:
-    # Stones that fell from the tear, half in the ground between the two.
-    for n, (degrees, reach, size) in enumerate(((208, 4.3, 0.5), (251, 4.3, 0.55), (228, 4.6, 0.42), (266, 3.8, 0.4), (190, 3.8, 0.36))):
-        angle = math.radians(degrees)
-        low = ground(angle) - 0.22 * (reach - 3.2)
-        lump(house, (math.sin(angle) * reach, low, math.cos(angle) * reach), size * 1.4, size, 0.5 * size, angle + n * 0.9, STONES[n % 4],
-             tilt=(0.25, 0.15), sunk=0.9, salt=20 + n)
+    fallen(house)
 
     # --- The stones that are drawn: as many as the triangles left over allow, a tenth of them on the torn piece -----
     def where(u0, u1, y0, y1):
@@ -257,11 +262,21 @@ if not PLAIN:
     weather(body, sheet, lambda u: top(u / RADIUS if u / RADIUS > STATIONS[0] else u / RADIUS + TURN), DAMP, foot=lambda u: ground(u / RADIUS),
             strength=(0.35, 0.25), salt=7)
 
-    SIDES = [math.radians(one) for one in (-10, 26, 62, 98, 134, 170, 206, 242, 278, 314)]
-    ragged(house, lambda angle, y, side, sunk=0.0: face(angle + 1e-4, y, side, sunk), SIDES, lambda i, side: [FLOOR] if side < 0 else [BOTTOM, 4.4],
-           [RIM, RIM, RIM, RIM, RIM, (RIM, 13.8), 13.7, 13.0, 12.0, (11.2, RIM)], FAR, CORE, loop=True, floor=CORE, rough=0.0)
-    house.loft([[shard(u, y, side) for u, side in ((-1, 1), (0, 1), (1, 1), (1, -1), (0, -1), (-1, -1))] for y in (BOTTOM, 3.4, 6.6)], FAR, ends=CORE)
-    far = house.node('far')
-    bake_shade([far], floor=False, reach=1.3, darkest=0.6)
+    # Far away: the shell with the same corners round it and fewer up it, its doorway, its two widest openings and its tear, the torn piece and
+    # the stones that lie between the two.
+    def far_rows(i, side):
+        if side < 0:
+            return [FLOOR]
+        if i in (0, 1, 2):
+            return [BOTTOM, 6.2, 8.1] if i == 2 else [BOTTOM, 0.0, 6.2] + [8.1] * i
+        if i in (19, 20):
+            return [BOTTOM, 8.1, 9.6]
+        return [BOTTOM, 0.9, 2.6, 4.4, 6.2, 8.1, 9.6] if 13 <= i <= 18 else [BOTTOM, 6.2]
+
+    ragged(house, face, STATIONS, far_rows, TOPS, MORTAR, CORE, holes=[HOLES[0], HOLES[3], HOLES[4]], loop=True, floor=CORE, tone=tone, rough=0.0)
+    ragged(house, shard, SHARD_AT, [BOTTOM, 2.2, 4.4], SHARD_TOPS, MORTAR, CORE, rough=0.0)
+    fallen(house)
+    far = far_node(house, 'far')
+    seen_as([far], [body])
 
 export('landmark', __file__)
