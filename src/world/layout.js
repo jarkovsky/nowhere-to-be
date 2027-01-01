@@ -1211,6 +1211,42 @@ function footWay(corners, radius) {
   return { points, tightest };
 }
 
+/**
+ * The rows of town houses along the foothills' street: how wide each kind is along it and how deep they all are, how
+ * far their fronts stand from the middle of the street, the width of the gate to the yard at the far end of a row, and
+ * how deep the gardens behind are.
+ */
+export const TOWN_ROW = {
+  width: { balcony: 11.6, dormer: 8.2, shop: 12.4 },
+  depth: 8.8,
+  front: 8.2,
+  gate: 4.8,
+  garden: 11,
+};
+
+/**
+ * A row of town houses wall to wall along `street`, on its right (`side` 1) or its left (-1), the first beginning
+ * `from` metres along it: { x, z, rotation }, the middle of their fronts with its own +Z to the street, as a site is;
+ * `along`, 1 or -1, which way of its own X the street runs; `length`; and `houses`, each a site with its `kind` and
+ * where its middle is along the row (`across`).
+ */
+function townRow(street, side, from, kinds) {
+  const { width, depth, front } = TOWN_ROW;
+  const length = kinds.reduce((sum, kind) => sum + width[kind], 0);
+  const middle = street.at(from + length / 2);
+  const p = street.offset(from + length / 2, side * front);
+  const row = { x: p.x, z: p.z, rotation: Math.atan2(middle.x - p.x, middle.z - p.z) };
+  const along = -side;
+  let at = -length / 2;
+  // Every other house stands a finger forward of its neighbours, so that no two walls or plinths lie in one plane.
+  const houses = kinds.map((kind, k) => {
+    const across = along * (at + width[kind] / 2);
+    at += width[kind];
+    return { ...inFrame(row, across, (k % 2) * 0.03 - depth / 2), rotation: row.rotation, kind, across };
+  });
+  return { ...row, side, from, along, length, houses };
+}
+
 export const FOOTHILLS = (() => {
   const bearing = (132.2 * Math.PI) / 180;
   const [x, z] = polar(132.2, 1449);
@@ -1542,21 +1578,15 @@ export const FOOTHILLS = (() => {
     { id: 'foot-bridge', style: 'covered', path: loop, from: bridgeAt - 14, to: bridgeAt + 14, width: 5.5 },
   ];
 
-  // The village: houses along the street and round the square, each facing it, a church and a pub
-  // on the square, the station's building beside its platform and a petrol station on the road in.
+  // The village: two rows of houses wall to wall, facing each other across the street where it leaves the square, a
+  // church and a pub on the square, the station's building beside its platform and a petrol station on the road in.
+  const rows = [
+    townRow(street, -1, 34, ['shop', 'dormer', 'dormer', 'balcony']),
+    townRow(street, 1, 30, ['balcony', 'dormer', 'shop']),
+  ];
   const village = {
-    houses: [
-      ...[
-        [40, -17],
-        [72, 17],
-        [108, -17],
-        [142, 17],
-        [178, -17],
-        [212, 17],
-      ].map(([s, side]) => beside(street, s, side)),
-      site([-306, 12], square),
-      site([-252, 14], square),
-    ],
+    rows,
+    houses: rows.flatMap(row => row.houses),
     church: site([-232, -14], square),
     pub: site([-310, -52], square),
   };
@@ -1585,7 +1615,13 @@ export const FOOTHILLS = (() => {
   /** The level sites, each a circle `radius` across that eases into the ground round it over `falloff`. */
   const pads = [
     { ...spot(...square), radius: 18, falloff: 12 },
-    ...village.houses.map(house => ({ ...house, radius: 8, falloff: 6 })),
+    // The rows with the street between them, all on one level.
+    (() => {
+      const [from, to] = [28, 82];
+      const middle = beside(street, (from + to) / 2, 1);
+      const reach = TOWN_ROW.front + TOWN_ROW.depth + 1;
+      return boxPad(middle, { x0: (from - to) / 2, x1: (to - from) / 2, z0: 1 - reach, z1: 1 + reach }, 9);
+    })(),
     { ...village.church, radius: 12, falloff: 8 },
     { ...village.pub, radius: 9, falloff: 6 },
     { ...stationHouse, radius: 7, falloff: 6 },
@@ -1597,13 +1633,15 @@ export const FOOTHILLS = (() => {
     { ...lookout, radius: 9, falloff: 8 },
     // The middle of the knoll's level top, which reaches 20 m further either way across it.
     { ...chateau, radius: 19, falloff: 4 },
-  ].map(({ x, z, radius, falloff }) => ({ x, z, radius, falloff }));
+  ].map(({ x, z, radius, falloff, box }) => ({ x, z, radius, falloff, box }));
   /**
    * Where none of the land's own trees or rocks stands: round every site and over its yard, the
    * chateau's knoll and its slopes, the quarry's pit and yard, and the station's platform.
    */
   const clearings = [
-    ...pads.map(({ x, z, radius, falloff }) => ({ x, z, r: radius + falloff + 6 })),
+    ...pads.filter(({ box }) => !box).map(({ x, z, radius, falloff }) => ({ x, z, r: radius + falloff + 6 })),
+    // The rows and the gardens behind them, house by house.
+    ...rows.flatMap(row => row.houses.map(({ x }) => ({ ...inFrame(row, x, -TOWN_ROW.depth), r: 20 }))),
     { ...spot(knoll.a, knoll.c), r: 70 },
     { ...spot(...quarry.point(10, 0)), r: 62 },
     { ...spot(...quarry.point(55, 0)), r: 48 },
@@ -1717,7 +1755,7 @@ export const FOOT_TOWN = (() => {
     /** The geese's yard, in its own frame as the farms' hens' are. */
     geese: ring(86, 16.5, { x0: -5.5, x1: 5.5, z0: -3, z1: 3, hens: 5 }),
     /** The pub's dog, asleep by its door, in the pub's frame. */
-    dog: { x: -2.5, z: -0.1 },
+    dog: { x: 1.4, z: 0.55 },
     chateau: {
       centre: -5,
       court: 10.7,
@@ -1805,7 +1843,7 @@ export const FOOTWORK = (() => {
       crusher: { ...Q(-8.5, 4.2), heading: heading(1, 0) },
       cone: { ...Q(-5, -12.5), radius: 3.4 },
       belt: { from: Q(-5, 2.2), to: Q(-5, -9.6) },
-      hut: { ...Q(45, -8), heading: heading(-1, 0) },
+      hut: { ...Q(57.5, -9.3), heading: heading(-1, 0) },
       siren: Q(45.5, 6),
       rig: { ...Q(60.5, 4.5), heading: heading(-1, 0) },
       blocks: { ...Q(60, -14), heading: heading(0, 1) },
@@ -5277,6 +5315,31 @@ function farm(id, degrees, r, options) {
 }
 
 /**
+ * The three houses of the villages (see landmarks/villagehouses.js), by what stops a car round each: boxes in the
+ * house's own frame with its front along +Z, as [x, z, width, depth, how tall]. The first is its walls.
+ */
+export const HOUSE_SOLID = {
+  // Its walls, the steps and the bench at its door, and the firewood behind it.
+  eaves: [
+    [0, 0, 15, 7, 6.8],
+    [1.45, 3.98, 3.4, 0.95, 0.5],
+    [-2.3, -3.72, 2.2, 0.45, 1.2],
+  ],
+  // Its walls, and the walk under the roof along the side of its door.
+  gable: [
+    [0, 0, 7.6, 11, 7.9],
+    [-4.7, 0, 1.8, 11, 2.3],
+  ],
+  // Its walls, the verandah along one side, the wing at the back of the other and the step at the wing's door.
+  hip: [
+    [0, 0, 9, 12, 9.1],
+    [-5.3, 2.15, 1.6, 6.7, 3.7],
+    [6.1, -3.65, 3.2, 4.5, 3.4],
+    [5.75, -1.05, 1.6, 0.7, 0.3],
+  ],
+};
+
+/**
  * A village where the road out from the west meets the outer road: houses facing the road
  * on both sides, a pond on the green across from the junction, and the fire station beside
  * the junction with its fire engine. Places are given `along` the outer road from the
@@ -5294,16 +5357,82 @@ export const VILLAGE = (() => {
     const road = OUTER_ROAD.at(junction + along);
     return { x: p.x, z: p.z, rotation: Math.atan2(road.x - p.x, road.z - p.z), ...extra };
   };
+  /**
+   * A house of the village: one of those three, in colours of its own, turned a little from square to the road
+   * (`turn`), moved along it (`shift`, to its right as seen from the road) or built as its mirror image, which
+   * `solid` then is too. Its `plot` is the ground that is its own, a box in the frame of the road there: `x0` to
+   * `x1` along the road, `z0` behind the house to `z1` at the fence by the road. The plot's middle is 15 m from
+   * the road and is never moved: the trees and rocks of the whole valley are dealt round those points (CLEARINGS
+   * in placing.js) and on the ground levelled round them (PADS), and moving one deals them all again.
+   *
+   * Its `yard` is what stands on the plot besides (see landmarks/villageyards.js): the `fence` along the road in
+   * that stain, with its `gate` about so far along the plot, before the door; over the well a pump or a ring of
+   * stone, `water`, as [which of the two, along the plot, out towards the road, turned by]; and a `bench` by the wall
+   * where the house has none of its own, as [across, out, turned by] in the house's frame as it is built.
+   */
+  const house = (along, side, kind, walls, roof, [x0, x1], { turn = 0, shift = 0, mirrored = false, yard } = {}) => {
+    const middle = place(along, side);
+    return {
+      ...inFrame(middle, shift, 0),
+      rotation: middle.rotation + turn,
+      kind,
+      walls,
+      roof,
+      mirrored,
+      solid: HOUSE_SOLID[kind].map(([x, ...rest]) => [mirrored ? -x : x, ...rest]),
+      plot: { ...middle, x0, x1, z0: -11, z1: 9.6 },
+      yard,
+    };
+  };
+  /** The stains of the fences: dark and fresh, bare and gone grey, and two browns between. */
+  const [DARK, BARE, BROWN, UMBER] = ['#55402f', '#8f8373', '#6f5b49', '#5e4433'];
   return {
+    // No two neighbours are the same house, nor two that face each other across the road. The street climbs
+    // steeply: where the road lies well below the houses the long house stands along it, and each pair of
+    // neighbours has the narrow gable house or a wide gap, for the bank between their two levels. Each plot ends
+    // halfway to the next house's wall. The third stands beside the fire station's lawn, which takes the far side
+    // of what would be its plot, and a great rock lies in the lower corner of the fourth's. No two neighbours'
+    // yards are alike either: the pump or the well and the bench stand where that yard's ground is level.
     houses: [
-      place(-62, 15, { walls: '#efe3c6', roof: '#a5503c' }),
-      place(-40, 15, { walls: '#e9cf9a', roof: '#6f6b63' }),
-      place(52, 15, { walls: '#e2e6d8', roof: '#a5503c' }),
-      place(74, 15, { walls: '#efe3c6', roof: '#8a4a3a' }),
-      place(-54, -15, { walls: '#e9cf9a', roof: '#a5503c' }),
-      place(-32, -15, { walls: '#efe3c6', roof: '#6f6b63' }),
-      place(32, -15, { walls: '#efe3c6', roof: '#a5503c' }),
-      place(54, -15, { walls: '#e2e6d8', roof: '#8a4a3a' }),
+      house(-62, 15, 'eaves', '#efe3c6', '#a5503c', [-12.5, 11.5], {
+        yard: { fence: DARK, gate: 1.5, water: ['pump', 5, 6.3, -0.6] },
+      }),
+      house(-40, 15, 'gable', '#f1ede2', '#55524f', [-10.5, 8.9], {
+        turn: 0.05,
+        yard: { fence: BARE, gate: -4.7, water: ['well', 5.9, -3.4, 2.2], bench: [-1.3, 5.9, 0] },
+      }),
+      house(52, 15, 'gable', '#ecd58a', '#6f4f3d', [-11.5, 5.6], {
+        turn: -0.04,
+        shift: -2,
+        yard: { fence: BROWN, gate: -6.7, water: ['pump', 3.7, 3.4, 0.4], bench: [4.2, 0, Math.PI / 2] },
+      }),
+      house(74, 15, 'hip', '#dfe5e3', '#b05f45', [-13.5, 10], {
+        turn: 0.06,
+        mirrored: true,
+        yard: { fence: UMBER, gate: 5.4, water: ['well', -6.9, 2.6, 0.9], bench: [1.4, 6.4, 0] },
+      }),
+      house(-54, -15, 'gable', '#e9cf9a', '#8a4a3a', [-10.3, 10.4], {
+        turn: -0.06,
+        shift: -1.5,
+        mirrored: true,
+        yard: { fence: BARE, gate: 3.2, water: ['well', 5.9, 0, -1.2], bench: [-4.2, 0, -Math.PI / 2] },
+      }),
+      house(-32, -15, 'eaves', '#cdd7ba', '#b05f45', [-11.8, 13], {
+        turn: 0.03,
+        shift: 2,
+        yard: { fence: DARK, gate: 3.6, water: ['pump', -7.5, 1.5, 1.8] },
+      }),
+      house(32, -15, 'eaves', '#e8cdb9', '#6f6b63', [-14.5, 8.8], {
+        turn: -0.05,
+        shift: -3.5,
+        mirrored: true,
+        yard: { fence: BROWN, gate: -5.1, water: ['well', 5.9, -0.8, -2] },
+      }),
+      house(54, -15, 'hip', '#f0e2b6', '#8a4a3a', [-13.4, 9.5], {
+        turn: 0.07,
+        shift: -2,
+        yard: { fence: UMBER, gate: -7.1, water: ['pump', 4.4, 1.9, -0.3], bench: [-1.3, 6.4, 0] },
+      }),
     ],
     // Modelled on the one in Kostelec nad Orlicí, with what stands round it there: the building between `left`, `right`,
     // `front` and `back` with its wing along the right-hand side of the yard, and behind them the school and the flats.
@@ -5330,6 +5459,32 @@ export const VILLAGE = (() => {
     pond: { ...place(0, -30), radius: 9 },
   };
 })();
+
+/** The plots of the village's houses with what turns a point into each one's frame, and the box they all lie in. */
+const VILLAGE_PLOTS = VILLAGE.houses.map(({ plot }) => ({
+  ...plot,
+  cos: Math.cos(plot.rotation),
+  sin: Math.sin(plot.rotation),
+}));
+const VILLAGE_REACH = {
+  x0: Math.min(...VILLAGE_PLOTS.map(plot => plot.x)) - 22,
+  x1: Math.max(...VILLAGE_PLOTS.map(plot => plot.x)) + 22,
+  z0: Math.min(...VILLAGE_PLOTS.map(plot => plot.z)) - 22,
+  z1: Math.max(...VILLAGE_PLOTS.map(plot => plot.z)) + 22,
+};
+
+/**
+ * True on the plot of one of the village's houses, from behind the house to the fence by the road, or within
+ * `margin` of it: ground that is somebody's, where the grass is kept short.
+ */
+export function onVillagePlot(x, z, margin = 0) {
+  if (x < VILLAGE_REACH.x0 || x > VILLAGE_REACH.x1 || z < VILLAGE_REACH.z0 || z > VILLAGE_REACH.z1) return false;
+  return VILLAGE_PLOTS.some(plot => {
+    const [dx, dz] = [x - plot.x, z - plot.z];
+    const [across, out] = [dx * plot.cos - dz * plot.sin, dx * plot.sin + dz * plot.cos];
+    return across > plot.x0 - margin && across < plot.x1 + margin && out > plot.z0 - margin && out < plot.z1 + margin;
+  });
+}
 
 /** Still water in a shallow bowl: the village pond, with a level stone edge, and the desert's oasis. */
 export const PONDS = [VILLAGE.pond, DESERT.oasis];
@@ -6008,7 +6163,7 @@ export const LOGGING = (() => {
       { ...local(-17, -3), rotation: rotation + Math.PI / 2 + 0.15, logs: 4 },
       { ...local(2, -19.5), rotation: rotation - 0.06, logs: 4 },
     ],
-    block: { ...local(-3.6, -9.2), rotation },
+    block: { ...local(-6.2, -10.4), rotation },
     clearing: { ...local(0, -2), r: 27 },
   };
 })();
@@ -7244,6 +7399,12 @@ export const FORECOURTS = [
   { id: 'fire station back', frame: VILLAGE.fireStation, x0: -6.4, x1: 1, z0: -20.5, z1: -16 },
   { id: 'petrol station', frame: DESERT.station, ...DESERT.station.forecourt },
   { id: 'foothills garage', frame: FOOTHILLS.garage, ...FOOTHILLS.garage.forecourt },
+  // The pavements before the rows of houses in the foothills, up to the edge of the street.
+  ...FOOTHILLS.village.rows.map(row => {
+    const [near, far] = [-0.8, row.length + TOWN_ROW.gate + 0.3].map(s => row.along * (s - row.length / 2));
+    const [x0, x1] = [Math.min(near, far), Math.max(near, far)];
+    return { id: 'foothills pavement', frame: row, x0, x1, z0: 0, z1: TOWN_ROW.front - ROAD_HALF_WIDTH };
+  }),
   { id: 'harbour garage', frame: HARBOUR.garage, ...HARBOUR.garage.forecourt },
 ];
 
@@ -7861,7 +8022,7 @@ export const CARGO_SITES = [
   { id: 'goats-hay', kind: 'hay', stop: { x: 235.6, z: -754.4 }, stock: { x: 238.7, z: -753.6, heading: 2.84 } },
   { id: 'foothills-hay', kind: 'hay', stop: { x: -998.7, z: 774.2 }, stock: { x: -999.9, z: 771.2, heading: 2.37 } },
   { id: 'orchard-apples', kind: 'apples', stop: { x: -287, z: 447 }, stock: { x: -284.3, z: 448.7, heading: -0.54 } },
-  { id: 'mine-stone', kind: 'stone', stop: { x: -237, z: -616 }, stock: { x: -240.1, z: -616.9, heading: 0.25 } },
+  { id: 'mine-stone', kind: 'stone', stop: { x: -237, z: -616 }, stock: { x: -239.7, z: -617.8, heading: 0.25 } },
   { id: 'roadworks-sacks', kind: 'sacks', stop: { x: -512, z: 186 }, stock: { x: -509, z: 187, heading: -1.39 } },
   { id: 'sandpit-sacks', kind: 'sacks', stop: { x: 776, z: -888.8 }, stock: { x: 776, z: -892, heading: -1.52 } },
   {
@@ -7970,7 +8131,19 @@ export const PADS = [
   // The church is seventeen metres long, and lies along the slope.
   { x: FJORD_VILLAGE.church.x, z: FJORD_VILLAGE.church.z, level: FJORD_VILLAGE.church.level, radius: 9, falloff: 7 },
   ...FARMS.map(({ x, z }) => ({ x, z, radius: 16, falloff: 10 })),
-  ...VILLAGE.houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 6 })),
+  // Each plot of the village has the round pad that the valley's rocks and bushes were dealt on, and that is not to
+  // change: how steep the ground is at its edge decides where they stand, and one more or one fewer deals all that
+  // come after it again. A house is longer than the pad is wide, so the ground under whatever of it reaches out of
+  // the pad is levelled with it, from the house's middle to the far side of each of its parts and half a step
+  // more, falling away within three metres. The houses' places along the road are chosen for that to move nothing.
+  ...VILLAGE.houses.flatMap(house => [
+    { x: house.plot.x, z: house.plot.z, radius: 6, falloff: 6 },
+    ...house.solid.map(([x, z, width, depth]) => {
+      const [x0, x1] = [Math.min(0, x - width / 2 - 0.6), Math.max(0, x + width / 2 + 0.6)];
+      const [z0, z1] = [Math.min(0, z - depth / 2 - 0.6), Math.max(0, z + depth / 2 + 0.6)];
+      return boxPad(house, { x0, x1, z0, z1 }, 3, 'ground');
+    }),
+  ]),
   // Under the whole of the fire station, its yard and the lawn beside it, a little lower than the land there for the
   // drive down to the road to be no steeper than it need be; and under the school and the flats behind it.
   boxPad(VILLAGE.fireStation, { x0: -19, x1: 18.4, z0: -24, z1: 23.6 }, 8, 51.1),
@@ -8052,7 +8225,7 @@ export const PADS = [
   // The foothills' sites (see FOOTHILLS.pads): the square, the village's plots, the petrol station,
   // the station's building, the mill, the farm, the sawmill, the top of the hill in the middle and
   // the chateau's knoll.
-  ...FOOTHILLS.pads.map(({ x, z, radius, falloff }) => ({ x, z, radius, falloff, level: 'ground', laid: 'foothills' })),
+  ...FOOTHILLS.pads.map(pad => ({ ...pad, level: 'ground', laid: 'foothills' })),
   ...FOREST.pads.map(pad => ({ ...pad, laid: 'forest' })),
   // The harbour's sites and the island's (see HARBOUR.pads and ISLAND.pads), laid with them.
   ...HARBOUR.pads.map(pad => ({ ...pad, level: 'ground', laid: 'harbour' })),

@@ -19,9 +19,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy
 from kit import export, start
-from kit.far import far_node, seen_as
+from kit.far import far_node, not_too_dark, seen_as
 from kit.house import House, Place
-from kit.lakeland import attic, not_too_dark, split_wood, stump
+from kit.lakeland import attic, split_wood, stump
 from kit.works.base import bake_shade
 from mathutils import Vector
 

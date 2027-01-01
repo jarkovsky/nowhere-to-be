@@ -1,25 +1,26 @@
-// The island's harbour town (see ISLAND in layout.js): eleven houses of corrugated iron in bright
-// colours on their plots along the street and the road, a white church with a red roof at the top
+// The island's harbour town (see ISLAND in layout.js): eleven houses clad in corrugated iron in bright
+// colours on their plots along the street and the road, some with a garden in a picket fence behind them
+// and washing on the line, a white church with a red roof at the top
 // of the street, a fish factory on the quay at the head of the inlet with its crates and racks of
 // fish drying beside it, fishing boats tied up along both sides of the inlet clear of the ferry's
-// way in, a few people about, and lamps along the street and the quay that light up at night. The
-// houses and the church are one mesh with a plainer one for far off, the rest another; their windows and the lamps
-// light up at night.
-import { createRandom } from '../../core/math.js';
+// way in, a few people about, and lamps along the street and the quay that light up at night. All but the
+// factory and the people are made in Blender; the town is one mesh, each thing of it drawn from its simple shape
+// from far off (see farshapes.js), and its windows and the lamps light up at night.
 import { runToEnd } from '../../core/slices.js';
+import { createRandom } from '../../core/math.js';
 import { ISLAND, SEA } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { fishingBoat } from '../ships.js';
-import { framer } from './frame.js';
+import { laidUp, stand } from './fjord.js';
 import { person, place } from './footfolk.js';
-import { glowOf } from '../windowlight.js';
-import { Building, TRIM, addChimney, addCorners, addRibs, addSteps, panelDoor, quarter, slabOn } from './harbourkit.js';
-import { Faces, toned } from './house.js';
-import { addPipe, glazed, paneLight, patch, wallOf } from './newtownwalls.js';
+import { framer } from './frame.js';
+import { building } from './homes.js';
+import { Faces } from './house.js';
+import { rack } from './lofoten.js';
 import { hall } from './porthalls.js';
-import { addBush, addPot } from './porthouses.js';
 import { fishBoxes } from './quaystores.js';
+import { fence } from './villageyards.js';
 
 const { houses, church } = ISLAND.town;
 /**
@@ -28,317 +29,234 @@ const { houses, church } = ISLAND.town;
  */
 export const FACTORY = { ...ISLAND.town.factory, z: 376, halfX: 13, halfZ: 8 };
 
-/** The painted iron of the houses, their roofs and their doors. */
-const PAINTS = [
-  { wall: '#b5402f', roof: '#4a4f52', door: '#efeadf' },
-  { wall: '#dcae3f', roof: '#9d3a2c', door: '#35618a' },
-  { wall: '#e9e4d8', roof: '#4f7a55', door: '#a53b2c' },
-  { wall: '#5b8558', roof: '#4a4f52', door: '#e3b53c' },
-  { wall: '#4f7a98', roof: '#9d3a2c', door: '#efeadf' },
-  { wall: '#e9e4d8', roof: '#35566e', door: '#35566e' },
-  { wall: '#8f4a3c', roof: '#5f6a6e', door: '#5b8558' },
-];
-const WAYS = ['front', 'back', 'left', 'right'];
-const CONCRETE = '#8d8a82';
-const FLOOR = 0.35;
+/**
+ * The houses, each traced from one that stands (see models/<its name>.py), in the house's own frame: x to the right as
+ * you face its front, z out of that front. `walls` are the oblongs it takes up on the ground, each [x, z, half its
+ * length, half its depth, how tall], and `back` is how far its back wall is behind its middle.
+ *
+ * ironhouse      a gable on the eaves in the middle of its long side, the door in its right end up a landing
+ * ironwing       steeper, with a wing at its left end and the door in the corner between the two
+ * nordlandshus   the plain one, of boards, as along the coast to the north
+ */
+const HOUSES = {
+  ironhouse: {
+    walls: [
+      [0, 0, 3.9, 3.2, 6.85],
+      [4.4, -1.45, 0.6, 1.25, 1.7],
+    ],
+    back: 3.15,
+  },
+  ironwing: {
+    walls: [
+      [1.3, 0, 3.2, 2.8, 7],
+      // The wing, out to the foot of the steps in the corner before it.
+      [-3.1, -0.48, 1.35, 2.18, 5.35],
+    ],
+    back: 2.75,
+  },
+  nordlandshus: {
+    walls: [
+      [0, 0, 3.7, 2.8, 5.55],
+      [-2.1, 3.3, 1.25, 0.4],
+    ],
+    back: 2.75,
+  },
+};
 
-/** A lamp under a tin shade on the wall `name` of `box`, lit at night. */
-function wallLamp(faces, name, box, u, v) {
-  const on = wallOf(name, box);
-  slabOn(faces, on, [u - 0.04, v, u + 0.04, v + 0.08], 0.3, '#33383b');
-  slabOn(faces, on, [u - 0.16, v - 0.06, u + 0.16, v + 0.02], 0.44, '#33383b', { d0: 0.16 });
-  const [x, y, z] = on.at(u, v - 0.12, 0.3);
-  faces.box([x - 0.09, y - 0.08, z - 0.09], [x + 0.09, y + 0.06, z + 0.09], '#f1e2b6', { glow: glowOf(1, 0.1) });
+/**
+ * Which house stands on each of the town's plots and the paint on its iron, no two neighbours alike; the third plot is the
+ * churchyard's. `garden` is the stain of the fence round the one behind it; `by` is what stands against its walls,
+ * each [what, to the right, to the front, turned by], in the frame of the house as it is, mirrored or not.
+ */
+const TOWN = [
+  {
+    model: 'ironhouse',
+    walls: '#b5402f',
+    roof: '#5a6064',
+    garden: '#e9e4d8',
+    by: [
+      ['bush', -3.1, 3.75],
+      ['bush', 1.25, 3.7, 2],
+      ['pot', 4.75, -0.95],
+    ],
+  },
+  {
+    model: 'ironwing',
+    mirrored: true,
+    walls: '#dcae3f',
+    roof: '#9d3a2c',
+    by: [
+      ['pot', -3.5, 0.95],
+      ['parkbench', 4.75, 0.3, Math.PI / 2],
+      ['bush', 1.65, 3.2],
+    ],
+  },
+  null,
+  {
+    model: 'ironhouse',
+    walls: '#7aa577',
+    roof: '#d5d6d0',
+    by: [
+      ['pot', 4.75, -0.95],
+      ['bush', -1.25, 3.7, 1],
+      ['bush', 3.2, 3.75, 4],
+    ],
+  },
+  {
+    model: 'ironwing',
+    walls: '#6c9ab8',
+    roof: '#9d3a2c',
+    garden: '#e9e4d8',
+    by: [
+      ['pot', -3.5, 0.95],
+      ['pot', -3.5, 1.35],
+      ['bush', 4, 3.25, 3],
+    ],
+  },
+  {
+    model: 'nordlandshus',
+    mirrored: true,
+    walls: '#e9e4d8',
+    roof: '#35566e',
+    by: [
+      ['bush', 1.65, 3.25],
+      ['bush', 3.3, 3.2, 2],
+    ],
+  },
+  {
+    model: 'ironhouse',
+    walls: '#e2ddcf',
+    roof: '#4f7a55',
+    boat: '#3f6f8f',
+    by: [
+      ['bush', 3.1, 3.75, 5],
+      ['pot', 4.75, -0.95],
+    ],
+  },
+  {
+    model: 'ironwing',
+    mirrored: true,
+    walls: '#8f4a3c',
+    roof: '#c9ccc8',
+    garden: '#a8a294',
+    by: [
+      ['pot', -3.5, 0.95],
+      ['bush', 1.65, 3.2, 1],
+      ['bush', 4, 3.2, 4],
+    ],
+  },
+  {
+    model: 'ironwing',
+    walls: '#e9e4d8',
+    roof: '#4f7a55',
+    garden: '#e9e4d8',
+    by: [
+      ['pot', -3.5, 0.95],
+      ['bush', 1.65, 3.2, 2],
+    ],
+  },
+  {
+    model: 'ironhouse',
+    mirrored: true,
+    walls: '#6a93b5',
+    roof: '#a5342c',
+    boat: '#d8a43f',
+    by: [
+      ['bush', -1.25, 3.7, 2],
+      ['bush', 1.25, 3.75, 3],
+      ['pot', 4.75, -0.95],
+    ],
+  },
+  {
+    model: 'nordlandshus',
+    walls: '#7fa890',
+    roof: '#4a4f52',
+    garden: '#a8a294',
+    by: [
+      ['bush', 1.65, 3.25, 1],
+      ['pot', -0.6, 3.05],
+    ],
+  },
+  {
+    model: 'ironwing',
+    walls: '#b5402f',
+    roof: '#d5d6d0',
+    by: [
+      ['parkbench', 4.75, 0.3, Math.PI / 2],
+      ['bush', 1.65, 3.2, 5],
+      ['pot', -3.5, 0.95],
+    ],
+  },
+];
+
+/** A garden's half width and how deep it is: whole bays of its fence (see models/picketfence.py), its corners a post's width on. */
+const GARDEN = { half: 3.6, deep: 4.8, corner: 0.1 };
+
+/**
+ * The garden behind a house, `back` from the middle of its spot: a picket fence on three sides, washing on the line, firewood by
+ * the wall and a bush in the corner. It is solid as one, so no car comes in between.
+ */
+function garden(parts, obstacles, frame, back, stain, side) {
+  const { half, deep, corner } = GARDEN;
+  const { at, local, ground, rotation } = frame;
+  const end = back + deep + corner;
+  const run = (x, z, turn, reach) =>
+    fence(
+      parts,
+      [],
+      { ...local(x, z), rotation: rotation + turn, x0: -reach, x1: reach, z1: 0 },
+      { fence: stain, gate: null },
+    );
+  run(0, -end, Math.PI, half);
+  for (const way of [-1, 1]) run(way * half, -back - deep / 2, (way * Math.PI) / 2, deep / 2);
+  const set = (model, names, x, z, turn = 0) =>
+    building(model).add(parts, { ...at(x, 0, z), y: ground(x, z), ry: rotation + turn }, names);
+  set('washline', undefined, side * 0.3, -back - 2.9, 0.06);
+  set('logpile', undefined, side * -2, -back - 0.6);
+  set('gardenbush', ['bush'], side * 2.8, -end + 0.8, 1);
+  set('gardenbush', ['bush'], side * -2.9, -end + 0.9, 4);
+  obstacles.push({
+    ...local(0, -back - (deep + corner) / 2),
+    halfX: half + 0.1,
+    halfZ: (deep + corner) / 2 + 0.05,
+    rotation,
+    radius: 0,
+    tall: 1.2,
+  });
 }
 
-/** White boards round each window and door of `list` on a wall. */
-function surrounds(faces, name, box, list, trim = TRIM) {
-  const on = wallOf(name, box);
-  for (const { u, v, w, h } of list) {
-    slabOn(faces, on, [u - w / 2 - 0.13, v - 0.02, u - w / 2, v + h], 0.09, trim);
-    slabOn(faces, on, [u + w / 2, v - 0.02, u + w / 2 + 0.13, v + h], 0.09, trim);
-    slabOn(faces, on, [u - w / 2 - 0.18, v + h, u + w / 2 + 0.18, v + h + 0.15], 0.1, trim);
+/** How much of a bench by a wall stops a car (see models/parkbench.py). */
+const BENCH = { halfX: 1, halfZ: 0.27 };
+
+/** A house on its plot `site` as TOWN has it, with what stands round it. */
+function house(parts, obstacles, site, { model, mirrored = false, walls, roof, garden: stain, boat, by }) {
+  const frame = framer(site);
+  const side = mirrored ? -1 : 1;
+  stand(parts, obstacles, site, building(model), HOUSES[model], { mirrored, paint: { walls, roof } });
+  for (const [kind, x, z, turn = 0] of by) {
+    const spot = { ...frame.at(side * x, 0, z), y: frame.ground(side * x, z), ry: site.rotation + side * turn };
+    if (kind === 'parkbench') {
+      building(kind).add(parts, spot);
+      obstacles.push({ x: spot.x, z: spot.z, ...BENCH, rotation: spot.ry, radius: 0 });
+    } else building('gardenbush').add(parts, spot, [kind]);
   }
+  if (stain) garden(parts, obstacles, frame, HOUSES[model].back, stain, side);
+  if (boat) laidUp(parts, obstacles, site, side * -5.05, -0.4, side * 0.05, boat);
 }
 
 /**
- * A house clad in corrugated iron on its plot `site`, its front to the road: on a footing of concrete, with white boards at its
- * corners and round its windows, a steep roof of iron sheets with a dormer or a gable in it, a door
- * under a hood up a step, a chimney, and a few things its people have standing by the wall.
+ * The white church at the top of the street, its tower to it: the same as on the shore of the far north (see
+ * models/whitechurch.py and church in lofoten.js), each part of another width solid by itself, and the steps to its door.
  */
-function* house({ near, far }, obstacles, site, k, random) {
-  const [w, d, h] = [k % 3 === 1 ? 6.4 : 7.2, 5.4, 3 + (k % 2) * 0.8];
-  const frame = framer(site, terrainHeight(site.x, site.z));
-  const b = new Building();
-  const { wall, roof, door } = PAINTS[k % PAINTS.length];
-  const box = { width: w, depth: d };
-  const top = FLOOR + h;
-  const ridge = top + 2.7;
-  const pane = (u, v, wide = 1, high = 1.25) =>
-    glazed(u, v, wide, high, {
-      glow: paneLight(random() < 0.7, random),
-      frame: TRIM,
-      bars: wide > 0.85 ? [0.5] : [],
-      rail: 0.66,
-      deep: 0.1,
-    });
-  // The door is to one side of the middle, on this side or that.
-  const hand = k % 2 ? 1 : -1;
-  const at = hand * 0.35;
-  const openings = {
-    front: [
-      panelDoor(at, FLOOR, 1, 2.1, { color: door, glow: paneLight(random() < 0.6, random), deep: 0.12 }),
-      pane(-w / 2 + 1.2, 1.25),
-      pane(w / 2 - 1.2, 1.25),
-    ],
-    back: [pane(-w / 2 + 1.6, 1.3), pane(w / 2 - 1.6, 1.3)],
-    left: [pane(-1.1, 1.3), pane(0, top + 0.1, 0.85, 1.1)],
-    right: [pane(1.1, 1.3), pane(0, top + 0.1, 0.85, 1.1)],
-  };
-  b.both([-w / 2 - 0.12, -1.1, -d / 2 - 0.12], [w / 2 + 0.12, FLOOR, d / 2 + 0.12], CONCRETE, {
-    open: ['bottom'],
-    shade: y => (y < 0 ? 0.7 : 1),
-  });
-  yield 'houses';
-  b.walls({ ...box, base: FLOOR, top, color: wall, openings, ridge, along: 'x', eaves: true });
-  b.sheets({ ...box, eave: top, ridge, along: 'x', over: 0.32, ends: 0.26, color: roof, trim: TRIM, seam: 0.95 });
-  for (const name of WAYS) {
-    const gable = name === 'left' || name === 'right';
-    yield 'houses';
-    addRibs(b.near, name, box, openings[name], {
-      base: FLOOR,
-      top,
-      ridge: gable ? ridge : null,
-      step: 0.42,
-      color: wall,
-      out: 0.045,
-    });
-    surrounds(b.near, name, box, openings[name]);
-  }
-  addCorners(b.near, box, FLOOR, top - 0.05, TRIM, { wide: 0.16, out: 0.075 });
-  const z = d / 2;
-  if (k % 3 === 0) {
-    // A gable of its own over the door, with a window in it.
-    const box2 = { x: 0, z: z - 1.15, width: 2.3, depth: 2.38 };
-    const over = { front: [pane(0, top + 0.3, 0.9, 1.05)] };
-    b.walls({ ...box2, base: top - 0.12, top: top + 1.2, color: wall, openings: over, ridge: top + 2.4, along: 'z' });
-    b.sheets({
-      ...box2,
-      eave: top + 1.2,
-      ridge: top + 2.4,
-      along: 'z',
-      over: 0.2,
-      ends: 0.18,
-      color: roof,
-      trim: TRIM,
-      seam: 0.95,
-    });
-    yield 'houses';
-    addRibs(b.near, 'front', box2, over.front, {
-      base: top - 0.1,
-      top: top + 1.2,
-      ridge: top + 2.4,
-      step: 0.42,
-      color: wall,
-      out: 0.045,
-    });
-    surrounds(b.near, 'front', box2, over.front);
-  } else if (k % 3 === 1)
-    for (const x of [-1.5, 1.5]) {
-      const box2 = { x, z: z - 1.35, width: 1.35, depth: 1.5 };
-      b.walls({
-        ...box2,
-        base: top,
-        top: top + 1.35,
-        color: TRIM,
-        openings: { front: [pane(0, top + 0.5, 0.8, 0.8)] },
-        ridge: top + 1.95,
-        along: 'z',
-      });
-      b.sheets({
-        ...box2,
-        eave: top + 1.35,
-        ridge: top + 1.95,
-        along: 'z',
-        over: 0.14,
-        ends: 0.14,
-        color: roof,
-        trim: TRIM,
-        seam: 0.9,
-      });
-      yield 'houses';
-    }
-  // The hood over the door on its two brackets, the step before it, and the lamp.
-  b.near.box([at - 0.75, 2.62, z], [at + 0.75, 2.72, z + 0.72], roof);
-  for (const x of [at - 0.62, at + 0.62]) b.near.box([x - 0.04, 2.3, z], [x + 0.04, 2.62, z + 0.4], TRIM);
-  addSteps(b.near, 'front', box, at, FLOOR, { wide: 1.4, color: '#a5a297' });
-  wallLamp(b.near, 'front', box, at + hand * 0.92, 2.3);
-  addPipe(b.near, 'front', box, -hand * (w / 2 - 0.3), top - 0.2, TRIM);
-  addChimney(b.near, -hand * (w / 2 - 1.5), -0.4, ridge - 0.8, ridge + 0.8, '#cfcabc', {
-    wide: 0.6,
-    deep: 0.6,
-    pots: 1,
-  });
-  b.far.box(
-    [-hand * (w / 2 - 1.5) - 0.3, ridge - 0.8, -0.7],
-    [-hand * (w / 2 - 1.5) + 0.3, ridge + 0.8, -0.1],
-    '#cfcabc',
-  );
-  // By the wall: a barrel for the rain, a bench, a few pots, bushes that keep out of the wind.
-  const ground = (x, zz) => frame.ground(x, zz) - frame.at(0, 0, 0).y;
-  const side = hand * (w / 2 - 0.55);
-  if (k % 3 === 0)
-    for (const dx of [0, 0.62]) addPot(b.near, side - hand * dx * 1.3, ground(side, z + 0.4), z + 0.42, '#c9752f');
-  else if (k % 3 === 1) {
-    const y = ground(side, z + 0.3);
-    b.near.box([side - 0.75, y + 0.36, z + 0.12], [side + 0.75, y + 0.44, z + 0.5], '#8a6a48');
-    for (const x of [side - 0.6, side + 0.6])
-      b.near.box([x - 0.05, y - 0.1, z + 0.14], [x + 0.05, y + 0.36, z + 0.48], '#5f4a38');
-  } else
-    for (const dx of [0, 0.75])
-      addBush(b.near, side - hand * dx, ground(side, z + 0.4), z + 0.42, 0.36, 0.75, '#5f7d3f', dx);
-  addBush(b.near, -hand * (w / 2 - 0.4), ground(0, z + 0.4), z + 0.42, 0.34, 0.7, '#6b8a45', k);
-  b.into(near, far, frame.at(0, 0, 0));
-  obstacles.push({
-    x: site.x,
-    z: site.z,
-    halfX: w / 2 + 0.2,
-    halfZ: d / 2 + 0.2,
-    rotation: site.rotation,
-    radius: 0.1,
-    tall: top + 2.4,
-  });
-}
-
-/** The white church at the top of the street: clad in iron like the houses, a nave with a red roof, tall windows, and at its front a tower with louvres where the bell hangs and a red spire. */
-function* buildChurch({ near, far }, obstacles, random) {
-  const frame = framer(church, terrainHeight(church.x, church.z));
-  const b = new Building();
-  const [w, d, h] = [6, 10, 4.2];
-  const [white, red] = ['#eeeae0', '#a63a2c'];
-  const lead = '#8b9296';
-  const nave = { x: 0, z: -1, width: w, depth: d };
-  const [top, ridge] = [FLOOR + h, FLOOR + h + 3.4];
-  const lit = () => paneLight(random() < 0.85, random);
-  const tall = u => glazed(u, 1.5, 0.85, 1.9, { glow: lit(), frame: white, bars: [0.5], rail: 0.62, deep: 0.14 });
-  const openings = {
-    left: [-3, 0, 3].map(tall),
-    right: [-3, 0, 3].map(tall),
-    back: [tall(-1.3), tall(1.3)],
-    front: [],
-  };
-  b.both([-w / 2 - 0.15, -1.1, nave.z - d / 2 - 0.15], [w / 2 + 0.15, FLOOR, nave.z + d / 2], CONCRETE, {
-    open: ['bottom'],
-  });
-  b.walls({ ...nave, base: FLOOR, top, color: white, openings, ridge, along: 'z', eaves: true });
-  yield 'houses';
-  b.sheets({ ...nave, eave: top, ridge, along: 'z', over: 0.35, ends: 0.3, color: red, trim: TRIM, seam: 0.95 });
-  for (const name of ['left', 'right', 'back']) {
-    addRibs(b.near, name, nave, openings[name], {
-      base: FLOOR,
-      top,
-      ridge: name === 'back' ? ridge : null,
-      step: 0.46,
-      color: white,
-      out: 0.045,
-    });
-    surrounds(b.near, name, nave, openings[name], lead);
-    // A small gable of boards over each window's head.
-    const on = wallOf(name, nave);
-    for (const { u, v, w: wide, h: high } of openings[name]) {
-      const y = v + high + 0.14;
-      b.near.face(
-        [on.at(u - wide / 2 - 0.2, y, 0.09), on.at(u + wide / 2 + 0.2, y, 0.09), on.at(u, y + 0.48, 0.09)],
-        on.out,
-        lead,
-      );
-    }
-  }
-  addCorners(b.near, nave, FLOOR, top - 0.05, lead, { wide: 0.18, out: 0.075 });
-  // The tower: its foot with the door, the belfry a little in over a band, and the spire.
-  const tower = { x: 0, z: d / 2 + 0.5, width: 3, depth: 3 };
-  const [waist, head] = [5.3, FLOOR + h + 3.5];
-  const door = panelDoor(0, FLOOR, 1.35, 2.3, {
-    color: '#7a4a32',
-    double: true,
-    frame: white,
-    glow: paneLight(true, random),
-    deep: 0.14,
-  });
-  const light = glazed(0, 3.6, 0.7, 1, { glow: lit(), frame: white, rail: 0.6, deep: 0.14 });
-  const louvre = { u: 0, v: waist + 0.75, w: 0.95, h: 1.4, deep: 0.16, far: '#4a5054' };
-  louvre.lay = (faces, wall) => {
-    patch(faces, wall, [-0.475, 0, 0.475, 1.4], 0, '#26292b');
-    for (let n = 0; n < 5; n++)
-      patch(faces, wall, [-0.475, n * 0.28 + 0.03, 0.475, n * 0.28 + 0.21], 0.05, '#8b9296', [1.05], [0.6]);
-  };
-  b.both([-1.65, -1.1, tower.z - 1.6], [1.65, FLOOR, tower.z + 1.65], CONCRETE, { open: ['bottom'] });
-  b.walls({ ...tower, base: FLOOR, top: waist, color: white, openings: { front: [door, light] } });
-  yield 'houses';
-  const belfry = { ...tower, width: 2.7, depth: 2.7 };
-  b.walls({
-    ...belfry,
-    base: waist,
-    top: head,
-    color: white,
-    openings: Object.fromEntries(WAYS.map(name => [name, [louvre]])),
-  });
-  b.near.box([-1.62, waist - 0.08, tower.z - 1.62], [1.62, waist + 0.1, tower.z + 1.62], lead);
-  for (const name of WAYS) {
-    const own = name === 'front' ? [door, light] : [];
-    addRibs(b.near, name, tower, own, { base: FLOOR, top: waist - 0.1, step: 0.46, color: white, out: 0.045 });
-    addRibs(b.near, name, belfry, [louvre], { base: waist + 0.1, top: head, step: 0.45, color: white, out: 0.045 });
-    surrounds(b.near, name, tower, own, lead);
-    surrounds(b.near, name, belfry, [louvre], lead);
-  }
-  yield 'houses';
-  addCorners(b.near, tower, FLOOR, waist - 0.1, lead, { wide: 0.18, out: 0.075 });
-  addCorners(b.near, belfry, waist + 0.1, head, lead, { wide: 0.16, out: 0.075 });
-  // The spire flares out over its eaves; its four sides are seamed.
-  const levels = [
-    [head - 0.05, 1.75],
-    [head + 0.75, 1.15],
-    [head + 4.7, 0.04],
-  ];
-  const ring = ([y, r]) => [
-    [-r, y, tower.z + r],
-    [r, y, tower.z + r],
-    [r, y, tower.z - r],
-    [-r, y, tower.z - r],
-  ];
-  for (const faces of [b.near, b.far]) {
-    faces.face(ring(levels[0]), [0, -1, 0], '#6d5f58');
-    for (let i = 0; i < 2; i++) {
-      const [low, up] = [ring(levels[i]), ring(levels[i + 1])];
-      for (let n = 0; n < 4; n++) {
-        const m = (n + 1) % 4;
-        const out = [low[n][0] + low[m][0], 0.8, low[n][2] + low[m][2] - 2 * tower.z];
-        faces.face([low[n], low[m], up[m], up[n]], out, toned(red, i ? 1 : 1.08));
-      }
-    }
-  }
-  const tip = head + 4.6;
-  b.both([-0.05, tip, tower.z - 0.05], [0.05, tip + 1.3, tower.z + 0.05], '#c9a24a');
-  b.near.box([-0.34, tip + 0.75, tower.z - 0.04], [0.34, tip + 0.85, tower.z + 0.04], '#c9a24a');
-  addSteps(b.near, 'front', tower, 0, FLOOR, { wide: 1.9, color: '#a5a297' });
-  wallLamp(b.near, 'front', tower, 0.98, 2.7);
-  b.into(near, far, frame.at(0, 0, 0));
-  obstacles.push({
-    ...frame.local(0, -1),
-    halfX: w / 2 + 0.3,
-    halfZ: d / 2 + 0.3,
-    rotation: church.rotation,
-    radius: 0.1,
-    tall: h + 3.5,
-  });
-  obstacles.push({
-    ...frame.local(0, d / 2 + 0.6),
-    halfX: 1.7,
-    halfZ: 1.6,
-    rotation: church.rotation,
-    radius: 0.1,
-    tall: h + 8,
-  });
+function buildChurch(parts, obstacles) {
+  const { at, local, rotation } = framer(church);
+  building('whitechurch').add(parts, at(0, 0, 0));
+  for (const [z, halfX, halfZ, tall] of [
+    [1.4, 4.15, 5.9, 6],
+    [-6.4, 3.1, 2.1, 5],
+    [7.9, 1.05, 0.7, 0.5],
+  ])
+    obstacles.push({ ...local(0, z), halfX, halfZ, rotation, radius: 0, tall });
 }
 
 /**
@@ -368,39 +286,14 @@ function* buildFactory(parts, obstacles, random) {
   obstacles.push({ x: x + 8.95, z: z + FACTORY.halfZ + 0.25, halfX: 1.9, halfZ: 0.5, rotation: 0, radius: 0.1 });
 }
 
-/** A rack of fish drying: two A-frames with poles along their tops, hung with rows of fish, at (x, z) turned by `rotation`. */
-function rack(parts, obstacles, { x, z, rotation }, length = 6) {
-  const y0 = terrainHeight(x, z);
-  const { at } = framer({ x, z, rotation }, y0);
-  const wood = '#7a5a3e';
-  for (const lx of [-length / 2, length / 2]) {
-    for (const lean of [-1, 1]) parts.box(0.12, 2.6, 0.12, wood, at(lx, 1.2, lean * 0.5, { rx: lean * 0.38 }));
-  }
-  for (const lz of [-0.18, 0.18]) parts.box(length + 0.4, 0.1, 0.1, wood, at(0, 2.35, lz));
-  for (let lx = -length / 2 + 0.3; lx < length / 2; lx += 0.32) {
-    for (const lz of [-0.22, 0.22]) parts.box(0.12, 0.7, 0.05, '#8c8270', at(lx, 1.95, lz));
-  }
-  obstacles.push({ x, z, halfX: length / 2 + 0.3, halfZ: 1, rotation, radius: 0.1 });
-}
-
 /** A small fishing boat tied up, its bow to -Z of its frame. */
 function boat(parts, { x, z, rotation, roof }, hull) {
   fishingBoat(parts, { x, y: SEA.level, z, ry: rotation }, { hull, roof });
 }
 
-/** A lamp on a post, its lantern under a tin cap glowing at night. */
-function lamp(faces, obstacles, x, z) {
-  const y = terrainHeight(x, z);
-  const iron = '#2f3331';
-  faces.box([x - 0.12, y - 0.2, z - 0.12], [x + 0.12, y + 0.7, z + 0.12], iron, { open: ['bottom'] });
-  faces.box([x - 0.06, y + 0.7, z - 0.06], [x + 0.06, y + 3.6, z + 0.06], iron, { open: ['bottom'] });
-  faces.box([x - 0.17, y + 3.58, z - 0.17], [x + 0.17, y + 3.66, z + 0.17], iron);
-  faces.box([x - 0.13, y + 3.66, z - 0.13], [x + 0.13, y + 4, z + 0.13], '#efe3bd', {
-    open: ['bottom', 'top'],
-    glow: glowOf(1, 0),
-  });
-  faces.box([x - 0.22, y + 4, z - 0.22], [x + 0.22, y + 4.08, z + 0.22], iron);
-  faces.box([x - 0.08, y + 4.08, z - 0.08], [x + 0.08, y + 4.2, z + 0.08], iron, { open: ['bottom'] });
+/** A lamp on its post (models/streetlamp.py), lit at night. */
+function lamp(parts, obstacles, x, z) {
+  building('streetlamp').add(parts, { x, y: terrainHeight(x, z), z });
   obstacles.push({ x, z, radius: 0.25 });
 }
 
@@ -419,10 +312,10 @@ export const LAMPS = (() => {
   return list;
 })();
 
-/** The racks of fish drying: on the quay beside the factory and on the slope below the church. */
+/** The racks of fish drying (see rack in lofoten.js), each so long: on the quay beside the factory and on the slope below the church. */
 export const RACKS = [
-  { x: FACTORY.x - FACTORY.halfX - 1.6, z: FACTORY.z - 2, rotation: Math.PI / 2 },
-  { x: 1652, z: 427, rotation: 0 },
+  { x: FACTORY.x - FACTORY.halfX - 1.6, z: FACTORY.z - 2, rotation: Math.PI / 2, length: 6 },
+  { x: 1652, z: 427, rotation: 0, length: 6 },
 ];
 
 /** The boats tied up along the inlet's sides, out of the ferry's way. */
@@ -440,15 +333,12 @@ export const buildIslandTown = (group, obstacles) => runToEnd(islandTownSlices(g
 /** Builds the island's town as buildIslandTown does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
 export function* islandTownSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
-  const town = quarter();
   const random = createRandom(7801);
-  // The plot at the top of the street on the church's side is the churchyard's: the church fills it.
   for (const [k, site] of houses.entries()) {
-    if (k === 2) continue;
-    yield* house(town, obstacles, site, k, random);
+    if (TOWN[k]) house(parts, obstacles, site, TOWN[k]);
     yield 'houses';
   }
-  yield* buildChurch(town, obstacles, random);
+  buildChurch(parts, obstacles);
   yield 'church';
   yield* buildFactory(parts, obstacles, random);
   yield 'factory';
@@ -456,9 +346,7 @@ export function* islandTownSlices(group, obstacles) {
   yield 'factory';
   for (const spot of BOATS) boat(parts, spot, spot.hull);
   yield 'factory';
-  const lamps = new Faces();
-  for (const [x, z] of LAMPS) lamp(lamps, obstacles, x, z);
-  parts.add(lamps.geometry(), null);
+  for (const [x, z] of LAMPS) lamp(parts, obstacles, x, z);
   // A few people: by the factory's door, and on the quay looking at the boats.
   const folk = [
     { at: { x: FACTORY.x - 8, z: FACTORY.z + FACTORY.halfZ + 0.9 }, ry: 0.4, jacket: '#e0a030' },
@@ -470,9 +358,7 @@ export function* islandTownSlices(group, obstacles) {
     obstacles.push({ ...at, radius: 0.5 });
   }
   yield 'folk';
-  group.add(parts.mesh());
-  yield 'meshes';
-  group.add(yield* town.objectSlices());
+  group.add(yield* parts.meshSlices());
   // Nothing of it moves, and its lights come on with all the others (see windowlight.js).
   return {};
 }

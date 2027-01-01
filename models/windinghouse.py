@@ -5,7 +5,7 @@
 # headframe.
 #
 # Its places are those in src/world/landmarks/mtnyard.js, about its middle, its front to the yard and the
-# headframe on its left (see kit/house). Everything is one node, `body`.
+# headframe on its left (see kit/house). Everything is one node, `body`, and `far` is how it is drawn from far off.
 #
 # Blender -b --factory-startup -P models/windinghouse.py
 import math
@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import PANES, House, Opening, chance, even_walls, rect, toned, walls, window  # noqa: E402
 from kit.mines import snow  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
@@ -25,7 +26,7 @@ from kit.works.base import bake_shade  # noqa: E402
 WIDTH, DEPTH, BASE, EAVE, RIDGE = 8.0, 11.1, 0.75, 4.6, 6.8
 BRICK, PIER, ARCH = '#a35d49', '#95503f', '#c98e6e'
 STONE, SILL, IRON = '#8f8a80', '#c9c0aa', '#3b4245'
-DOOR, SHEET = '#47584f', '#8a3f38'
+DOOR, SHEET, SNOW = '#47584f', '#8a3f38', '#eef3f8'
 #: Where the two ropes come out of the left wall: how far towards the front, and how high.
 ROPES, ROPE_UP = (1.65, 2.45), 3.9
 
@@ -167,4 +168,31 @@ house.lamp(front, 0, 3.45)
 body = house.node('body')
 bake_shade([body], reach=1.2, darkest=0.55)
 even_walls(body, BRICK, [(BASE, 0.8), (1.5, 1), (EAVE - 0.6, 0.97), (EAVE, 0.7)])
+
+# --- From far off ---------------------------------------------------------------------------------------------------
+plain = House()
+plain.loft([[Vector((x, y, z)) for x, y in ((-W, BASE), (W, BASE), (W, TOP), (W, EAVE), (0, RIDGE), (-W, EAVE), (-W, TOP))] for z in (-D, D)], BRICK)
+plain.box((-W - 0.16, -0.25, -D - 0.16), (W + 0.16, BASE + 0.03, D + 0.16), STONE)
+plain.box((-1.25, -0.2, D), (1.25, 0.36, D + 0.85), '#a5a196')
+plain.box((-1.05, 0.3, D), (1.05, BASE, D + 0.42), '#a5a196')
+plain.box((-0.86, BASE, D - 0.1), (0.86, 2.9, D + 0.02), DOOR)
+for sx in (-1, 1):
+    for sz in (-1, 1):
+        plain.box((min(sx * (W + 0.09), sx * (W - 0.55)), BASE, min(sz * (D + 0.09), sz * (D - 0.55))), (max(sx * (W + 0.09), sx * (W - 0.55)), TOP, max(sz * (D + 0.09), sz * (D - 0.55))), PIER)
+for name in ('left', 'right'):
+    for u in PIERS[name]:
+        plain.box((u - 0.21, BASE, -0.05), (u + 0.21, TOP, 0.08), PIER, on[name])
+    plain.box((-D - 0.1, TOP, -0.05), (D + 0.1, EAVE - 0.03, 0.16), PIER, on[name])
+plain.box((-W - 0.1, TOP - 0.15, -0.05), (W + 0.1, TOP + 0.14, 0.12), PIER, on['front'])
+reach, over = W + 0.44, D + 0.41
+for side in (-1, 1):
+    # A slope's sheet, and the snow that lies on it from above its eaves.
+    out = Vector((side * STEEP, 1, 0)).normalized()
+    for low, thick, tone in ((1.0, 0.1, SHEET), (0.9, 0.24, SNOW)):
+        a, b = Vector((side * reach * low, RIDGE - STEEP * reach * low + 0.02, 0)), Vector((0, RIDGE + 0.02, 0))
+        ends = over if tone == SHEET else over - 0.06
+        plain.loft([[a + Vector((0, 0, z)), a + out * thick + Vector((0, 0, z)), b + Vector((0, thick * 1.1, z)), b + Vector((0, 0, z))] for z in (-ends, ends)], tone)
+plain.box((1.6 - 0.43, 5.0, -3.4 - 0.43), (1.6 + 0.43, 8.7, -3.4 + 0.43), PIER, top='#b0aca1')
+far = far_node(plain, 'far')
+seen_as([far], [body])
 export('prop', __file__)

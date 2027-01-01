@@ -22,6 +22,7 @@ import {
   inFjord,
   onAirfield,
   onPaved,
+  onVillagePlot,
   VALLEY_PAVED,
   lakeDistance,
   winterness,
@@ -82,7 +83,9 @@ function growClumps(data, at, random, add, stands, open, ground = null) {
     const z = cz + u * Math.sin(turn) + v * Math.cos(turn);
     const height = 1 - 0.5 * t * t;
     if (!open(k, x, z)) continue;
-    if (!desertTakes(x, z)) stands(x, z);
+    // On the plot of a village house the grass is mown (see below).
+    const mown = onVillagePlot(x, z);
+    if (!mown && !desertTakes(x, z)) stands(x, z);
     dummy.position.set(x, terrainHeight(x, z) - 0.05, z);
     dummy.rotation.set(0, random() * 6.3, 0);
     const width = 1 + random() * 0.5;
@@ -112,9 +115,9 @@ function growClumps(data, at, random, add, stands, open, ground = null) {
       const spread = (hue - 0.2) * 5;
       color.lerp(frost.setHSL(h + spread * dh, s + spread * ds, l + spread * dl), winter * 0.25);
     }
-    // None grows in the crops or the desert. It is left out once its numbers are drawn, so leaving
-    // it out moves nothing placed after it.
-    if (grows(x, z)) add(dummy.matrix, color);
+    // None grows in the crops or the desert, or on the plots of the village's houses. It is left out
+    // once its numbers are drawn, so leaving it out moves nothing placed after it.
+    if (!mown && grows(x, z)) add(dummy.matrix, color);
   }
 }
 

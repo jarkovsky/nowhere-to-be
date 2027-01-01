@@ -641,6 +641,15 @@ class Building {
     parts.add(this.shape(name), null, placed);
     return this;
   }
+
+  /**
+   * Adds one node alone as the matrix `at` has it, about its own origin: turned any way, or stretched, as a length
+   * of pipe is from one hook to the next.
+   */
+  addAt(parts, name, at) {
+    parts.add(this.shape(name), null, placed.multiplyMatrices(at, HALF_TURN));
+    return this;
+  }
 }
 
 /** The building made in Blender that is kept as `name`. */

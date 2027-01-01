@@ -8,7 +8,7 @@
     "src/vehicles/bikes.js": 67,
     "src/vehicles/copies.js": 6,
     "src/vehicles/friends.js": 4,
-    "src/vehicles/loads.js": 53,
+    "src/vehicles/loads.js": 51,
     "src/vehicles/modelledtraveller.js": 3,
     "src/world/arrivals.js": 2,
     "src/world/cargo.js": 11,
@@ -20,7 +20,7 @@
     "src/world/gorgecritters.js": 12,
     "src/world/icebreaker.js": 9,
     "src/world/islandferry.js": 10,
-    "src/world/landmarks/alpinehut.js": 47,
+    "src/world/landmarks/alpinehut.js": 8,
     "src/world/landmarks/arcticwild.js": 2,
     "src/world/landmarks/baseanswer.js": 2,
     "src/world/landmarks/beachcamp.js": 90,
@@ -33,27 +33,24 @@
     "src/world/landmarks/chairlift.js": 16,
     "src/world/landmarks/containers.js": 26,
     "src/world/landmarks/footchateau.js": 52,
-    "src/world/landmarks/footfarm.js": 80,
+    "src/world/landmarks/footfarm.js": 39,
     "src/world/landmarks/footflock.js": 3,
     "src/world/landmarks/footfolk.js": 17,
     "src/world/landmarks/footgarage.js": 2,
-    "src/world/landmarks/foothouses.js": 107,
+    "src/world/landmarks/foothouses.js": 17,
     "src/world/landmarks/footlookout.js": 27,
     "src/world/landmarks/footrails.js": 1,
     "src/world/landmarks/footsquare.js": 87,
     "src/world/landmarks/footstation.js": 45,
     "src/world/landmarks/forestkit.js": 3,
     "src/world/landmarks/forestsites.js": 122,
-    "src/world/landmarks/gorgecastle.js": 32,
     "src/world/landmarks/harbourkit.js": 10,
-    "src/world/landmarks/house.js": 118,
-    "src/world/landmarks/index.js": 14,
+    "src/world/landmarks/house.js": 113,
+    "src/world/landmarks/index.js": 13,
     "src/world/landmarks/island.js": 6,
-    "src/world/landmarks/islandtown.js": 40,
+    "src/world/landmarks/islandtown.js": 7,
     "src/world/landmarks/jetty.js": 4,
     "src/world/landmarks/lofoten.js": 4,
-    "src/world/landmarks/logging.js": 51,
-    "src/world/landmarks/mine.js": 36,
     "src/world/landmarks/newtownhouses.js": 111,
     "src/world/landmarks/newtownsites.js": 109,
     "src/world/landmarks/newtownstation.js": 43,
@@ -80,10 +77,8 @@
     "src/world/landmarks/signs.js": 31,
     "src/world/landmarks/snowman.js": 18,
     "src/world/landmarks/spans.js": 63,
-    "src/world/landmarks/summittop.js": 6,
     "src/world/landmarks/swampsites.js": 61,
     "src/world/landmarks/swampwild.js": 9,
-    "src/world/landmarks/village.js": 25,
     "src/world/landmarks/wayside.js": 7,
     "src/world/landmarks/windmill.js": 1,
     "src/world/landmarks/windsock.js": 5,
@@ -159,16 +154,13 @@
       "shapes": 13,
       "why": "the field of wheat is land; bales, the paddock and the yard are things"
     },
-    "src/world/landmarks/farms.js": {
-      "shapes": 27,
-      "why": "the ground of the yard is land; bales, sties and paddocks are things"
-    },
+    "src/world/landmarks/farms.js": { "shapes": 2, "why": "the mud of the sty is land; the rest stands as models" },
     "src/world/landmarks/farways.js": {
       "shapes": 4,
       "why": "the road is land; the fence and what stands by it are things"
     },
     "src/world/landmarks/fields.js": {
-      "shapes": 50,
+      "shapes": 33,
       "why": "the crops and the furrows are land; the cottage, the shed and the machines are things"
     },
     "src/world/landmarks/fjord.js": {
@@ -178,7 +170,7 @@
     "src/world/landmarks/footdam.js": { "shapes": 61, "why": "the water is land; the dam is a thing" },
     "src/world/landmarks/footfields.js": { "shapes": 13, "why": "the crops are land; the machines are things" },
     "src/world/landmarks/footline.js": {
-      "shapes": 45,
+      "shapes": 44,
       "why": "the ballast is land; the track, the poles, the hut and the viaduct are things"
     },
     "src/world/landmarks/footmill.js": {
@@ -205,9 +197,9 @@
       "shapes": 80,
       "why": "the ice road is land; the quay, the boathouse and the boats are things"
     },
-    "src/world/landmarks/gorgedam.js": { "shapes": 43, "why": "the water is land; the dam is a thing" },
+    "src/world/landmarks/gorgedam.js": { "shapes": 3, "why": "the water is land; the dam is a thing" },
     "src/world/landmarks/gorgesites.js": {
-      "shapes": 18,
+      "shapes": 12,
       "why": "the cable is land; the landings, the hut, the lodge and the dam are things"
     },
     "src/world/landmarks/harbour.js": {
@@ -243,12 +235,12 @@
       "why": "the walls of snow and the ice are land; the poles and the rails are things"
     },
     "src/world/landmarks/mtnmine.js": {
-      "shapes": 122,
-      "why": "the shell of rock is land; the timbers, rails, lamps and carts are things"
+      "shapes": 13,
+      "why": "the shell, the linings and the floors are land; the rest is models"
     },
     "src/world/landmarks/mtnyard.js": {
-      "shapes": 28,
-      "why": "the spoil heap is land; the yard and what stands in it are things"
+      "shapes": 6,
+      "why": "the spoil heap is land; the yard and what stands in it are models"
     },
     "src/world/landmarks/newtownkit.js": { "shapes": 6, "why": "the ground of a plot is land; the rest is things" },
     "src/world/landmarks/newtownstreets.js": {
@@ -279,11 +271,11 @@
     },
     "src/world/landmarks/plough.js": { "shapes": 4, "why": "the ridges of snow are land; the plough is a thing" },
     "src/world/landmarks/quarry.js": {
-      "shapes": 84,
-      "why": "the faces of stone and the heaps are land; the plant, the sheds and the signs are things"
+      "shapes": 11,
+      "why": "the faces of stone, the heap of rock and the cone of gravel are land; the rest is models"
     },
     "src/world/landmarks/railway.js": {
-      "shapes": 31,
+      "shapes": 19,
       "why": "the ballast is land; sleepers, rails, the crossing, the buffer stop and the portal are things"
     },
     "src/world/landmarks/rainforest-craft.js": {
@@ -300,8 +292,8 @@
       "why": "churned earth, ruts and rock slabs are land; the logs laid across the mud are things"
     },
     "src/world/landmarks/sandpit.js": {
-      "shapes": 19,
-      "why": "the bank of sand is land; the hopper and the conveyor are things"
+      "shapes": 10,
+      "why": "the bank and the heaps of sand are land; the rest is models"
     },
     "src/world/landmarks/savanna-finds.js": {
       "shapes": 2,
@@ -348,7 +340,11 @@
       "why": "the rope and the ring on the ground are land; the cars are things, each asked for by itself as its model comes (one more than when they were made by a map over the list, which is not counted)"
     },
     "src/world/wayside.js": { "shapes": 2, "why": "the strip of gravel is land; the fence is a thing" },
-    "src/world/winch.js": { "shapes": 16, "why": "the rope is land; the hook, the straps and the rings are things" }
+    "src/world/winch.js": { "shapes": 16, "why": "the rope is land; the hook, the straps and the rings are things" },
+    "src/world/landmarks/village.js": {
+      "shapes": 23,
+      "why": "the pond's water and the flat stones set round it are land; the fire station and what stands round it are things"
+    }
   },
   "land": {
     "src/world/atmosphere.js": "the sky and the weather: stars, rain, snow, fireflies",

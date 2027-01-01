@@ -6,6 +6,7 @@
 #   body      all that stands still
 #   wheel, wheel.b   the two sheaves, which draw one shape, each about its axle: they turn opposite ways
 #   cage      the cage, its floor at its origin, where it stands when it is up
+#   far.body  what stands still, as it is drawn from far off
 #
 # Its places are those in src/world/landmarks/mtnyard.js, about the middle of the shaft with the winding
 # house in front (see kit/house): the cage goes down under the first sheave, a counterweight under the other.
@@ -326,4 +327,76 @@ cage = house.node('cage', CAGE)
 
 # The sheaves and the cage are shaded where they stand, but the ropes' slot and the shaft move past them: only gently.
 bake_shade([body, wheel, cage], reach=0.9, darkest=0.55)
+
+# --- From far off: the legs and every brace still there, but each a lath of three sides and no plate, rivet or step -----------------------------
+house = plain = House()
+
+
+def lath(a, b, wide=0.14, colour=OXIDE):
+    a, b = Vector(a), Vector(b)
+    way = (b - a).normalized()
+    side = way.orthogonal().normalized()
+    other = way.cross(side)
+    plain.loft([[at + (side * math.cos(t) + other * math.sin(t)) * wide * 0.62 for t in (0, 2 * math.pi / 3, 4 * math.pi / 3)] for at in (a, b)], colour, 180)
+
+
+for sx, sz in CORNERS:
+    plain.beam(corner(sx, sz, 0.0), corner(sx, sz, LEVELS[-1] + 0.1), 0.26, 0.26, OXIDE, up=(0, 0, 1), soft=False)
+    at = corner(sx, sz, FOOT)
+    plain.box((at.x - 0.42, -0.25, at.z - 0.42), (at.x + 0.42, FOOT - 0.03, at.z + 0.42), CONCRETE)
+for k, (sx, sz) in enumerate(CORNERS):
+    tx, tz = CORNERS[(k + 1) % 4]
+    for i, y in enumerate(LEVELS[:-1]):
+        if i:
+            lath(corner(sx, sz, y), corner(tx, tz, y), 0.2)
+        if i or not sx == tx == -1:
+            lath(corner(sx, sz, y), corner(tx, tz, LEVELS[i + 1]), 0.12)
+            lath(corner(tx, tz, y), corner(sx, sz, LEVELS[i + 1]), 0.12)
+for side in (-1, 1):
+    for edge in (-1, 1):
+        line = [rake(side, t, edge) for t in (0, 0.3, 0.84, 1)]
+        for a, b in zip(line, line[1:]):
+            lath(a, b, 0.18)
+    for k in range(PIECES):
+        edge = 1 if k % 2 else -1
+        lath(rake(side, k / PIECES, edge), rake(side, (k + 1) / PIECES, -edge), 0.1)
+    foot = ENDS[side][0]
+    plain.box((foot.x - 0.5, -0.25, foot.z - 0.55), (foot.x + 0.5, FOOT - 0.03, foot.z + 0.55), CONCRETE)
+    lath(rake(side, 0.53, -1), corner(side, 1, LEVELS[2]), 0.18)
+for a in (0.27, 0.53, 0.79):
+    lath(rake(-1, a), rake(1, a), 0.18)
+for a, b in ((0.04, 0.27), (0.27, 0.53), (0.53, 0.79), (0.79, 0.99)):
+    lath(rake(-1, a), rake(1, b), 0.11)
+    lath(rake(1, a), rake(-1, b), 0.11)
+plain.box((-X - 0.07, DECK - 0.42, NORTH - 0.07), (X + 0.07, DECK + 0.02, SOUTH + 0.07), OXIDE, top=GRATE)
+for way in ([(-X, -1.05), (-X, NORTH), (X, NORTH), (X, SOUTH), (-X, SOUTH), (-X, -0.35)],):
+    for a, b in zip(way, way[1:]):
+        for up in (0.55, 1.05):
+            lath((a[0], DECK + up, a[1]), (b[0], DECK + up, b[1]), 0.07, YELLOW)
+    for x, z in way:
+        lath((x, DECK, z), (x, DECK + 1.05, z), 0.08, YELLOW)
+for x in (-0.82, 0.0, 0.82):
+    plain.plate(Place((x, 0, HUB.z), (0, 0, 1)), [(-0.72, DECK - 0.02), (0.72, DECK - 0.02), (0.2, HUB.y + 0.2), (-0.2, HUB.y + 0.2)], -0.07, 0.07, PLATE)
+shell(-WIDE, WIDE, -1, 1, 0.0, 0.07, TIN, 5)
+shell(-WIDE + 0.16, WIDE - 0.16, -0.72, 0.8, 0.05, 0.2, SNOW, 4, 0.04, 60)
+for x in (-WIDE + 0.3, WIDE - 0.3):
+    for t in (-0.78, 0.78):
+        z, y = vault(t)
+        lath((x, DECK - 0.1, z), (x, y, z), 0.13)
+plain.box((-2.35, LANDING - 0.14, -1.05), (edge + 0.05, LANDING, 0.92), GRATE)
+way = [(edge - 0.12, 0.88), (-2.31, 0.88), (-2.31, -1.01), (edge - 0.12, -1.01)]
+for a, b in zip(way, way[1:]):
+    for up in (0.55, 1.05):
+        lath((a[0], LANDING + up, a[1]), (b[0], LANDING + up, b[1]), 0.07, YELLOW)
+for x, z in way[1:3]:
+    lath((x, LANDING, z), (x, LANDING + 1.05, z), 0.08, YELLOW)
+for x, z, y0, y1 in ((-2.02, 1.25, 0.0, LANDING + 1.05), (-X - 0.12, -0.7, LANDING, DECK + 1.15)):
+    for side in (-0.22, 0.22):
+        lath((x, y0, z + side), (x, y1, z + side), 0.07, YELLOW)
+plain.box((-1.4, -0.25, -1.24), (1.4, RIM, 1.24), CONCRETE)
+plain.loft([[Vector((x, y, z)) for x, y in ((-1.3, -0.1), (-1.3, 0.72), (-1.42, 0.72), (-2.2, -0.1))] for z in (-0.63, 0.63)], GRATE)
+for z in (-0.66, 0.66):
+    lath((CAGE[0], 0.5, z), (CAGE[0], DECK - 0.1, z), 0.11, DARK)
+far = plain.node('far.body')
+bake_shade([far], reach=0.9, darkest=0.6)
 export('machine', __file__)

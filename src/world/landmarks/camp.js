@@ -89,17 +89,16 @@ function* buildCamp(scene, obstacles) {
   yield 'camp';
   const wood = local(...WOOD.at);
   const pile = building('logpile');
-  if (pile) setDown(parts, pile, lying(wood.x, wood.z, CAMP.heading + WOOD.turned, WOOD));
+  setDown(parts, pile, lying(wood.x, wood.z, CAMP.heading + WOOD.turned, WOOD));
   // The lantern's glass is lit by the game after dark, as every lamp is.
   const post = local(...LANTERN.at);
-  building('lamppost')?.add(parts, { ...post, y: terrainHeight(post.x, post.z), ry: CAMP.heading });
+  building('lamppost').add(parts, { ...post, y: terrainHeight(post.x, post.z), ry: CAMP.heading });
   const table = local(...TABLE.at);
   const tableTurn = CAMP.heading + TABLE.turned;
-  building('picnictable')?.add(parts, { ...table, y: terrainHeight(table.x, table.z), ry: tableTurn }, ['table']);
+  building('picnictable').add(parts, { ...table, y: terrainHeight(table.x, table.z), ry: tableTurn }, ['table']);
   yield 'camp';
 
-  // All of it is modelled: where the models can't be had, nothing of the camp stands but its fire.
-  if (!parts.isEmpty) scene.add(parts.mesh());
+  scene.add(parts.mesh());
   const box = ({ x, z }, { halfX, halfZ }, rotation) => ({ x, z, halfX, halfZ, rotation, radius: 0.1 });
   obstacles.push(
     box(tent, TENT, CAMP.heading + TENT.turned),

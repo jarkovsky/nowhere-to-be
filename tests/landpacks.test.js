@@ -137,6 +137,7 @@ const SHARED = [
   'lynx',
   'moose',
   'otter',
+  'packingcrate',
   'pickup',
   'wolf',
 ];

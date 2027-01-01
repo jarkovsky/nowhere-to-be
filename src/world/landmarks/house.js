@@ -665,32 +665,6 @@ export function tiledRoofGeometry(
   return faces.geometry();
 }
 
-/** A downpipe at the corner of a wall at `place`, the foot of the wall there: from a gutter `up` it and `out` from it down to the ground. */
-export function addDownpipe(parts, place, { up, out, color = '#8f918b' }) {
-  const faces = new Faces();
-  faces.box([-0.04, -0.1, 0.03], [0.04, up - 0.42, 0.11], color, { shade: y => (y < 0 ? 0.75 : 0.95) });
-  // The bend out from the wall to the gutter.
-  const [low, high] = [up - 0.42, up];
-  const ring = (y, z) => [
-    [-0.04, y, z],
-    [0.04, y, z],
-    [0.04, y, z + 0.08],
-    [-0.04, y, z + 0.08],
-  ];
-  const [a, b] = [ring(low, 0.03), ring(high, out)];
-  for (const [i, j, away] of [
-    [0, 1, [0, 0, -1]],
-    [1, 2, [1, 0, 0]],
-    [2, 3, [0, 0, 1]],
-    [3, 0, [-1, 0, 0]],
-  ]) {
-    faces.face([a[i], a[j], b[j], b[i]], away, color);
-  }
-  faces.face(a, [0, -1, 0], color);
-  faces.face(b, [0, 1, 0], color);
-  parts.add(faces.geometry(), null, place);
-}
-
 /**
  * Something laid along the foot or the top of the walls that `on` gives places on (see wallsOf), from `low` up to
  * `high` and standing `out` from them: a painted plinth, a moulding under the eaves. `gaps` lists where it
