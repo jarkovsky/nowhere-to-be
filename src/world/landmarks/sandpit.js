@@ -8,17 +8,13 @@ import { RATES, createArm, createDigging } from '../../core/arm.js';
 import { PartsBuilder } from '../build.js';
 import { ROCKCAMP } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
+import { building } from './homes.js';
 import { excavator, showBucketful } from './roadworks.js';
 
 const { pit } = ROCKCAMP;
 const BEVEL = 0.03;
 const SAND = '#dcc690';
 const SAND_DARK = '#c9b27a';
-const STEEL = '#8a8f8a';
-const DARK = '#3b3f3c';
-const YELLOW = '#d9a62e';
-const TIMBER = '#8a6540';
-const OLD_WOOD = '#6f4a33';
 
 /** The rail's rectangle in the pit's own frame (metres along its X and Z), round everything. */
 const FENCE = { x0: -11.5, x1: 4.5, z0: -6.5, z1: 4.5 };
@@ -32,15 +28,19 @@ const [sin, cos] = [Math.sin(pit.rotation), Math.cos(pit.rotation)];
 /** A point of the pit's frame, in the world. */
 const local = (lx, lz) => ({ x: pit.x + lx * cos + lz * sin, z: pit.z - lx * sin + lz * cos });
 
+/** Where a metre of something modelled along +Z is to lie to reach from `p` to `q`, `up` over each. */
+function between(p, q, up) {
+  const along = new THREE.Vector3(q.x - p.x, q.y - p.y, q.z - p.z);
+  const side = new THREE.Vector3(along.z, 0, -along.x).normalize();
+  const over = new THREE.Vector3().crossVectors(along, side).normalize();
+  return new THREE.Matrix4().makeBasis(side, over, along).setPosition(p.x, p.y + up, p.z);
+}
+
 export const buildSandPit = (group, obstacles) => runToEnd(sandPitSlices(group, obstacles));
 
 /** The same, a slice at a time (see core/slices.js). */
 export function* sandPitSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: BEVEL });
-  const put = (w, h, d, color, lx, ly, lz, turn = {}) => {
-    const p = local(lx, lz);
-    parts.box(w, h, d, color, { x: p.x, y: ly, z: p.z, ry: pit.rotation, ...turn });
-  };
   const base = terrainHeight(pit.x, pit.z);
   const heap = (r, h, lx, lz, color = SAND) => {
     const p = local(lx, lz);
@@ -53,36 +53,12 @@ export function* sandPitSlices(group, obstacles) {
   heap(HEAP.radius, HEAP.height, HEAP.x, HEAP.z, SAND_DARK);
   heap(1.2, 0.5, 1.4, -2.4);
 
-  // The hopper: a square funnel on four legs, with a stripe, where the bucket tips its load.
+  // The hopper the bucket tips its load into, and the belt that carries it from there to over the cone.
   const hopper = { x: -4.4, z: 0.6 };
   const h = local(hopper.x, hopper.z);
   const hy = terrainHeight(h.x, h.z);
-  for (const sx of [-0.55, 0.55]) {
-    for (const sz of [-0.55, 0.55]) put(0.12, 1.3, 0.12, DARK, hopper.x + sx, hy + 0.65, hopper.z + sz);
-  }
-  parts.add(new THREE.CylinderGeometry(0.95, 0.4, 0.95, 4), STEEL, {
-    x: h.x,
-    y: hy + 1.75,
-    z: h.z,
-    ry: pit.rotation + Math.PI / 4,
-  });
-  put(1.35, 0.1, 1.35, YELLOW, hopper.x, hy + 2.18, hopper.z);
-  // The conveyor: a belt on a frame, rising from under the hopper to over the cone, on two trestles.
-  const from = { ...local(hopper.x - 0.6, hopper.z), y: hy + 1.0 };
-  const to = { ...local(hopper.x - 4.2, hopper.z), y: hy + 2.6 };
-  parts.beam(from, to, 0.5, DARK, 0.12);
-  for (const side of [-0.3, 0.3]) {
-    const [a, b] = [local(hopper.x - 0.6, hopper.z + side), local(hopper.x - 4.2, hopper.z + side)];
-    parts.beam({ x: a.x, y: from.y + 0.12, z: a.z }, { x: b.x, y: to.y + 0.12, z: b.z }, 0.05, YELLOW, 0.14);
-  }
-  for (const t of [0.35, 0.85]) {
-    const p = { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t };
-    const top = from.y + (to.y - from.y) * t;
-    const ground = terrainHeight(p.x, p.z);
-    for (const side of [-0.3, 0.3]) {
-      parts.box(0.1, top - ground, 0.1, STEEL, { x: p.x + side * sin, y: (top + ground) / 2, z: p.z + side * cos });
-    }
-  }
+  const model = building('sandfeeder');
+  model?.add(parts, { x: h.x, y: hy, z: h.z, ry: pit.rotation + Math.PI }, ['hopper', 'belt']);
   const cone = local(hopper.x - 4.8, hopper.z);
   const cy = terrainHeight(cone.x, cone.z);
   parts.add(new THREE.ConeGeometry(1.9, 1.9, 10), SAND, { x: cone.x, y: cy + 0.9, z: cone.z });
@@ -104,14 +80,11 @@ export function* sandPitSlices(group, obstacles) {
       const p = { x: a.x + ((b.x - a.x) * k) / count, z: a.z + ((b.z - a.z) * k) / count };
       return { ...p, y: terrainHeight(p.x, p.z) };
     };
-    for (let k = 0; k <= count; k++) {
-      const p = point(k);
-      parts.box(0.14, 1.0, 0.14, OLD_WOOD, { x: p.x, y: p.y + 0.45, z: p.z });
-      if (k === count) continue;
-      const q = point(k + 1);
-      for (const up of [0.55, 0.9]) {
-        parts.beam({ x: p.x, y: p.y + up, z: p.z }, { x: q.x, y: q.y + up, z: q.z }, 0.07, TIMBER, 0.12);
-      }
+    // A post stands where each length of rail begins; the next side has the one at its end.
+    for (let k = 0; k < count; k++) {
+      const [p, q] = [point(k), point(k + 1)];
+      model?.add(parts, { ...p, ry: k * 2.1 }, ['post']);
+      for (const up of [0.52, 0.84]) model?.addIn(parts, between(p, q, up), ['rail']);
     }
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.2 });
   });

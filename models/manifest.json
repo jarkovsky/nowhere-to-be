@@ -5429,6 +5429,25 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "sandfeeder": {
+      "kind": "prop",
+      "source": "c80e4cf3b267e027",
+      "file": "8fca184ea0027261",
+      "blender": "5.2.1",
+      "bytes": 169564,
+      "triangles": 2772,
+      "far": 368,
+      "nodes": [
+        { "name": "belt", "parent": null, "triangles": 1980 },
+        { "name": "far.belt", "parent": null, "triangles": 212 },
+        { "name": "far.hopper", "parent": null, "triangles": 136 },
+        { "name": "far.post", "parent": null, "triangles": 12 },
+        { "name": "far.rail", "parent": null, "triangles": 8 },
+        { "name": "hopper", "parent": null, "triangles": 712 },
+        { "name": "post", "parent": null, "triangles": 60 },
+        { "name": "rail", "parent": null, "triangles": 20 }
+      ]
+    },
     "schoolhouse": {
       "kind": "landmark",
       "source": "f2ab1195afde1277",
