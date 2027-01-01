@@ -54,7 +54,7 @@ export const MARMOTS = [
 export const LYNX = { x: 1040, z: 1029, seed: 4, size: [3.4, 2.2, 3] };
 
 /** The seals' skerry in the Lofoten bay, a little way out from the beach to the right of the quay. */
-export const SEALS = { ...LOFOTEN.place(95, 45), seed: 2, size: [7.4, 1.7, 6.4], top: 0.95 };
+export const SEALS = { ...LOFOTEN.place(95, 45), seed: 2, size: [9.6, 1.7, 8.3], top: 0.95 };
 
 /** The height a boulder stands at: sunk into the ground on its downhill side, so that nothing of it hangs in the air. */
 export function rockBase({ x, z, size }) {

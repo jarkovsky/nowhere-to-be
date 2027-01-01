@@ -48,7 +48,7 @@ import { dumpTruck, excavator, grader, roller, skidSteer } from '../world/landma
 import { workMachine } from '../world/landmarks/workmodels.js';
 import { buildTractor } from '../world/mudhole.js';
 import { buildStuckLorry } from '../world/stucklorry.js';
-import { eagle, fish } from '../world/wildlife.js';
+import { createEagle } from '../world/soaring.js';
 import { CRITTER_MODELS } from '../world/critterparts.js';
 import {
   birchGeometry,
@@ -542,8 +542,7 @@ export const MODELS = [
   },
   { id: 'discover.skidder', name: 'Skidder', group: 'Places to discover', create: () => facingBack(skidderModel()) },
   ...[
-    ['eagle', 'Eagle', () => turned(eagle())],
-    ['fish', 'Fish', () => turned(fish())],
+    ['eagle', 'Sea eagle', () => turned(createEagle(true).root)],
     ...CRITTER_MODELS.map(([id, name, create]) => [id, name, () => turned(create())]),
   ].map(([id, name, create]) => ({ id: `animal.${id}`, name, group: 'Animals', create })),
   ...[

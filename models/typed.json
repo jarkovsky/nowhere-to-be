@@ -16,22 +16,17 @@
     "src/world/arrivals.js": 2,
     "src/world/cargo.js": 11,
     "src/world/chainferry.js": 18,
-    "src/world/critterparts.js": 154,
-    "src/world/critters.js": 30,
     "src/world/fences.js": 1,
     "src/world/fencewood.js": 3,
     "src/world/ferry.js": 13,
-    "src/world/forestcritters.js": 62,
-    "src/world/gorgecritters.js": 68,
+    "src/world/gorgecritters.js": 12,
     "src/world/icebreaker.js": 9,
     "src/world/islandferry.js": 10,
     "src/world/landmarks/alpinehut.js": 8,
-    "src/world/landmarks/alpinewild.js": 18,
-    "src/world/landmarks/arcticwild.js": 27,
+    "src/world/landmarks/arcticwild.js": 2,
     "src/world/landmarks/baseanswer.js": 1,
     "src/world/landmarks/beachcamp.js": 82,
     "src/world/landmarks/beachlight.js": 45,
-    "src/world/landmarks/beachwild.js": 48,
     "src/world/landmarks/boats.js": 18,
     "src/world/landmarks/bridge.js": 24,
     "src/world/landmarks/bridgekit.js": 59,
@@ -62,7 +57,7 @@
     "src/world/landmarks/newtownstation.js": 38,
     "src/world/landmarks/newtownwalls.js": 11,
     "src/world/landmarks/northwoods-bus.js": 62,
-    "src/world/landmarks/northwoods-places.js": 133,
+    "src/world/landmarks/northwoods-places.js": 128,
     "src/world/landmarks/parkedcars.js": 3,
     "src/world/landmarks/port.js": 39,
     "src/world/landmarks/porthouses.js": 3,
@@ -96,7 +91,7 @@
     "src/world/secrets.js": 16,
     "src/world/ships.js": 5,
     "src/world/trailers.js": 13,
-    "src/world/wildlife.js": 22,
+    "src/world/wildlife.js": 3,
     "src/vehicles/car.js": 65,
     "src/vehicles/outings.js": 6,
     "src/vehicles/traffic.js": 25,
@@ -148,10 +143,6 @@
       "shapes": 12,
       "why": "the strip of new tarmac is land; the cones, the signs and the crew are things"
     },
-    "src/world/landmarks/critterhomes.js": {
-      "shapes": 7,
-      "why": "the rocks and the trees are land; the nest on its pole and the lodge are things"
-    },
     "src/world/landmarks/depot.js": {
       "shapes": 10,
       "why": "the painted bays are land; the rest is things"
@@ -173,7 +164,7 @@
       "why": "the road is land; the fence and what stands by it are things"
     },
     "src/world/landmarks/fields.js": {
-      "shapes": 39,
+      "shapes": 33,
       "why": "the crops and the furrows are land; the cottage, the shed and the machines are things"
     },
     "src/world/landmarks/fjord.js": {
@@ -185,7 +176,7 @@
       "why": "the water is land; the dam is a thing"
     },
     "src/world/landmarks/footfields.js": {
-      "shapes": 14,
+      "shapes": 13,
       "why": "the crops are land; the machines are things"
     },
     "src/world/landmarks/footline.js": {
@@ -281,7 +272,7 @@
       "why": "what grows is land; what stands is things"
     },
     "src/world/landmarks/oldtunnel.js": {
-      "shapes": 85,
+      "shapes": 83,
       "why": "the mound over the cutting is land; the linings, portals and props are things"
     },
     "src/world/landmarks/orchard.js": {
@@ -479,7 +470,8 @@
   },
   "tool": {
     "src/dev/": "the object viewer, the geometry checks and the other tools for working on the game",
-    "src/vehicles/census.js": "run only as the game is built (scripts/world.mjs): it makes what the game makes of vehicles as it starts, to hear which models that asks for, and draws nothing"
+    "src/vehicles/census.js": "run only as the game is built (scripts/world.mjs): it makes what the game makes of vehicles as it starts, to hear which models that asks for, and draws nothing",
+    "src/world/wildcensus.js": "run only as the game is built (scripts/world.mjs): it makes the wild animals, to hear which models each kind asks for, and draws nothing"
   },
   "copies": {
     "src/core/camera.js": {
