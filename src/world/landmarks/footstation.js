@@ -7,8 +7,10 @@ import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS } from '../layout.js';
 import { footRailLevel, terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
+import { POSES, lookFrom } from '../people.js';
 import { createPosedMesh } from '../posed.js';
 import { createSteamTrain } from '../../vehicles/steamtrain.js';
+import { STANDING, createCrowd, turnsOf } from './crowd.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import { litAtNight } from './house.js';
@@ -176,36 +178,79 @@ function water(parts, obstacles) {
 /** The part of the line the engine's water filler stops at: beside the crane. */
 const STOP_FILLER = station.to - 8 - 3.8 + 1.9;
 
+/**
+ * Those waiting for the train: where each stands along the platform, how they are dressed (see
+ * lookFrom in ../people.js) and how they stand (the turns of a crowd's limbs, see crowd.js).
+ */
 const PEOPLE = [
-  { s: PLATFORM.from + 24.5, offset: 2.5, coat: '#a2402e', scale: 1 },
-  { s: PLATFORM.from + 25.7, offset: 2.6, coat: '#d0a43a', scale: 0.62 },
-  { s: PLATFORM.from + 38, offset: 3.3, coat: '#3f6e4a', scale: 1 },
-  { s: PLATFORM.from + 47, offset: 2.4, coat: '#4c6c9c', scale: 0.96 },
-  { s: PLATFORM.from + 58, offset: 3.0, coat: '#8a5a7c', scale: 1 },
+  {
+    s: PLATFORM.from + 24.5,
+    offset: 2.5,
+    look: {
+      build: 'woman',
+      jacket: '#a2402e',
+      trousers: '#34322e',
+      skirt: true,
+      legs: '#4a4038',
+      headgear: 'none',
+      hairstyle: 'bun',
+    },
+    // Her hands are folded before her.
+    stance: {
+      ...STANDING,
+      armL: { rx: -0.16, rz: -0.06 },
+      foreL: { rx: -0.78, rz: 0.52 },
+      armR: { rx: -0.16, rz: 0.06 },
+      foreR: { rx: -0.78, rz: -0.52 },
+    },
+  },
+  {
+    s: PLATFORM.from + 25.7,
+    offset: 2.6,
+    look: {
+      build: 'youngster',
+      jacket: '#d0a43a',
+      trousers: '#34322e',
+      headgear: 'beanie',
+      hat: '#a2402e',
+      rucksack: '#4c6c9c',
+    },
+    stance: STANDING,
+  },
+  {
+    s: PLATFORM.from + 38,
+    offset: 3.3,
+    look: { jacket: '#3f6e4a', trousers: '#34322e', hat: '#4a4038', beard: true, hair: '#9c9993' },
+    stance: turnsOf(POSES.hips),
+  },
+  {
+    s: PLATFORM.from + 47,
+    offset: 2.4,
+    look: {
+      build: 'woman',
+      jacket: '#4c6c9c',
+      trousers: '#4a4f58',
+      headgear: 'none',
+      hairstyle: 'long',
+      rucksack: '#8a5a3c',
+    },
+    // Her thumbs are in the straps of her rucksack.
+    stance: {
+      ...STANDING,
+      armL: { rx: -0.25, rz: -0.1 },
+      foreL: { rx: -2.2, rz: 0.25 },
+      armR: { rx: -0.25, rz: 0.1 },
+      foreR: { rx: -2.2, rz: -0.25 },
+    },
+  },
+  {
+    s: PLATFORM.from + 58,
+    offset: 3.0,
+    look: { jacket: '#8a5a7c', shirt: true, waistcoat: '#4a4038', trousers: '#34322e', hat: '#d9c08a' },
+    // He shades his eyes and looks down the line.
+    stance: turnsOf(POSES.gaze),
+  },
 ];
-
-function person(parts, spot, { coat, scale }, facing) {
-  const place = { x: spot.x, y: spot.y, z: spot.z, ry: facing, sx: scale, sy: scale, sz: scale };
-  for (const x of [-0.1, 0.1]) parts.box(0.14, 0.75, 0.17, '#34322e', { ...place, ...shift(place, x, 0.375, 0) });
-  parts.box(0.42, 0.62, 0.26, coat, { ...place, ...shift(place, 0, 1.06, 0) });
-  for (const x of [-0.25, 0.25]) parts.box(0.1, 0.55, 0.13, coat, { ...place, ...shift(place, x, 1.04, 0) });
-}
-
-/** `place` moved by (x, y, z) in its own frame, scaled. */
-function shift({ x, y, z, ry, sx }, dx, dy, dz) {
-  return {
-    x: x + (dx * Math.cos(ry) + dz * Math.sin(ry)) * sx,
-    y: y + dy * sx,
-    z: z + (-dx * Math.sin(ry) + dz * Math.cos(ry)) * sx,
-  };
-}
-
-function head(color) {
-  const parts = new PartsBuilder();
-  parts.box(0.25, 0.26, 0.25, '#e0b08a', { y: 0 });
-  parts.box(0.29, 0.12, 0.29, color, { y: 0.15 });
-  return parts.geometry();
-}
 
 function signalArm() {
   const parts = new PartsBuilder();
@@ -248,10 +293,14 @@ export function* footStationSlices(group, obstacles) {
   const across = railway.at(PLATFORM.from);
   const facing = Math.atan2(-across.dz * -SIDE, across.dx * -SIDE);
   const spots = PEOPLE.map(p => ({ ...onPlatform(p.s, p.offset), ...p }));
-  for (const spot of spots) person(parts, spot, spot, facing);
+  const middle = onPlatform((PLATFORM.from + PLATFORM.to) / 2, 2.8);
+  const crowd = createCrowd(
+    spots.map(spot => lookFrom(spot.look)),
+    { reach: { ...middle, y: middle.y + 1, radius: (PLATFORM.to - PLATFORM.from) / 2 + 3 } },
+  );
+  group.add(crowd.mesh);
   yield 'people';
-  const pieces = [signalArm(), ...spots.map(spot => head(spot.coat))];
-  const posed = createPosedMesh(pieces);
+  const posed = createPosedMesh([signalArm()]);
   group.add(posed.mesh);
   posed.mesh.castShadow = true;
   yield 'posed';
@@ -261,32 +310,32 @@ export function* footStationSlices(group, obstacles) {
   const looks = spots.map(() => 0);
   const matrix = new THREE.Matrix4();
   const turn = new THREE.Matrix4();
-  function place(clear, dt, target) {
+  function place(clear, dt, target, eye = null) {
     arm += Math.max(-1.2 * dt, Math.min(1.2 * dt, (clear ? -0.7 : 0) - arm));
     posed.place(0, turn.makeRotationZ(arm).premultiply(hinge));
+    posed.flush();
     spots.forEach((spot, i) => {
-      const bodyFacing = facing;
-      const want = Math.atan2(target.x - spot.x, target.z - spot.z) - bodyFacing;
+      const want = Math.atan2(target.x - spot.x, target.z - spot.z) - facing;
       const wrapped = Math.atan2(Math.sin(want), Math.cos(want));
+      // A head turns as far as it can: the shoulders do the rest of it.
       const goal = Math.max(-1.1, Math.min(1.1, wrapped));
       looks[i] += (goal - looks[i]) * Math.min(1, dt * 2.5);
-      matrix
-        .makeRotationY(bodyFacing + looks[i])
-        .setPosition(spot.x, spot.y + 1.5 * spot.scale, spot.z)
-        .scale(new THREE.Vector3(spot.scale, spot.scale, spot.scale));
-      posed.place(i + 1, matrix);
+      matrix.makeRotationY(facing + looks[i] * 0.3).setPosition(spot.x, spot.y, spot.z);
+      crowd.put(i, matrix, () => ({ ...spot.stance, head: { ry: looks[i] * 0.7 } }), eye);
     });
-    posed.flush();
+    crowd.flush();
   }
   place(false, 1, railway.at(PLATFORM.from - 80));
+  crowd.settle();
   return {
     /** The train's front, as a point on the line, and whether the signal is off. */
-    update(dt, _night, train) {
+    /** `eye` is where the player is ({ x, z }): people far from there are their far shapes. */
+    update(dt, _night, train, eye = null) {
       const state = train.getState();
       const front = railway.at(state.front);
       const near = train.distanceTo(spots[0]) < 170;
       const target = near ? front : railway.at(PLATFORM.from - 90);
-      place(train.signalClear(), dt, target);
+      place(train.signalClear(), dt, target, eye);
     },
   };
 }

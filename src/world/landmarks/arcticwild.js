@@ -5,91 +5,46 @@
 import * as THREE from 'three';
 import { createRandom } from '../../core/math.js';
 import { FROZENSEA } from '../layout.js';
-import { ANIMAL_BEVEL, PartsBuilder, vertexColorMaterial } from '../build.js';
+import { PartsBuilder } from '../build.js';
+import { createCreatures } from '../creatures.js';
 import { TOP } from '../seaice.js';
 import { createFlock } from './alpinewild.js';
 
-const SEAL = '#8b929a';
-const SEAL_PALE = '#c3c8cb';
-const HIDE = '#8d6550';
-const HIDE_PALE = '#a87c62';
-const DARK = '#2c2d30';
-
-const parts = () => new PartsBuilder({ bevel: ANIMAL_BEVEL });
-
-/** A seal lying on its belly, facing +X, but for its head; its neck is at (0.55, 0.3). */
-const sealBody = () =>
-  parts()
-    .add(new THREE.IcosahedronGeometry(0.5, 1), SEAL, { y: 0.27, sx: 1.7, sy: 0.56, sz: 0.74 })
-    .add(new THREE.IcosahedronGeometry(0.42, 1), SEAL_PALE, { x: 0.08, y: 0.18, sx: 1.6, sy: 0.4, sz: 0.76 })
-    .box(0.5, 0.07, 0.16, SEAL, { x: -1, y: 0.14, z: 0.1, ry: 0.3 })
-    .box(0.5, 0.07, 0.16, SEAL, { x: -1, y: 0.14, z: -0.1, ry: -0.3 })
-    .box(0.18, 0.06, 0.36, SEAL, { x: 0.36, y: 0.08, z: 0.42, ry: 0.5 })
-    .box(0.18, 0.06, 0.36, SEAL, { x: 0.36, y: 0.08, z: -0.42, ry: -0.5 })
-    .geometry();
-
-const sealHead = () =>
-  parts()
-    .add(new THREE.IcosahedronGeometry(0.24, 1), SEAL, { x: 0.2, y: 0.06, sx: 1.3, sy: 0.9, sz: 0.9 })
-    .box(0.16, 0.13, 0.18, SEAL_PALE, { x: 0.45, y: 0 })
-    .box(0.05, 0.05, 0.07, DARK, { x: 0.53, y: 0.04 })
-    .box(0.05, 0.06, 0.32, DARK, { x: 0.36, y: 0.12 })
-    .geometry();
-
-/** A walrus lying, facing +X, but for its head; its neck is at (1, 0.75). */
-const walrusBody = () =>
-  parts()
-    .add(new THREE.IcosahedronGeometry(1, 1), HIDE, { y: 0.6, sx: 1.55, sy: 0.64, sz: 0.86 })
-    .add(new THREE.IcosahedronGeometry(0.8, 1), HIDE_PALE, { x: 0.55, y: 0.7, sx: 1, sy: 0.78, sz: 0.86 })
-    .box(0.7, 0.12, 0.4, HIDE_PALE, { x: -1.65, y: 0.16, z: 0.2, ry: 0.3 })
-    .box(0.7, 0.12, 0.4, HIDE_PALE, { x: -1.65, y: 0.16, z: -0.2, ry: -0.3 })
-    .box(0.36, 0.12, 0.7, HIDE_PALE, { x: 0.8, y: 0.12, z: 0.86, ry: 0.5 })
-    .box(0.36, 0.12, 0.7, HIDE_PALE, { x: 0.8, y: 0.12, z: -0.86, ry: -0.5 })
-    .geometry();
-
-const walrusHead = () =>
-  parts()
-    .add(new THREE.IcosahedronGeometry(0.4, 1), HIDE, { x: 0.25, y: 0.1 })
-    .box(0.26, 0.3, 0.44, '#c4a08a', { x: 0.58, y: -0.02 })
-    .box(0.08, 0.6, 0.08, '#efe6cf', { x: 0.64, y: -0.36, z: 0.13, rz: 0.14 })
-    .box(0.08, 0.6, 0.08, '#efe6cf', { x: 0.64, y: -0.36, z: -0.13, rz: 0.14 })
-    .box(0.05, 0.07, 0.5, DARK, { x: 0.46, y: 0.24 })
-    .geometry();
+/** A ringed seal: smaller and darker than the grey seal whose model it is (models/greyseal.py), with pale rings for its blotches. */
+const RINGED = {
+  size: 0.72,
+  paints: [
+    ['#8f9190', '#7d8388'],
+    ['#73767a', '#5b6066'],
+    ['#55575a', '#a9afb2'],
+    ['#cdc8bb', '#c9cccb'],
+  ],
+};
 
 /**
- * Animals that lie where they are, their bodies in one mesh and their heads in another: `lying` is
- * [{ x, z, heading, scale }], `neck` where a head is joined on, and `up` how far it is raised to look about.
+ * Animals that lie where they are, `lying` being [{ x, z, heading, scale }]: now and then each lifts its head by `up`, looks
+ * about and lays it down again.
  */
-function createLying(group, name, body, head, lying, neck, up) {
-  const meshes = [body, head].map(geometry => {
-    const mesh = new THREE.InstancedMesh(geometry, vertexColorMaterial, lying.length);
-    mesh.name = name;
-    mesh.castShadow = true;
-    group.add(mesh);
-    return mesh;
-  });
-  const root = new THREE.Object3D();
-  const joint = new THREE.Object3D();
-  joint.rotation.order = 'YZX';
-  joint.position.set(...neck, 0);
-  root.add(joint);
+function createLying(group, name, lying, { up, size = 1, paints = null, down = 0 }) {
+  const middle = { x: 0, y: TOP, z: 0 };
+  for (const { x, z } of lying) {
+    middle.x += x / lying.length;
+    middle.z += z / lying.length;
+  }
+  const reach = Math.max(...lying.map(({ x, z }) => Math.hypot(x - middle.x, z - middle.z))) + 4;
+  const creatures = createCreatures(group, name, lying.length, { middle, reach, look: { paints } });
+  creatures.show(true);
+  lying.forEach(({ x, z, heading, scale }, i) => creatures.put(i, { x, y: TOP, z, yaw: heading, size: scale * size }));
   const place = time => {
-    lying.forEach((animal, i) => {
-      root.position.set(animal.x, TOP, animal.z);
-      root.rotation.y = animal.heading;
-      root.scale.setScalar(animal.scale);
-      // Now and then it lifts its head, looks one way and the other, and lays it down again.
+    creatures.all.forEach(({ head, tail }, i) => {
       const t = (time * 0.055 + i * 0.391) % 1;
       const raised = t < 0.4 ? Math.sin((t / 0.4) * Math.PI) ** 0.6 : 0;
-      joint.rotation.set(0, raised * 0.7 * Math.sin(t * 24 + i), up * raised - 0.12);
-      root.updateMatrixWorld(true);
-      meshes[0].setMatrixAt(i, root.matrixWorld);
-      meshes[1].setMatrixAt(i, joint.matrixWorld);
+      head.turn.set(0, raised * 0.7 * Math.sin(t * 24 + i), up * raised - down);
+      tail.turn.y = 0.16 * raised * Math.sin(t * 31 + i);
     });
-    for (const mesh of meshes) mesh.instanceMatrix.needsUpdate = true;
+    creatures.pose();
   };
   place(0);
-  for (const mesh of meshes) mesh.computeBoundingSphere();
   return place;
 }
 
@@ -117,7 +72,7 @@ export function* arcticWildSlices(group) {
   );
   group.add(holes.mesh({ castShadow: false }));
   yield 'seals';
-  const moveSeals = createLying(group, 'arctic-seals', sealBody(), sealHead(), lying, [0.6, 0.3], 0.75);
+  const moveSeals = createLying(group, 'greyseal', lying, { ...RINGED, up: 0.5, down: 0.22 });
   yield 'seals';
   // The walruses close together, all ways round.
   const heap = Array.from({ length: walrus.count }, (_, k) => {
@@ -130,7 +85,7 @@ export function* arcticWildSlices(group) {
       scale: 0.85 + random() * 0.3,
     };
   });
-  const moveWalrus = createLying(group, 'arctic-walrus', walrusBody(), walrusHead(), heap, [1.05, 0.8], 0.45);
+  const moveWalrus = createLying(group, 'walrus', heap, { up: 0.42, down: 0.1 });
   yield 'walrus';
 
   const spot = () => {

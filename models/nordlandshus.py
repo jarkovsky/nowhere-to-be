@@ -11,7 +11,8 @@
 #   and no more: wide stretches of plain wall
 #   over the door of the next house a narrow sloping board on two brackets, and a lamp beside it
 # What is not Nusfjord's: the footing of field stones (theirs stand in the grass on what cannot be seen), and the door
-# in the long side, which the next house has in its gable up a flight of steps. The back is on no photograph.
+# in the long side, which the next house has in its gable up a flight of steps. The back is on no photograph. The kick
+# sledge that stands by the door in the snow is a model of its own (kicksledge.py).
 #
 #   walls            the boards, which are white: the game paints them the colour of each house
 #   roof             the sheets, white too, and painted as well: dark on most, red on one
@@ -37,7 +38,6 @@ ROOF = ['#ffffff', '#f4f4f4', '#ececec']
 TRIM, DOOR, IRON = '#9aa39a', '#6f7f78', '#3a3632'
 FIELD = ['#b5aa97', '#c4b79e', '#a59985', '#b09f87', '#bdb3a1', '#978a78']
 BRICK = ['#8a5a48', '#7d5040', '#6b6460']
-SLED = ['#8a6a49', '#3a3632']
 
 
 def gable(u):
@@ -79,6 +79,8 @@ window(back, 2.2, LOW, 0.8, 1.1, DARK)
 window(left, 0.95, LOW, 0.8, 1.1, PANES[3])
 window(left, -0.5, HIGH, 0.7, 0.9, DARK)
 window(right, 0.0, HIGH, 0.7, 0.9, PANES[1])
+window(right, -1.3, LOW, 0.8, 1.1, PANES[0])
+window(right, 1.3, LOW, 0.8, 1.1, DARK)
 ENTRY = -1.7
 sash(house, front, ENTRY, FLOOR + 1.0, 0.9, 1.96, DOOR, TRIM, bars=(0, 0), casing=0.1)
 for u in (ENTRY - 0.15, ENTRY + 0.15):
@@ -120,26 +122,13 @@ foot = [(-W / 2 - 0.02, D / 2 + 0.02), (W / 2 + 0.02, D / 2 + 0.02), (W / 2 + 0.
 LAID = []
 stone_foot(house, foot, FLOOR - 0.005, [0.5], FIELD, salt=9, size=1.0, pairs=0.25, laid=LAID)
 
-# --- A kick sledge leant against the wall by the door: two long runners, a seat on two uprights, a bar to hold ---------
-SX = -3.05
-for side in (-1, 1):
-    house.beam((SX + side * 0.2, 0.02, D / 2 + 0.25), (SX + side * 0.2, 0.05, D / 2 + 1.95), 0.03, 0.03, SLED[1])
-    # The uprights stand inside the runners, no face of one in the plane of another's.
-    house.beam((SX + side * 0.15, 0.03, D / 2 + 0.55), (SX + side * 0.15, 0.92, D / 2 + 0.42), 0.035, 0.04, SLED[0], up=(1, 0, 0))
-    house.beam((SX + side * 0.11, 0.03, D / 2 + 0.8), (SX + side * 0.11, 0.42, D / 2 + 0.76), 0.03, 0.03, SLED[0], up=(1, 0, 0))
-house.box((SX - 0.22, 0.4, D / 2 + 0.47), (SX + 0.22, 0.435, D / 2 + 0.78), SLED[0], soft=True)
-house.beam((SX - 0.25, 0.9, D / 2 + 0.42), (SX + 0.25, 0.9, D / 2 + 0.42), 0.035, 0.035, SLED[0])
-# Its feet: a cross bar under the uprights, which the runners are fixed to.
-house.beam((SX - 0.21, 0.045, D / 2 + 0.56), (SX + 0.21, 0.045, D / 2 + 0.56), 0.04, 0.025, SLED[1])
-
 body = house.node('house')
 bake_shade([painted, sheets, body], reach=1.0, darkest=0.5)
 for node in (painted, body):
     darken_low(node, 0.3, 1.6, 0.08)
 
 # --- From far away: the walls with the shade under their eaves, the roof, the footing, the chimney and its flue, the
-# door, the board over it and the two steps, each surface in the colour the house shows there. The sledge is too thin
-# to be seen from there -----------------------------------------------------------------------------------------------
+# door, the board over it and the two steps, each surface in the colour the house shows there ----------------------------
 simple = House()
 simple.gabled(W + 0.06, D + 0.06, FLOOR - 0.02, EAVE, RIDGE, PAINT[1], {}, axis='x', levels=(EAVE - 0.7, EAVE - 0.35))
 plain = far_node(simple, 'far.walls')

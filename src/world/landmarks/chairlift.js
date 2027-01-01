@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { damp } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
-import { PartsBuilder, smoothColorMaterial, vertexColorMaterial } from '../build.js';
+import { PartsBuilder, smoothColorMaterial } from '../build.js';
+import { FAR, farFigure, figure, lookFrom, measuresOf, sitting } from '../people.js';
 import { building } from './homes.js';
 import { createRig, pose } from './rig.js';
 import { LIFT } from '../alpine.js';
@@ -50,24 +51,38 @@ function alone(name, node) {
   return parts.geometry();
 }
 
-/** A skier sitting on a chair, round its grip as the chair is, on its left or right seat, in a jacket of `jacket`. */
-function riderGeometry(jacket, hat) {
-  const parts = new PartsBuilder({ bevel: 0.03 });
-  const seat = -LIFT.drop;
-  parts.box(0.36, 0.5, 0.26, jacket, { y: seat + 0.33, z: -0.18, rx: -0.1 });
-  parts.box(0.22, 0.22, 0.22, '#e0b48e', { y: seat + 0.7, z: -0.14 });
-  parts.box(0.24, 0.1, 0.24, hat, { y: seat + 0.84, z: -0.14 });
-  parts.add(new THREE.IcosahedronGeometry(0.06, 0), hat, { y: seat + 0.93, z: -0.14 });
-  parts.box(0.22, 0.07, 0.04, '#3a3f4a', { y: seat + 0.72, z: -0.02 });
-  for (const side of [-1, 1]) {
-    parts.box(0.13, 0.13, 0.42, '#3a3f4a', { x: side * 0.1, y: seat + 0.1, z: 0.1 });
-    parts.box(0.12, 0.45, 0.13, '#3a3f4a', { x: side * 0.1, y: seat - 0.15, z: 0.3 });
-    parts.box(0.14, 0.12, 0.26, '#2a2a2c', { x: side * 0.1, y: seat - 0.38, z: 0.36 });
-    parts.box(0.08, 0.025, 1.5, '#c4402f', { x: side * 0.12, y: seat - 0.45, z: 0.38, rx: -0.15 });
-    parts.box(0.1, 0.38, 0.1, jacket, { x: side * 0.22, y: seat + 0.38, z: -0.1, rx: -0.6 });
-    parts.beam({ x: side * 0.24, y: seat + 0.2, z: 0.12 }, { x: side * 0.3, y: seat - 0.6, z: 0.2 }, 0.025, '#9aa0a6');
-  }
-  return parts.geometry();
+/** How high a seat the skiers sit as on: their thighs level, their shins hanging. */
+const SEAT = 0.45;
+
+/**
+ * A skier sitting on a chair, round its grip as the chair is, dressed as `look` says (see lookFrom
+ * in ../people.js): skis on the boots, the poles across the lap. Returns the skier whole and the
+ * same from far off, a few blocks and the skis.
+ */
+function riderGeometries(look) {
+  // The hips are over the middle of the seat, whose top is this far under the grip.
+  const sat = new THREE.Matrix4().makeTranslation(0, -LIFT.drop + 0.045 - SEAT, -0.16);
+  const measures = measuresOf(look.build);
+  if (!measures) return null;
+  // The boots hang this far out before the seat and this far under it.
+  const [out, under] = [measures.hip - measures.knee - 0.16, -LIFT.drop + 0.045 - SEAT];
+  const gear = whole => {
+    const parts = new PartsBuilder({ bevel: whole ? 0.01 : 0 });
+    for (const side of [-1, 1]) {
+      parts.box(0.08, 0.025, 1.5, '#c4402f', { x: side * measures.hips, y: under - 0.005, z: out + 0.3, rx: -0.12 });
+      if (!whole) continue;
+      parts.beam(
+        { x: side * 0.2, y: under + SEAT + 0.2, z: out - 0.2 },
+        { x: side * 0.3, y: under - 0.2, z: out + 0.1 },
+        0.025,
+        '#9aa0a6',
+      );
+    }
+    return parts;
+  };
+  const near = gear(true).add(figure(look, sitting(SEAT), { grounded: false }).geometry(), null, sat);
+  const far = gear(false).add(farFigure(look, sitting(SEAT), { grounded: false }).geometry(), null, sat);
+  return { near: near.geometry(), far: far.geometry() };
 }
 
 /**
@@ -168,16 +183,38 @@ export function* chairliftSlices(group, obstacles) {
   const SEATS = [3, 0, 1, 0, 2, 0, 3, 1, 0, 0, 2, 0, 1, 3, 0];
   const seats = Array.from({ length: count }, (_, i) => SEATS[i % SEATS.length]);
   yield 'chairs';
+  // Two skiers, one for each seat of a chair: each drawn as often as there are chairs with that seat taken,
+  // whole on the chairs near the player and as the far shape on the others.
   const riders = [
-    { geometry: riderGeometry('#c4402f', '#2f5d94'), seat: 1, offset: 0.33 },
-    { geometry: riderGeometry('#e0b23a', '#c4402f'), seat: 2, offset: -0.33 },
-  ].map(kind => {
+    {
+      look: lookFrom({ role: 'skier', jacket: '#c4402f', trousers: '#3a3f4a', hat: '#2f5d94', beard: true }),
+      seat: 1,
+      offset: 0.33,
+    },
+    {
+      look: lookFrom({
+        role: 'skier',
+        build: 'woman',
+        hairstyle: 'long',
+        jacket: '#e0b23a',
+        trousers: '#3a3f4a',
+        hat: '#c4402f',
+      }),
+      seat: 2,
+      offset: -0.33,
+    },
+  ].flatMap(kind => {
+    const made = riderGeometries(kind.look);
+    if (!made) return [];
     const on = seats.flatMap((mask, i) => (mask & kind.seat ? [i] : []));
-    const instanced = new THREE.InstancedMesh(kind.geometry, vertexColorMaterial, on.length);
-    instanced.name = 'chairlift-skiers';
-    instanced.castShadow = true;
-    group.add(instanced);
-    return { ...kind, on, mesh: instanced };
+    const drawn = geometry => {
+      const instanced = new THREE.InstancedMesh(geometry, smoothColorMaterial, on.length);
+      instanced.name = 'chairlift-skiers';
+      instanced.castShadow = true;
+      group.add(instanced);
+      return instanced;
+    };
+    return [{ ...kind, on, mesh: drawn(made.near), far: drawn(made.far), distant: on.map(() => false) }];
   });
   /** Whether each chair has its skiers on: they get on at the bottom by day, and off at the top. */
   const loaded = Array.from({ length: count }, (_, i) => loop.at(i * spacing).line === 'up' && seats[i] > 0);
@@ -205,7 +242,7 @@ export function* chairliftSlices(group, obstacles) {
     return { x: p.x, y, z: p.z, heading: Math.atan2(dx, dz), line: c.line };
   }
 
-  function place(boarding) {
+  function place(boarding, eye = null) {
     for (let i = 0; i < count; i++) {
       const c = chairAt(i);
       // On at the bottom by day, off at the top.
@@ -220,11 +257,18 @@ export function* chairliftSlices(group, obstacles) {
     chairs.instanceMatrix.needsUpdate = true;
     for (const kind of riders) {
       kind.on.forEach((i, k) => {
-        if (!loaded[i]) return kind.mesh.setMatrixAt(k, hidden);
+        kind.mesh.setMatrixAt(k, hidden);
+        kind.far.setMatrixAt(k, hidden);
+        if (!loaded[i]) return;
         seatShift.makeTranslation(kind.offset, 0, 0);
-        kind.mesh.setMatrixAt(k, matrix.multiplyMatrices(chairMatrices[i], seatShift));
+        matrix.multiplyMatrices(chairMatrices[i], seatShift);
+        // A skier goes over to the far shape a little further off than they come back from it.
+        const away = eye ? Math.hypot(matrix.elements[12] - eye.x, matrix.elements[14] - eye.z) : 0;
+        kind.distant[k] = away > FAR * (kind.distant[k] ? 0.96 : 1.04);
+        (kind.distant[k] ? kind.far : kind.mesh).setMatrixAt(k, matrix);
       });
       kind.mesh.instanceMatrix.needsUpdate = true;
+      kind.far.instanceMatrix.needsUpdate = true;
     }
     const angle = travelled / r;
     // Each a little above the cable, which runs round in the groove under its rim.
@@ -238,6 +282,11 @@ export function* chairliftSlices(group, obstacles) {
   for (const m of [chairs, ...riders.map(kind => kind.mesh)]) {
     m.computeBoundingSphere();
     m.computeBoundingBox();
+  }
+  // The far shapes are drawn wherever the whole skiers are.
+  for (const kind of riders) {
+    kind.far.boundingSphere = kind.mesh.boundingSphere.clone();
+    kind.far.boundingBox = kind.mesh.boundingBox.clone();
   }
 
   // The stations, from behind the wheel to where the chairs have climbed clear over the line,
@@ -271,14 +320,15 @@ export function* chairliftSlices(group, obstacles) {
     chairs: () => Array.from({ length: count }, (_, i) => chairAt(i)),
     /** How many skiers are on their way up. */
     riding: () => loaded.filter(Boolean).length,
-    update(dt, night) {
+    /** `eye` is where the player is ({ x, z }): skiers far from there are their far shapes. */
+    update(dt, night, eye = null) {
       // It runs by day, and on into the dusk until the last skier going up has got off.
       const boarding = night < 0.35;
       const running = night < 0.5 || loaded.some(Boolean);
       speed = damp(speed, running ? LIFT.speed : 0, 0.6, dt);
       if (speed < 0.01 && !running) speed = 0;
       travelled += speed * dt;
-      place(boarding);
+      place(boarding, eye);
     },
   };
 }

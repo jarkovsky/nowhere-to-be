@@ -19,7 +19,6 @@ import { addFooting } from './house.js';
 import { parkedFireEngine } from '../../vehicles/traffic.js';
 import { FIRE_STATION_BAY } from '../bases.js';
 import { createBaseAnswer } from './baseanswer.js';
-import { person } from './footfolk.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 import { villageHouse } from './villagehouses.js';
@@ -260,6 +259,8 @@ function surroundings(parts, yard, small, obstacles, frame) {
  */
 function panelDoor(parts) {
   const mesh = parts.mesh();
+  // Its corners move with its panels (see letGoOfShades in build.js).
+  mesh.geometry.userData.moves = true;
   const { position, normal } = mesh.geometry.attributes;
   // Where the models can't be had, it is lit by its faces and has no normals.
   const [stood, faced] = [Float32Array.from(position.array), normal && Float32Array.from(normal.array)];
@@ -429,19 +430,28 @@ export function buildVillage(scene, obstacles) {
       const [w, h, d] = BLUE_LAMP.size;
       return new THREE.BoxGeometry(w + 0.08, h + 0.08, d + 0.08).rotateY(spot.ry).translate(spot.x, spot.y, spot.z);
     });
-  const firefighter = () => ({
-    body: person({ jacket: FIREFIGHTER, trousers: FIREFIGHTER, hat: '#d8b13a', arms: 'left' }).mesh(),
-    jacket: FIREFIGHTER,
+  const firefighter = more => ({
+    look: { role: 'firefighter', jacket: FIREFIGHTER, trousers: FIREFIGHTER, hat: '#d8b13a', ...more },
   });
   // One comes out at the door on the right, clear of the way in, as the engine stops outside; another, by the
   // pole, comes over to it once it has stopped inside.
   const outside = createBaseAnswer(scene, {
     lenses: lenses(BLUE_LAMP),
-    person: { ...firefighter(), from: frame.at(6.4, 0.16, 0.5), to: frame.at(2.6, 0.1, 7), inside: true },
+    person: {
+      ...firefighter({ build: 'woman', hairstyle: 'bun' }),
+      from: frame.at(6.4, 0.16, 0.5),
+      to: frame.at(2.6, 0.1, 7),
+      inside: true,
+    },
   });
   const inside = createBaseAnswer(room, {
     lenses: lenses(INNER_LAMP),
-    person: { ...firefighter(), from: frame.at(-5.7, 0.09, -11.4), to: frame.at(-5.7, 0.09, -5.8), inside: false },
+    person: {
+      ...firefighter({ beard: true }),
+      from: frame.at(-5.7, 0.09, -11.4),
+      to: frame.at(-5.7, 0.09, -5.8),
+      inside: false,
+    },
   });
 
   // The station's own fire engine: in the yard, facing the road, or indoors in the first bay.
@@ -538,8 +548,8 @@ export function buildVillage(scene, obstacles) {
       lamp.emissiveIntensity = 0.9 * light;
       lit.emissiveIntensity = 0.42 * light;
       place();
-      outside.update(dt);
-      inside.update(dt);
+      outside.update(dt, player);
+      inside.update(dt, player);
     },
     /** A honk by the fire station sets off the engine's lights for a while, while it is there. */
     hearHorn(x, z) {

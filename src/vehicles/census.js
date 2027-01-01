@@ -20,8 +20,9 @@ import { DEFAULTS, VEHICLES } from '../core/journal.js';
 import { createCargoWorld } from '../world/cargo.js';
 import { createFerry } from '../world/ferry.js';
 import { createFireWorld } from '../world/fires.js';
+import { heardIn } from '../world/heard.js';
 import { waitsForPlay } from '../world/landmarks/index.js';
-import { hearModels, ifHere } from '../world/models.js';
+import { ifHere } from '../world/models.js';
 import { createMudHole } from '../world/mudhole.js';
 import { carPack, roadPack } from '../world/placepacks.js';
 import { createPumps } from '../world/pumps.js';
@@ -34,21 +35,6 @@ import { createFriends } from './friends.js';
 import { AIR_AMBULANCE, VALLEY_RESCUE, createHelicopter } from './helicopter.js';
 import { createPlanes } from './plane.js';
 import { ROADS, createTraffic, createVehicle } from './traffic.js';
-
-/** What `make()` asks for, by name, in order. Whoever was listening hears it too. */
-function heardIn(make) {
-  const names = new Set();
-  const before = hearModels((name, spared) => {
-    names.add(name);
-    before?.(name, spared);
-  });
-  try {
-    make();
-  } finally {
-    hearModels(before);
-  }
-  return [...names].sort();
-}
 
 const nothing = () => {};
 

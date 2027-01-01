@@ -290,19 +290,32 @@ test('nobody is in the sea who should not be: the people and everything they bro
 
 test('the animals live by the sea: waders keep ahead of the water and fly from a car, and the turtle is solid but never in the way for long', () => {
   const group = landmarks.places.beachwild.group;
-  const flocks = [];
-  group.traverse(o => o.isInstancedMesh && flocks.push(o));
-  const waders = flocks.find(o => o.count === 24);
+  // The waders are one mesh, a bird's corners after another's.
+  const waders = group.getObjectByName('sanderling').children[0];
+  const COUNT = 24;
   const camera = new THREE.PerspectiveCamera(60, 1.5, 1, 3000);
   camera.position.set(1400, 60, 1128);
   camera.lookAt(1486, 44, 1128);
   landmarks.show(camera);
-  const matrix = new THREE.Matrix4();
+  const box = new THREE.Box3();
+  const corner = new THREE.Vector3();
+  /** All of them as they stand, looked at once for each time they are moved. */
+  let stood = null;
+  /** Where the feet of the `i`th of them are. */
   const at = i => {
-    waders.getMatrixAt(i, matrix);
-    return new THREE.Vector3().setFromMatrixPosition(matrix);
+    stood ??= waders.userData.asItStands();
+    const { position } = stood.attributes;
+    const each = position.count / COUNT;
+    box.makeEmpty();
+    waders.updateWorldMatrix(true, false);
+    for (let k = i * each; k < (i + 1) * each; k++)
+      box.expandByPoint(corner.fromBufferAttribute(position, k).applyMatrix4(waders.matrixWorld));
+    return box.getCenter(new THREE.Vector3()).setY(box.min.y);
   };
-  const update = player => landmarks.update(1 / 30, 0, { player });
+  const update = player => {
+    landmarks.update(1 / 30, 0, { player });
+    stood = null;
+  };
   for (let i = 0; i < 30 * 40; i++) {
     update({ x: 1400, z: 1128, speed: 0 });
     if (i < 300) continue;
@@ -329,6 +342,7 @@ test('nothing that moves is ever missing or still while it is in view', () => {
   const camera = new THREE.PerspectiveCamera(50, 1.44, 0.5, 1900);
   const matrix = new THREE.Matrix4();
   const part = new THREE.Sphere();
+  const corner = new THREE.Vector3();
   const look = (at, to) => {
     camera.position.set(at.x, terrainHeight(at.x, at.z) + 5, at.z);
     camera.lookAt(to.x, SEA.level + 2, to.z);
@@ -341,8 +355,23 @@ test('nothing that moves is ever missing or still while it is in view', () => {
     landmarks.update(0.2, 0, { player: { ...car, speed: 6, heading: 0 } });
     if (k % 4) continue;
     group.traverse(mesh => {
-      if (!mesh.isInstancedMesh || !mesh.visible) return;
-      leapt ||= mesh.count === 3;
+      if (!mesh.isMesh || !mesh.visible) return;
+      leapt ||= mesh.parent.name === 'dolphin';
+      if (!mesh.isInstancedMesh) {
+        // One whose pieces turn on each other: every corner of them.
+        const { boundingSphere } = mesh.geometry;
+        const { attributes } = mesh.userData.asItStands();
+        mesh.updateWorldMatrix(true, false);
+        for (let i = 0; i < attributes.position.count; i++) {
+          corner.fromBufferAttribute(attributes.position, i);
+          const own = corner.distanceTo(boundingSphere.center);
+          assert.ok(own < boundingSphere.radius, `${mesh.parent.name}: ${own} m of ${boundingSphere.radius}`);
+          corner.applyMatrix4(mesh.matrixWorld);
+          const off = Math.hypot(corner.x - sphere.center.x, corner.z - sphere.center.z);
+          assert.ok(off < sphere.radius && corner.y < sphere.top, `${mesh.parent.name}: ${off} m of ${sphere.radius}`);
+        }
+        return;
+      }
       mesh.geometry.boundingSphere ?? mesh.geometry.computeBoundingSphere();
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, matrix);
@@ -385,10 +414,14 @@ test('it is all cheap: few draw calls, seen no further than it can be made out, 
     place.group.traverse(o => {
       if (!o.isMesh) return;
       calls++;
-      const per = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      const { index, attributes, drawRange } = o.geometry;
+      // What it draws now: one with a far shape too holds both, and draws one of them.
+      const per = Math.min(index ? index.count : attributes.position.count, drawRange.count) / 3;
       triangles += per * (o.isInstancedMesh ? o.count : 1);
     });
   }
   assert.ok(calls <= 30, `${calls} meshes`);
-  assert.ok(triangles < 112500, `${Math.round(triangles)} triangles`);
+  // 112,500 without its people and animals. The animals come to 7,850 more as models than they did built of blocks, and the
+  // people to 4,776: each counts twice, near and in the far shape, of which only one is ever drawn.
+  assert.ok(triangles < 125150, `${Math.round(triangles)} triangles`);
 });

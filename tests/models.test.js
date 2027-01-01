@@ -51,6 +51,8 @@ const LONG = [
   ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
   ...['loghotel', 'mountainhut'],
   ...['craggate', 'cragkeep', 'cragpalace', 'damcrest'],
+  // The gables and the roofs of two halls, 20 and 25 m across.
+  ...['goodsshed', 'yardhall'],
 ];
 /** And what is a hundred metres and more: the container ship and the quay's gantry crane. */
 const GIANTS = ['boxship', 'portcrane'];
@@ -228,7 +230,10 @@ test('the file a page starts with, the far lands’ packs and those that come af
     Object.assign(kept, unpackModels(packModels(lands[id])));
   }
   for (const id in places) {
-    for (const name in places[id]) assert.ok(!(name in kept) && later[name].includes(id), name);
+    for (const name in places[id]) {
+      // One that a far land has too is in both their packs (see wildpacks.test.js).
+      assert.ok(!atStart.includes(name) && (elsewhere[name] || !(name in kept)) && later[name].includes(id), name);
+    }
     Object.assign(kept, unpackModels(packModels(places[id])));
   }
   // Those that only closed lands use are nowhere.
@@ -616,10 +621,13 @@ test("a model's shapes outlive whatever draws them", () => {
     ['normal', 0.005],
     ['color', 1e-5],
   ]) {
-    const short = block.geometry.attributes[name];
+    const { attributes, index } = block.geometry;
+    const short = attributes[name];
     assert.ok(short.data.array.byteLength <= before[name].array.byteLength * 0.7, name);
-    for (let i = 0; i < short.count; i++) {
-      for (const at of ['getX', 'getY', 'getZ']) assert.ok(Math.abs(short[at](i) - before[name][at](i)) < off, name);
+    // Corners that are the same are kept once.
+    for (let i = 0; i < index.count; i++) {
+      const k = index.getX(i);
+      for (const at of ['getX', 'getY', 'getZ']) assert.ok(Math.abs(short[at](k) - before[name][at](i)) < off, name);
     }
   }
   // And a builder can still be given the shape afterwards.

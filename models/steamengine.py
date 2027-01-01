@@ -13,6 +13,7 @@ from mathutils import Vector
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit.people.seated import at_the_wheel  # noqa: E402
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.rails import TREAD, arched, buffers, hook, lining, oval, rail_lamp, roof_sheet, small, spoked_wheel, treads  # noqa: E402
 
@@ -180,17 +181,9 @@ def cab(m):
 
 
 def driver(m):
-    """The driver leans at the window on the left, a hand on the regulator."""
-    x, y, z = -0.86, -1.72, FLOOR_UP + 0.05
-    body = lathe([(0, 0.0), (0.17, 0.0), (0.18, 0.7), (0.235, 1.0), (0.235, 1.32), (0.1, 1.46), (0, 1.46)], 8, OVERALL, axis=2)
-    for v in body.verts:
-        v.co.y *= 0.72
-    m.add('trim', move(body, (x, y, z)), 60)
-    m.add('trim', move(lathe([(0, 1.42), (0.075, 1.44), (0.115, 1.55), (0.11, 1.66), (0, 1.70)], 8, SKIN, axis=2), (x, y + 0.01, z)), 70)
-    m.add('trim', move(lathe([(0, 1.63), (0.125, 1.63), (0.14, 1.71), (0.1, 1.75), (0, 1.755)], 8, CAP, axis=2), (x, y - 0.005, z)), 50)
-    small(m, box((0.14, 0.09, 0.02), (x, y + 0.14, z + 1.645), CAP))
-    m.add('trim', pipe([(x + 0.2, y, z + 1.28), (x + 0.3, y + 0.16, z + 1.06), (x + 0.36, y + 0.42, z + 1.12)], 0.05, OVERALL, 6), 60)
-    m.add('trim', pipe([(x - 0.21, y, z + 1.28), (x - 0.31, y + 0.1, z + 1.34 - 0.24), (x - 0.4, y + 0.27, z + 1.32)], 0.05, OVERALL, 6), 60)
+    """The driver stands at the window on the left, one hand on its frame and the other on the
+    copper bar of the regulator: as far down as the window shows of them."""
+    at_the_wheel(m, (-0.82, -1.72, FLOOR_UP + 0.975), None, 'trim', hands=((-1.27, -1.345, 2.50), (-0.37, CAB_FRONT - 0.63, 2.085)), lean=0, top=OVERALL, skin=SKIN, hat='cap', hat_colour=CAP, hairstyle='cropped', plain=True, without=('hand.r',))
 
 
 def frames(m):

@@ -9,7 +9,8 @@ import { runToEnd } from '../../core/slices.js';
 import { createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, bevelledBox } from '../build.js';
-import { createRig, pose } from './rig.js';
+import { lookFrom } from '../people.js';
+import { createCrowd } from './crowd.js';
 import { ICEFALL } from '../alpine.js';
 
 const ICE = '#cfe2f1';
@@ -158,46 +159,28 @@ function stream(parts) {
   }
 }
 
-/** A climber's parts, each round its own joint: crampons on the boots, an axe in each hand, a helmet. */
-function climberGeometries(jacket, helmet) {
-  const one = build => build(new PartsBuilder({ bevel: 0.04 })).geometry();
-  const skin = '#dcae86';
-  const trousers = '#384456';
-  return {
-    torso: one(p =>
-      p.box(0.48, 0.62, 0.3, jacket, { y: 0.33 }).box(0.38, 0.44, 0.16, '#6d5a40', { y: 0.38, z: -0.22 }),
-    ),
-    head: one(p => p.box(0.28, 0.28, 0.28, skin, { y: 0.16 }).box(0.34, 0.16, 0.34, helmet, { y: 0.33 })),
-    legL: one(p =>
-      p.box(0.2, 0.82, 0.22, trousers, { y: -0.4 }).box(0.22, 0.12, 0.32, '#2a2a2c', { y: -0.82, z: 0.05 }),
-    ),
-    legR: one(p =>
-      p.box(0.2, 0.82, 0.22, trousers, { y: -0.4 }).box(0.22, 0.12, 0.32, '#2a2a2c', { y: -0.82, z: 0.05 }),
-    ),
-    armL: one(p =>
-      p
-        .box(0.14, 0.58, 0.14, jacket, { y: -0.27 })
-        .box(0.04, 0.5, 0.04, '#5a4a3a', { y: -0.75, z: 0.05 })
-        .box(0.05, 0.06, 0.26, '#9aa0a6', { y: -0.98, z: 0.12 }),
-    ),
-    armR: one(p =>
-      p
-        .box(0.14, 0.58, 0.14, jacket, { y: -0.27 })
-        .box(0.04, 0.5, 0.04, '#5a4a3a', { y: -0.75, z: 0.05 })
-        .box(0.05, 0.06, 0.26, '#9aa0a6', { y: -0.98, z: 0.12 }),
-    ),
-  };
-}
-const LIMBS = ['torso', 'head', 'legL', 'legR', 'armL', 'armR'];
-/** Where each limb's joint is, from the hip. */
-const JOINTS = {
-  torso: [0, 0, 0],
-  head: [0, 0.74, 0],
-  legL: [-0.12, 0, 0],
-  legR: [0.12, 0, 0],
-  armL: [-0.32, 0.6, 0],
-  armR: [0.32, 0.6, 0],
-};
+/** How an ice climber is dressed: a helmet with goggles pushed up, a padded jacket, gloves, stiff dark boots and a rucksack. */
+const climber = (jacket, helmet, more) =>
+  lookFrom({
+    role: 'climber',
+    jacket,
+    shirt: false,
+    sleeves: 'long',
+    trousers: '#384456',
+    hat: helmet,
+    goggles: true,
+    gloves: '#2b2d33',
+    boots: '#2a2a2c',
+    rucksack: '#6d5a40',
+    ...more,
+  });
+
+/** An ice axe round the hand that holds it, as it lies along the forearm: the shaft on past the hand, the pick forward. */
+const axe = () =>
+  new PartsBuilder({ bevel: 0.01 })
+    .box(0.035, 0.46, 0.035, '#5a4a3a', { y: -0.18 })
+    .box(0.045, 0.05, 0.24, '#9aa0a6', { y: -0.4, z: 0.1 })
+    .geometry();
 
 /** How long the climb takes, round and round: up, a rest at the top, down, a rest at the foot. */
 const CLIMB = { up: 90, top: 12, down: 22, foot: 20 };
@@ -249,19 +232,21 @@ export function* icefallFootSlices(group) {
 
   // The climbers and the rope between them, in one rig.
   const people = [
-    { look: climberGeometries('#d2492f', '#f0c030'), across: -1.2, lag: 0 },
-    { look: climberGeometries('#2f6fb0', '#e8e4d8'), across: -0.6, lag: 22 },
+    { look: climber('#d2492f', '#f0c030', { beard: true }), across: -1.2, lag: 0 },
+    { look: climber('#2f6fb0', '#e8e4d8', { build: 'woman', hairstyle: 'long' }), across: -0.6, lag: 22 },
   ];
   const ropeGeometry = new PartsBuilder().box(0.04, 1, 0.04, ROPE, { y: 0.5 }).geometry();
-  const geometries = [
-    ...people.flatMap(person => LIMBS.map(limb => person.look[limb])),
-    ropeGeometry,
-    ropeGeometry,
-    ropeGeometry,
-  ];
-  const ropes = people.length * LIMBS.length;
   const top = onTheFall(24, 0);
-  const rig = createRig(geometries, { reach: { x: top.x, y: top.y - 10, z: top.z, radius: 20 } });
+  const crowd = createCrowd(
+    people.map(person => person.look),
+    {
+      others: [ropeGeometry, ropeGeometry, ropeGeometry, axe(), axe(), axe(), axe()],
+      reach: { x: top.x, y: top.y - 10, z: top.z, radius: 20 },
+    },
+  );
+  const { rig } = crowd;
+  const ropes = crowd.first;
+  const axes = ropes + 3;
   rig.mesh.name = 'icefall-climbers';
   group.add(rig.mesh);
 
@@ -283,48 +268,79 @@ export function* icefallFootSlices(group) {
     rig.set(part, ropeMatrix.compose(from, quaternion, scale.set(1, length, 1)));
   }
 
-  function place(time) {
+  const held = new THREE.Matrix4();
+
+  function place(time, eye = null) {
     const hips = people.map((person, n) => {
       const { back, moving, phase, lowering } = climbAt(time, person.lag);
       const hip = onTheFall(back, person.across, 0.55);
-      // Leaning out on the rope as they come down; in to the ice as they climb.
+      // Leaning out on the rope as they come down; in to the ice as they climb. They are placed by the hips.
       const lean = lowering ? -0.5 : 0.18;
+      const limbs = crowd.people[n];
       body.compose(
         from.set(hip.x, hip.y, hip.z),
         quaternion.setFromEuler(new THREE.Euler(lean, facing, 0, 'YXZ')),
-        scale.set(0.95, 0.95, 0.95),
+        scale.set(1, 1, 1),
       );
-      const swing = moving ? Math.sin(phase * Math.PI * 2) : 0;
-      const kick = moving ? Math.cos(phase * Math.PI * 2) : 0;
-      const turns = {
-        torso: {},
-        head: { rx: -0.35 },
-        legL: { rx: -0.35 - Math.max(0, kick) * 0.6 },
-        legR: { rx: -0.35 - Math.max(0, -kick) * 0.6 },
-        armL: { rx: lowering ? -0.6 : -2.7 + Math.max(0, swing) * 0.5, rz: -0.15 },
-        armR: { rx: lowering ? -1.0 : -2.7 + Math.max(0, -swing) * 0.5, rz: 0.15 },
-      };
-      LIMBS.forEach((limb, k) => {
-        const [jx, jy, jz] = JOINTS[limb];
-        rig.set(n * LIMBS.length + k, pose({ x: jx, y: jy, z: jz, ...turns[limb] }), body);
+      body.multiply(held.makeTranslation(0, -(limbs.measures?.hip ?? 0.9), 0));
+      crowd.put(
+        n,
+        body,
+        () => {
+          const swing = moving ? Math.sin(phase * Math.PI * 2) : 0;
+          const kick = moving ? Math.cos(phase * Math.PI * 2) : 0;
+          // Coming down they sit back in the harness, feet flat to the ice and both hands on the rope.
+          if (lowering) {
+            return {
+              head: { rx: 0.2 },
+              legL: { rx: -1.15, rz: -0.12 },
+              legR: { rx: -1.05, rz: 0.12 },
+              shinL: { rx: 0.5 },
+              shinR: { rx: 0.4 },
+              armL: { rx: -0.7, rz: 0.1 },
+              armR: { rx: -1.0, rz: -0.1 },
+              foreL: { rx: -1.0, rz: 0.3 },
+              foreR: { rx: -0.9, rz: -0.3 },
+            };
+          }
+          // Climbing, an axe goes up and in, then the foot of the other side is kicked in higher.
+          return {
+            head: { rx: -0.35 },
+            legL: { rx: -0.5 - Math.max(0, kick) * 0.7, rz: -0.1 },
+            legR: { rx: -0.5 - Math.max(0, -kick) * 0.7, rz: 0.1 },
+            shinL: { rx: 0.8 + Math.max(0, kick) * 0.7 },
+            shinR: { rx: 0.8 + Math.max(0, -kick) * 0.7 },
+            armL: { rx: -2.35 + Math.max(0, swing) * 0.4, rz: -0.15 },
+            armR: { rx: -2.35 + Math.max(0, -swing) * 0.4, rz: 0.15 },
+            foreL: { rx: -0.5 - Math.max(0, swing) * 0.5 },
+            foreR: { rx: -0.5 - Math.max(0, -swing) * 0.5 },
+          };
+        },
+        eye,
+      );
+      // An axe in each hand, hung at the wrist while the hands are on the rope.
+      ['foreL', 'foreR'].forEach((fore, k) => {
+        const [x, y, z] = limbs.hands[fore];
+        return rig.set(axes + n * 2 + k, held.makeTranslation(x, y, z), crowd.limb(n, fore));
       });
       return hip;
     });
     strand(ropes, hips[0], anchor);
     strand(ropes + 1, hips[1], hips[0]);
     strand(ropes + 2, coil, hips[1]);
-    rig.flush();
+    crowd.flush();
   }
   place(0);
-  rig.settle();
+  crowd.settle();
 
   let time = 0;
   return {
     /** How far up the fall each climber is now, for the tests. */
     climbers: () => people.map(person => climbAt(time, person.lag).back),
-    update(dt) {
+    /** `eye` is where the player is ({ x, z }), from whom climbers far off are their far shapes. */
+    update(dt, eye = null) {
       time += dt;
-      place(time);
+      place(time, eye);
     },
   };
 }

@@ -25,8 +25,10 @@ async function fakeGame({ late = false } = {}) {
     pause() {}
   };
   globalThis.fetch = url => {
-    fetched.push(url.replace('sounds/', '').replace('.mp3', ''));
-    return late ? new Promise(() => {}) : Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+    const of = url.replace('sounds/', '').replace('.mp3', '');
+    fetched.push(of);
+    const arrayBuffer = async () => Object.assign(new ArrayBuffer(8), { of });
+    return late ? new Promise(() => {}) : Promise.resolve({ ok: true, arrayBuffer });
   };
   const settle = async () => {
     for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve));
@@ -195,14 +197,20 @@ test('a ringing rock gives its three notes one after another, softer each time a
   const { sources, sides, before } = strikes();
   await drive(1);
   assert.ok(STONE_FILES.every(file => fetched.includes(file)));
+  // A bird may call meanwhile.
   const struck = audio
     .of('source')
     .slice(sources)
-    .filter(source => !source.loop);
+    .filter(source => STONE_FILES.includes(source.buffer?.of));
   assert.equal(struck.length, 3);
   const when = struck.map(source => source.startedAt - before);
   assert.ok(when[0] >= 0.4 && when[0] < 1 && when[1] > when[0] + 0.2 && when[2] > when[1] + 1, `at ${when}`);
-  for (const side of audio.of('panner').slice(sides)) assert.ok(side.pan.value > 0.3, 'to its side');
+  const theirs = audio
+    .of('panner')
+    .slice(sides)
+    .filter(side => audio.reaching(side).some(source => struck.includes(source)));
+  assert.ok(theirs.length > 0);
+  for (const side of theirs) assert.ok(side.pan.value > 0.3, 'to its side');
   await drive(6);
   assert.ok(!struck.some(source => audio.live.has(source)), 'they die away');
   sound.setEnabled(false);

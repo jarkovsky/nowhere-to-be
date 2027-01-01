@@ -7,22 +7,24 @@
 // which drift off from a car; cormorants on a dead tree standing in the water by the bend, two of
 // them drying their wings, one now and then going down to fish; a small flock of mouflon on the
 // crags above the far shore, which trot off uphill from a car; and a white-tailed eagle circling
-// high over the confluence. Built like the others (see critters.js), from blocks with their edges
-// bevelled, but for the mouflon, which are the herds' (see herds.js).
+// high over the confluence. They are models made in Blender whose pieces turn on each other (see
+// creatures.js), but for the mouflon, which are the herds' (see herds.js).
 import * as THREE from 'three';
-import { ANIMAL_BEVEL, PartsBuilder } from './build.js';
+import { PartsBuilder } from './build.js';
 import { GORGE } from './layout.js';
 import { terrainHeight } from './terrain.js';
 import { angleDelta, clamp, createRandom, damp, lerp, segmentDistance, smoothstep } from '../core/math.js';
-import { beaverSwimming, critterMaterial, heronFlying, heronStanding, heronWing, swan } from './critterparts.js';
+import { beaverSwimming, critterMaterial, swan } from './critterparts.js';
 import { KINDS, modelledHerd } from './herds.js';
-import { eagle } from './wildlife.js';
+import { GONE, SIDES, createCreatures, spread } from './creatures.js';
+import { createHeron } from './waders.js';
+import { createKinds } from './wildkinds.js';
+import { createEagle as soaringEagle } from './soaring.js';
 
 /** A kind further than this from the player isn't moved or drawn; the eagle, high and large, is seen from further. */
 const DRAW_DISTANCE = 240;
 const EAGLE_SEEN = 700;
 
-const parts = () => new PartsBuilder({ bevel: ANIMAL_BEVEL });
 const { level } = GORGE;
 /** The road and every track: the mouflon keep off them, and the birds' branches stand back from them. */
 const WAYS = [GORGE.road, ...Object.values(GORGE.tracks)];
@@ -45,13 +47,6 @@ function makeMesh(group, name, geometry, count) {
   return mesh;
 }
 
-/** Puts a mesh at (x, y, z), turned `yaw` about the vertical (a model faces +X), tipped `pitch`, `scale` times as big. */
-function setObject(object, x, y, z, yaw, scale = 1, pitch = 0, roll = 0) {
-  object.position.set(x, y, z);
-  object.rotation.set(roll, yaw, pitch, 'YXZ');
-  object.scale.setScalar(scale);
-}
-
 const dummy = new THREE.Object3D();
 dummy.rotation.order = 'YXZ';
 function setInstance(mesh, i, x, y, z, yaw, scale = 1, pitch = 0, roll = 0) {
@@ -66,24 +61,6 @@ function setInstance(mesh, i, x, y, z, yaw, scale = 1, pitch = 0, roll = 0) {
 function moved(mesh) {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
-}
-
-const wingRoot = new THREE.Object3D();
-wingRoot.rotation.order = 'YXZ';
-const wingHinge = new THREE.Object3D();
-wingRoot.add(wingHinge);
-/** Puts the two wings of `wings` on a flying body: hinged `hinge` metres to either side of its middle and `up` above it, raised `flap`. */
-function setWings(wings, x, y, z, yaw, pitch, scale, flap, hinge, up) {
-  wingRoot.position.set(x, y, z);
-  wingRoot.rotation.set(0, yaw, pitch);
-  wingRoot.scale.setScalar(scale);
-  for (const side of [-1, 1]) {
-    wingHinge.position.set(0, up, side * hinge);
-    wingHinge.rotation.set(side > 0 ? flap : Math.PI - flap, 0, 0);
-    wingRoot.updateMatrixWorld(true);
-    wings.setMatrixAt(side > 0 ? 1 : 0, wingHinge.matrixWorld);
-  }
-  moved(wings);
 }
 
 const near = (player, place, range = DRAW_DISTANCE) => Math.hypot(player.x - place.x, player.z - place.z) < range;
@@ -158,109 +135,6 @@ function findOval(x, z, { reach, sizes, ratio, fits, step = 2 }) {
   return null;
 }
 
-// The kingfisher's colours.
-const KF_BLUE = '#2f84b2';
-const KF_DARK = '#255f86';
-const KF_ORANGE = '#d4762f';
-const KF_WHITE = '#eee7d6';
-const KF_BILL = '#262220';
-
-/** A kingfisher perched, about a hand long: blue above, orange below and on its cheeks, a white throat and a long dark bill. */
-function kingfisherSitting() {
-  return parts()
-    .box(0.09, 0.08, 0.075, KF_BLUE, { x: -0.005, y: 0.07, rz: 0.35 })
-    .box(0.06, 0.07, 0.078, KF_ORANGE, { x: 0.02, y: 0.055 })
-    .box(0.065, 0.06, 0.065, KF_BLUE, { x: 0.03, y: 0.125 })
-    .box(0.03, 0.022, 0.068, KF_ORANGE, { x: 0.04, y: 0.115 })
-    .box(0.02, 0.02, 0.04, KF_WHITE, { x: 0.06, y: 0.1 })
-    .box(0.055, 0.014, 0.016, KF_BILL, { x: 0.085, y: 0.122 })
-    .box(0.045, 0.014, 0.03, KF_DARK, { x: -0.05, y: 0.04, rz: 0.7 })
-    .box(0.02, 0.026, 0.04, '#c4513f', { x: 0.01, y: 0.013 })
-    .geometry();
-}
-
-/** A kingfisher darting along, stretched out flat, without its wings. */
-function kingfisherFlying() {
-  return parts()
-    .box(0.11, 0.055, 0.065, KF_BLUE)
-    .box(0.08, 0.03, 0.068, KF_ORANGE, { y: -0.018 })
-    .box(0.055, 0.05, 0.055, KF_BLUE, { x: 0.072, y: 0.008 })
-    .box(0.025, 0.018, 0.058, KF_ORANGE, { x: 0.08 })
-    .box(0.055, 0.012, 0.014, KF_BILL, { x: 0.125, y: 0.004 })
-    .box(0.045, 0.01, 0.03, KF_DARK, { x: -0.075 })
-    .geometry();
-}
-
-/** One of its short wings, out along +Z from the hinge. */
-function kingfisherWing() {
-  return parts().box(0.05, 0.008, 0.085, KF_DARK, { z: 0.042 }).geometry();
-}
-
-const CORMORANT = '#272a28';
-const CORMORANT_SHEEN = '#3a3b2f';
-const CORMORANT_FACE = '#d6cfbd';
-const CORMORANT_BILL = '#57504a';
-
-/** A cormorant's body standing up on a branch, its long neck and hooked bill, with or without its wings folded at its sides. */
-function cormorantBody(folded) {
-  const p = parts()
-    .box(0.26, 0.46, 0.24, CORMORANT, { y: 0.36, rz: -0.12 })
-    .box(0.1, 0.28, 0.1, CORMORANT, { x: 0.07, y: 0.7, rz: -0.12 })
-    .box(0.17, 0.11, 0.1, CORMORANT, { x: 0.1, y: 0.88 })
-    .box(0.06, 0.05, 0.104, CORMORANT_FACE, { x: 0.13, y: 0.85 })
-    .box(0.15, 0.035, 0.04, CORMORANT_BILL, { x: 0.24, y: 0.875, rz: -0.06 })
-    .box(0.2, 0.035, 0.12, CORMORANT, { x: -0.15, y: 0.1, rz: 1 })
-    .box(0.05, 0.12, 0.12, '#1d1e1d', { x: 0.02, y: 0.08 })
-    .box(0.12, 0.035, 0.16, '#1d1e1d', { x: 0.03, y: 0.018 });
-  if (folded) p.box(0.2, 0.34, 0.27, CORMORANT_SHEEN, { x: -0.03, y: 0.4, rz: -0.12 });
-  return p;
-}
-
-/** A cormorant perched with its wings folded. */
-const cormorantSitting = () => cormorantBody(true).geometry();
-
-/** A cormorant holding its wings out to dry, the tips hanging down. */
-function cormorantDrying() {
-  const p = cormorantBody(false);
-  for (const side of [-1, 1]) {
-    p.box(0.05, 0.26, 0.38, CORMORANT_SHEEN, { x: -0.07, y: 0.58, z: side * 0.31, rx: -side * 0.15 });
-    p.box(0.045, 0.3, 0.32, CORMORANT, { x: -0.07, y: 0.53, z: side * 0.62, rx: side * 0.45 });
-  }
-  return p.geometry();
-}
-
-/** A cormorant swimming low, only its back, its neck and its head held up above the water line at the origin. */
-function cormorantSwimming() {
-  return parts()
-    .box(0.62, 0.2, 0.26, CORMORANT)
-    .box(0.09, 0.32, 0.09, CORMORANT, { x: 0.24, y: 0.18, rz: -0.15 })
-    .box(0.16, 0.1, 0.09, CORMORANT, { x: 0.29, y: 0.37 })
-    .box(0.05, 0.05, 0.094, CORMORANT_FACE, { x: 0.31, y: 0.345 })
-    .box(0.14, 0.032, 0.036, CORMORANT_BILL, { x: 0.42, y: 0.375, rz: 0.15 })
-    .box(0.22, 0.03, 0.12, CORMORANT, { x: -0.38, y: 0.02 })
-    .geometry();
-}
-
-/** A cormorant flying, its neck stretched out ahead, without its wings. */
-function cormorantFlying() {
-  return parts()
-    .box(0.6, 0.17, 0.2, CORMORANT)
-    .box(0.26, 0.08, 0.08, CORMORANT, { x: 0.4, y: 0.02 })
-    .box(0.14, 0.09, 0.09, CORMORANT, { x: 0.57, y: 0.03 })
-    .box(0.05, 0.05, 0.094, CORMORANT_FACE, { x: 0.58, y: 0.02 })
-    .box(0.13, 0.03, 0.035, CORMORANT_BILL, { x: 0.7, y: 0.025 })
-    .box(0.22, 0.03, 0.13, CORMORANT, { x: -0.4, y: 0.01 })
-    .geometry();
-}
-
-/** One of its wings, out along +Z from the hinge. */
-function cormorantWing() {
-  return parts()
-    .box(0.26, 0.03, 0.4, CORMORANT_SHEEN, { x: 0.02, z: 0.2 })
-    .box(0.2, 0.025, 0.36, CORMORANT, { x: -0.02, z: 0.58 })
-    .geometry();
-}
-
 /**
  * Two beavers swimming slow ovals on the open water off their lodge, south of their dam across the
  * arm's narrow tip: both from dusk to dawn, and one now and then by day. A car stopping near, or
@@ -327,91 +201,6 @@ function heronPerches(place) {
   return perches;
 }
 
-/**
- * The grey heron standing still in the shallows, now and then striking at a fish. When the car
- * comes within about 25 m it lifts off with slow wingbeats and lands at another of its perches
- * along the shore (as the valley's heron does, see critters.js).
- */
-function createHeron(group) {
-  const perches = heronPerches(GORGE.wild.heron);
-  const SCALE = 1.25;
-  const standing = makeMesh(group, 'gorge-heron', heronStanding());
-  const flying = makeMesh(group, 'gorge-heron-flying', heronFlying());
-  const wings = makeMesh(group, 'gorge-heron-wings', heronWing(), 2);
-  const state = { at: Math.min(1, perches.length - 1), flight: null, cool: 0, time: 0, strike: -1, nextStrike: 6 };
-  const position = new THREE.Vector3();
-  const ground = perch => terrainHeight(perch.x, perch.z);
-
-  function lift(player) {
-    // The perch furthest from the car.
-    let best = -1;
-    let far = 0;
-    perches.forEach((perch, i) => {
-      const d = Math.hypot(perch.x - player.x, perch.z - player.z);
-      if (i !== state.at && d > far) [best, far] = [i, d];
-    });
-    if (best < 0) return;
-    const [from, to] = [perches[state.at], perches[best]];
-    const length = Math.hypot(to.x - from.x, to.z - from.z);
-    state.flight = { from, to, t: 0, duration: Math.max(5, length / 4.5), next: best };
-  }
-
-  function fly(dt) {
-    const flight = state.flight;
-    flight.t += dt / flight.duration;
-    const t = Math.min(1, flight.t);
-    const ease = t * t * (3 - 2 * t);
-    const x = lerp(flight.from.x, flight.to.x, ease);
-    const z = lerp(flight.from.z, flight.to.z, ease);
-    const low = Math.max(level, lerp(ground(flight.from), ground(flight.to), ease));
-    const y = low + 0.4 + Math.sin(t * Math.PI) * 3.4;
-    const yaw = facing(flight.from.x, flight.from.z, flight.to.x, flight.to.z);
-    // Nose up as it rises and again as it lands.
-    const pitch = 0.25 * Math.cos(t * Math.PI * 2) * (t > 0.5 ? 1.2 : 1);
-    setObject(flying, x, y, z, yaw, SCALE, pitch);
-    setWings(wings, x, y, z, yaw, pitch, SCALE, Math.sin(state.time * 9) * 0.65 + 0.1, 0.12, 0.1);
-    position.set(x, y, z);
-    if (flight.t >= 1) Object.assign(state, { at: flight.next, flight: null, cool: 12 });
-  }
-
-  return {
-    hearHorn(x, z) {
-      const here = perches[state.at];
-      if (here && !state.flight && Math.hypot(x - here.x, z - here.z) < 60) lift({ x, z });
-    },
-    update(dt, player) {
-      standing.visible = flying.visible = wings.visible = false;
-      if (!perches.length || !near(player, perches[state.at])) return;
-      state.time += dt;
-      state.cool = Math.max(0, state.cool - dt);
-      if (!state.flight) {
-        const here = perches[state.at];
-        const gap = Math.hypot(player.x - here.x, player.z - here.z);
-        if (state.cool === 0 && gap < 25 && (Math.abs(player.speed ?? 0) > 0.8 || gap < 9)) lift(player);
-      }
-      if (state.flight) {
-        flying.visible = wings.visible = true;
-        fly(dt);
-        return;
-      }
-      const here = perches[state.at];
-      state.nextStrike -= dt;
-      if (state.nextStrike <= 0 && state.strike < 0) state.strike = 0;
-      let dip = 0;
-      if (state.strike >= 0) {
-        state.strike += dt / 0.6;
-        dip = Math.sin(Math.min(1, state.strike) * Math.PI);
-        if (state.strike >= 1) Object.assign(state, { strike: -1, nextStrike: 9 + ((state.time * 13) % 9) });
-      }
-      const y = ground(here);
-      setObject(standing, here.x, y, here.z, here.yaw + Math.sin(state.time * 0.17) * 0.5, SCALE, -dip * 0.9);
-      standing.visible = true;
-      position.set(here.x, y, here.z);
-    },
-    getState: () => ({ flying: !!state.flight, perch: state.at, position: position.clone() }),
-  };
-}
-
 /** A place on the bank for a branch out over open water: just above the water's edge, clear of the ways and of the ferry. */
 function bankSpot(x, z) {
   const ground = terrainHeight(x, z);
@@ -470,6 +259,9 @@ function kingfisherBranches(perches) {
   return p.geometry();
 }
 
+/** How far up its model a kingfisher's middle is, how far its feet are under that, and how far it sits up. */
+const KINGFISHER = { middle: 0.4, feet: 0.118, upright: 0.6 };
+
 /**
  * The kingfisher on its dead branch over the water. It bobs its head and watches the water; now and
  * then it darts off low and fast along the shore to its other branch, and back again later. A car
@@ -477,11 +269,19 @@ function kingfisherBranches(perches) {
  */
 function createKingfisher(group) {
   const perches = kingfisherPerches(GORGE.wild.kingfisher);
-  const SCALE = 2.2;
+  const middle = perches.length
+    ? { x: (perches[0].x + perches.at(-1).x) / 2, y: level + 1, z: (perches[0].z + perches.at(-1).z) / 2 }
+    : { x: 0, y: 0, z: 0 };
+  const birds = createCreatures(group, 'kingfisher', 1, { middle, reach: 32, high: KINGFISHER.middle });
+  birds.mesh.name = 'gorge-kingfisher';
+  birds.mesh.castShadow = false;
+  const [bird] = birds.all;
+  /** Sets it down sitting, or on the wing. */
+  const stance = aloft => {
+    for (const [side] of SIDES) bird[`wing.${side}`].size.setScalar(aloft ? 1 : GONE);
+    for (const part of ['fold', 'feet']) bird[part].size.setScalar(aloft ? GONE : 1);
+  };
   const branches = perches.length ? makeMesh(group, 'gorge-kingfisher-branches', kingfisherBranches(perches)) : null;
-  const sitting = makeMesh(group, 'gorge-kingfisher', kingfisherSitting());
-  const flying = makeMesh(group, 'gorge-kingfisher-flying', kingfisherFlying());
-  const wings = makeMesh(group, 'gorge-kingfisher-wings', kingfisherWing(), 2);
   const state = { at: 0, dart: null, time: 0, wait: 40, cool: 0, bob: -1, nextBob: 3 };
   const position = new THREE.Vector3();
 
@@ -508,7 +308,7 @@ function createKingfisher(group) {
       if (here && perches.length > 1 && !state.dart && Math.hypot(x - here.x, z - here.z) < 40) dartTo(1 - state.at);
     },
     update(dt, player) {
-      sitting.visible = flying.visible = wings.visible = false;
+      birds.show(false);
       if (branches) branches.visible = perches.length > 0 && near(player, perches[0], 400);
       if (!perches.length || !near(player, perches[0])) return;
       state.time += dt;
@@ -533,9 +333,12 @@ function createKingfisher(group) {
         const ahead = dartAt(dart.from, dart.to, Math.min(1, t + 0.02));
         const yaw = t < 1 ? facing(here.x, here.z, ahead.x, ahead.z) : dart.to.yaw;
         const pitch = clamp((ahead.y - here.y) * 4, -0.4, 0.4);
-        setObject(flying, here.x, here.y, here.z, yaw, SCALE, pitch);
-        setWings(wings, here.x, here.y, here.z, yaw, pitch, SCALE, Math.sin(state.time * 30) * 0.7, 0.03, 0.01);
-        flying.visible = wings.visible = true;
+        stance(true);
+        bird.head.turn.set(0, 0, 0);
+        spread(bird, Math.sin(state.time * 30) * 0.7, Math.sin(state.time * 30 - 0.9) * 0.4);
+        birds.put(0, { x: here.x, y: here.y + 0.1, z: here.z, yaw, pitch });
+        birds.show(true);
+        birds.pose();
         position.set(here.x, here.y, here.z);
         if (dart.t >= 1)
           Object.assign(state, { at: dart.next, dart: null, cool: 6, wait: 35 + ((state.time * 17) % 50) });
@@ -552,8 +355,14 @@ function createKingfisher(group) {
         if (state.bob >= 1) Object.assign(state, { bob: -1, nextBob: 2 + ((state.time * 7) % 4) });
       }
       const yaw = here.yaw + Math.sin(state.time * 0.21) * 0.5;
-      setObject(sitting, here.x, here.y - bob * 0.015, here.z, yaw, SCALE, -bob * 0.45);
-      sitting.visible = true;
+      stance(false);
+      // Sitting up on its branch, its bill level or down at the water, and its whole head going with the bob.
+      const { upright } = KINGFISHER;
+      bird.feet.turn.z = -upright;
+      bird.head.turn.set(0, 0.5 * Math.sin(state.time * 0.47), -upright - 0.15 - bob * 0.45);
+      birds.put(0, { x: here.x, y: here.y + KINGFISHER.feet - bob * 0.02, z: here.z, yaw, pitch: upright });
+      birds.show(true);
+      birds.pose();
       position.set(here.x, here.y, here.z);
     },
     getState: () => ({ darting: !!state.dart, perch: state.at, position: position.clone() }),
@@ -617,22 +426,53 @@ function cormorantTree(place) {
 }
 
 /**
+ * How far up its model a cormorant's middle is; how far its feet are under that, and its hips behind it; and how far it
+ * stands up.
+ */
+const CORMORANT = { middle: 0.6, feet: 0.245, hip: 0.25, upright: 0.85 };
+
+/**
  * Five cormorants on their dead tree: the first two holding their wings out to dry, the others
  * turning their heads. Now and then one drops down off it to the water, swims low there a while,
  * ducking under now and then, and flies back up to its place.
  */
 function createCormorants(group, tree) {
-  const SCALE = 1.15;
+  const seats = tree.seats;
+  // One for each seat: whichever is out on the water is moved there and back.
+  const birds = createCreatures(group, 'cormorant', seats.length, {
+    middle: { x: tree.x, y: level + 3, z: tree.z },
+    reach: 24,
+    high: CORMORANT.middle,
+  });
+  birds.mesh.name = 'gorge-cormorants';
+  birds.mesh.castShadow = false;
   const trunk = makeMesh(group, 'gorge-cormorant-tree', tree.geometry);
-  const sitting = makeMesh(group, 'gorge-cormorants', cormorantSitting(), 3);
-  const drying = makeMesh(group, 'gorge-cormorants-drying', cormorantDrying(), 2);
-  const swimming = makeMesh(group, 'gorge-cormorant-swimming', cormorantSwimming());
-  const flying = makeMesh(group, 'gorge-cormorant-flying', cormorantFlying());
-  const wings = makeMesh(group, 'gorge-cormorant-wings', cormorantWing(), 2);
   const random = createRandom(8807);
   const state = { time: 0, trip: null, trips: 0, next: 30 };
   const position = new THREE.Vector3();
-  const seats = tree.seats;
+  /** Its wings opened or folded at its sides, with its feet under it or not. */
+  const stance = (bird, open, feet) => {
+    for (const [side] of SIDES) bird[`wing.${side}`].size.setScalar(open ? 1 : GONE);
+    bird.fold.size.setScalar(open ? GONE : 1);
+    bird.feet.size.setScalar(feet ? 1 : GONE);
+  };
+  /** Standing up at `seat`, its neck raised and its head turned by `look`. */
+  const stand = (i, seat, yaw, look) => {
+    const bird = birds.all[i];
+    const { upright, hip, feet } = CORMORANT;
+    bird.neck.turn.set(0, look * 0.4, 0.55);
+    bird.head.turn.set(0, look * 0.6, -upright - 0.55);
+    bird.feet.turn.z = -upright;
+    // Tipped up about its feet, so that they stay on the branch.
+    const [x, y] = [hip * Math.cos(upright), hip * Math.sin(upright)];
+    birds.put(i, {
+      x: seat.x + x * Math.cos(yaw),
+      y: seat.y + feet + y,
+      z: seat.z - x * Math.sin(yaw),
+      yaw,
+      pitch: upright,
+    });
+  };
 
   /** Somewhere a little way out from the tree to fish, in open water. */
   const fishing = () => {
@@ -657,7 +497,7 @@ function createCormorants(group, tree) {
   return {
     update(dt, player) {
       trunk.visible = near(player, tree, 900);
-      sitting.visible = drying.visible = swimming.visible = flying.visible = wings.visible = false;
+      birds.show(near(player, tree));
       if (!near(player, tree)) return;
       state.time += dt;
       if (!state.trip) {
@@ -684,9 +524,13 @@ function createCormorants(group, tree) {
           const yaw = facing(from.x, from.z, to.x, to.z);
           const pitch = trip.stage === 'down' ? -0.25 : 0.2;
           const flap = trip.stage === 'down' ? 0.15 + Math.sin(state.time * 3) * 0.12 : Math.sin(state.time * 8) * 0.6;
-          setObject(flying, x, y, z, yaw, SCALE, pitch);
-          setWings(wings, x, y, z, yaw, pitch, SCALE, flap, 0.1, 0.04);
-          flying.visible = wings.visible = true;
+          const bird = birds.all[trip.bird];
+          stance(bird, true, false);
+          bird.neck.turn.set(0, 0, 0);
+          bird.head.turn.set(0, 0, 0);
+          const tip = trip.stage === 'down' ? -0.1 : Math.sin(state.time * 8 - 0.9) * 0.4;
+          spread(bird, flap, tip);
+          birds.put(trip.bird, { x, y, z, yaw, pitch });
           position.set(x, y, z);
           if (t >= 1) {
             if (trip.stage === 'down') Object.assign(trip, { stage: 'swim', t: 0 });
@@ -700,29 +544,30 @@ function createCormorants(group, tree) {
           const at = swimAt(trip, trip.t);
           const cycle = (trip.t + 4) % 13;
           const under = smoothstep(cycle, 8, 8.8) * (1 - smoothstep(cycle, 12, 12.8));
-          setObject(swimming, at.x, level - 0.06 - under * 0.6, at.z, at.yaw, SCALE, -under * 0.4);
-          swimming.visible = under < 0.95;
+          if (under < 0.95) {
+            // Its back awash, and its neck straight up with the bill a little raised.
+            const bird = birds.all[trip.bird];
+            stance(bird, false, false);
+            bird.neck.turn.set(0, 0.3 * Math.sin(state.time * 0.8), 1.15 * (1 - under));
+            bird.head.turn.set(0, 0, -0.95 * (1 - under));
+            birds.put(trip.bird, { x: at.x, y: level - 0.03 - under * 0.6, z: at.z, yaw: at.yaw, pitch: -under * 0.5 });
+          } else birds.hide(trip.bird);
           position.set(at.x, level, at.z);
           if (trip.t >= 26 && under < 0.05) Object.assign(trip, { stage: 'up', t: 0, from: at });
         }
       }
-      let k = 0;
-      for (let i = 2; i < seats.length; i++) {
-        if (trip?.bird === i) continue;
-        const seat = seats[i];
-        // Each turns its head, and the whole of it, one way and the other.
-        const look = seat.yaw + Math.sin(state.time * 0.23 + i * 2) * 0.8 + Math.sin(state.time * 0.71 + i) * 0.2;
-        setInstance(sitting, k++, seat.x, seat.y, seat.z, look, SCALE);
-      }
-      sitting.count = k;
-      for (let i = 0; i < 2; i++) {
-        const seat = seats[i];
-        setInstance(drying, i, seat.x, seat.y, seat.z, seat.yaw, SCALE, 0, Math.sin(state.time * 0.6 + i * 2) * 0.03);
-      }
-      moved(sitting);
-      moved(drying);
-      sitting.visible = k > 0;
-      drying.visible = true;
+      seats.forEach((seat, i) => {
+        if (trip?.bird === i) return;
+        const bird = birds.all[i];
+        const drying = i < 2;
+        stance(bird, drying, true);
+        // Two hold their wings out, the tips hanging, and stir them now and then; the others turn about, and their heads further.
+        if (drying)
+          spread(bird, 0.12 + 0.05 * Math.sin(state.time * 0.6 + i * 2), -0.5 + 0.1 * Math.sin(state.time * 1.7 + i));
+        const turn = drying ? 0 : Math.sin(state.time * 0.23 + i * 2) * 0.5;
+        stand(i, seat, seat.yaw + turn, Math.sin(state.time * 0.71 + i) * 0.7);
+      });
+      birds.pose();
     },
     getState: () => ({
       trip: state.trip ? { bird: state.trip.bird, stage: state.trip.stage } : null,
@@ -994,7 +839,7 @@ function createMouflon(group) {
  */
 function createEagle(group) {
   const place = GORGE.wild.eagle;
-  const bird = eagle(true);
+  const { root: bird, soar } = soaringEagle(true);
   bird.name = 'gorge-eagle';
   bird.visible = false;
   group.add(bird);
@@ -1058,34 +903,33 @@ function createEagle(group) {
         clamp(Math.atan2(climb, speed) * 0.6, -0.3, 0.3),
         'YXZ',
       );
+      soar(state.time);
       position.set(x, y, z);
     },
     getState: () => ({ shown: bird.visible, low: state.low, position: position.clone() }),
   };
 }
 
-/** The gorge's animals, as one kind for critters.js. */
+const { wild } = GORGE;
+let tree = null;
+/** The dead tree the cormorants stand on, which the swans keep clear of. */
+const deadTree = () => (tree ??= cormorantTree(wild.cormorants));
+
+/** Every kind of them, by name: where it is to be met, and what makes it (see wildkinds.js). */
+export const GORGE_KINDS = {
+  beavers: { at: [wild.beavers], make: createBeavers },
+  heron: { at: [wild.heron], make: group => createHeron(group, heronPerches(wild.heron), { floor: level }) },
+  kingfisher: { at: [wild.kingfisher], make: createKingfisher },
+  swans: { at: [wild.swans], make: group => createSwans(group, deadTree()) },
+  cormorants: { at: [wild.cormorants], make: group => createCormorants(group, deadTree()) },
+  mouflon: { at: [wild.mouflon], make: createMouflon },
+  eagle: { at: [wild.eagle], make: createEagle },
+};
+
+/** The gorge's animals, for critters.js. */
 export function createGorgeCritters(scene) {
   const group = new THREE.Group();
   group.name = 'gorge-critters';
   scene.add(group);
-  const tree = cormorantTree(GORGE.wild.cormorants);
-  const kinds = {
-    beavers: createBeavers(group),
-    heron: createHeron(group),
-    kingfisher: createKingfisher(group),
-    swans: createSwans(group, tree),
-    cormorants: createCormorants(group, tree),
-    mouflon: createMouflon(group),
-    eagle: createEagle(group),
-  };
-  return {
-    hearHorn(x, z) {
-      return Object.values(kinds).flatMap(kind => kind.hearHorn?.(x, z) ?? []);
-    },
-    update(dt, player, night = 0) {
-      for (const name in kinds) kinds[name].update(dt, player, night);
-    },
-    getState: () => Object.fromEntries(Object.entries(kinds).map(([name, kind]) => [name, kind.getState()])),
-  };
+  return createKinds(group, GORGE_KINDS);
 }

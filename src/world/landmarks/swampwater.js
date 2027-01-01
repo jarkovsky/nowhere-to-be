@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { createRandom, lerp, smoothstep } from '../../core/math.js';
 import { SWAY, TINTED_COLOR } from '../detail.js';
+import { jointed } from '../joints.js';
 import { HAZE } from '../sky.js';
 import { SWAMP, WATER } from '../swamp.js';
 import { DOT_SHARE } from '../dots.js';
@@ -89,7 +90,10 @@ export function forMirror(geometry) {
 
 /** The image in the water of a `mesh` built by PartsBuilder, to go in the same group. */
 export function imageOf(mesh) {
-  const image = new THREE.Mesh(mesh.geometry, plain);
+  const { joints } = mesh.userData;
+  const image = new THREE.Mesh(mesh.geometry, joints ? jointed(plain, joints) : plain);
+  // It may be seen where the thing itself isn't, and moves with it.
+  image.onBeforeRender = mesh.onBeforeRender;
   image.position.copy(mesh.position);
   image.rotation.copy(mesh.rotation);
   image.scale.copy(mesh.scale);

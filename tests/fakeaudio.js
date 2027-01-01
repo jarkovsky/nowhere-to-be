@@ -89,11 +89,11 @@ export function fakeAudio({ sampleRate = 48000 } = {}) {
     createOscillator: () => source('oscillator'),
     createBufferSource: () => source('source'),
     createBuffer: buffer,
-    /** A second of sound that is never silent, whatever the file. */
+    /** A second of sound that is never silent, whatever the file, which it is `of` if the data says so. */
     decodeAudioData(data, resolve) {
       const decoded = buffer(1, sampleRate, sampleRate);
       decoded.getChannelData(0).fill(0.1);
-      resolve(decoded);
+      resolve(Object.assign(decoded, { of: data.of }));
     },
   };
   context.destination = node('out');
