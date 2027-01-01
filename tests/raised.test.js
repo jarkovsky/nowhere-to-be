@@ -1,12 +1,10 @@
 // The buildings the player stops at that are models made in Blender: the petrol station, the
-// village garage, the hangar, the control tower and the halt. Each stands where the one built in
-// code stood, its door and its pumps the way the game needs them, and where there is no model the
-// one built in code is there instead.
+// village garage, the hangar, the control tower and the halt. Each has its
+// door and its pumps the way the game needs them, and is solid where it is drawn.
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { useModels } from '../src/vehicles/modelled.js';
 import { AIRFIELD, DESERT, FOOTHILLS, HALT, RAILWAY } from '../src/world/layout.js';
 import { model } from '../src/world/models.js';
 import { railLevel, terrainHeight } from '../src/world/terrain.js';
@@ -15,6 +13,7 @@ import { buildDesert } from '../src/world/landmarks/desert.js';
 import { framer } from '../src/world/landmarks/frame.js';
 import { buildFootGarage } from '../src/world/landmarks/footgarage.js';
 import { buildRailway } from '../src/world/landmarks/railway.js';
+import { LAMPS } from '../src/core/refuel.js';
 import { createPumps } from '../src/world/pumps.js';
 
 const BUILDINGS = ['controltower', 'footgarage', 'fuelcanopy', 'fuelpump', 'garageyard', 'halt', 'hangar', 'kiosk'];
@@ -59,21 +58,37 @@ test('each building is within what a thing that stands once may weigh', () => {
   }
 });
 
-test('with or without the models a car runs into the same things, and a place takes at most one more draw call for its glass', () => {
-  for (const [name, build] of Object.entries(PLACES)) {
-    const raised = stand(build);
-    useModels(false);
-    let plain;
-    try {
-      plain = stand(build);
-    } finally {
-      useModels(true);
-    }
-    // The camper van at the pumps is a model too, and has its own length without it.
-    const fixed = ({ obstacles }) => obstacles.filter(({ radius }) => name !== 'desert' || radius !== 1.2);
-    assert.deepEqual(fixed(raised), fixed(plain), name);
-    const [now, before] = [raised, plain].map(({ scene }) => drawn(scene, { still: true }));
-    assert.ok(now <= before + 1, `${name}: ${now} against ${before}`);
+test('each place is drawn in a few calls, one of them for its glass', () => {
+  for (const [name, most] of Object.entries({ desert: 9, garage: 3, airfield: 7, railway: 6 })) {
+    const count = drawn(stand(PLACES[name]).scene, { still: true });
+    assert.ok(count <= most, `${name}: ${count}`);
+  }
+});
+
+test('the kiosk and the control tower are in the way of a car where they are drawn', () => {
+  const tower = AIRFIELD.tower;
+  const level = terrainHeight(tower.x, tower.z);
+  const airfield = stand(buildAirfield);
+  const block = airfield.obstacles.find(({ x, z, halfX }) => halfX && x === tower.x && z === tower.z);
+  for (const [dx, dz, half] of [
+    [1, 0, block.halfX],
+    [-1, 0, block.halfX],
+    [0, 1, block.halfZ],
+    [0, -1, block.halfZ],
+  ]) {
+    const from = [tower.x + dx * 12, level + 1, tower.z + dz * 12];
+    const wall = 12 - hit(airfield, from, [tower.x, level + 1, tower.z]);
+    assert.ok(wall < half + 0.3 && wall > half - 0.5, `the tower's wall is ${wall} out, and it is solid to ${half}`);
+  }
+  const desert = stand(buildDesert);
+  const { at, local } = framer(DESERT.station);
+  const shop = desert.obstacles.find(
+    ({ x, z, halfX }) => halfX && Math.hypot(x - local(0, -8).x, z - local(0, -8).z) < 0.01,
+  );
+  for (const side of [-1, 1]) {
+    const [from, to] = [at(side * 9, 1.2, -9), at(0, 1.2, -9)];
+    const wall = 9 - hit(desert, [from.x, from.y, from.z], [to.x, to.y, to.z]);
+    assert.ok(wall < shop.halfX + 0.05 && wall > shop.halfX - 0.6, `the shop's wall is ${wall} out`);
   }
 });
 
@@ -150,17 +165,9 @@ test('the halt’s shelter is open to the line, and its platform is laid all the
 });
 
 test('the pump has its two lamps of a height in one mesh, and the model’s own face', () => {
-  const count = () => {
-    const scene = new THREE.Group();
-    createPumps(scene);
-    return drawn(scene);
-  };
-  const raised = count();
-  useModels(false);
-  try {
-    // The window, display and holster of the three pumps are a mesh each when they are built in code.
-    assert.equal(count() - raised, 3);
-  } finally {
-    useModels(true);
-  }
+  const scene = new THREE.Group();
+  createPumps(scene);
+  const [pump] = scene.children;
+  // Its lamps, its wheel, its nozzle and the eight pieces of its hose: the window, the display and the holster are the model's.
+  assert.equal(drawn(pump), LAMPS + 1 + 1 + 8);
 });

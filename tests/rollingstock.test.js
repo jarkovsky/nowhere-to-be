@@ -2,13 +2,10 @@ import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { useModels } from '../src/vehicles/modelled.js';
 import { rollingStock } from '../src/vehicles/rollingstock.js';
 import { createSteamTrain, STOP_AT } from '../src/vehicles/steamtrain.js';
-import { createTrain, railbus } from '../src/vehicles/train.js';
+import { createTrain } from '../src/vehicles/train.js';
 import { asItStands } from '../src/world/landmarks/workmodels.js';
-
-const NOBODY = { x: 9999, z: 9999 };
 
 /** Where a part's own point is in the world. */
 const spot = (object, x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z).applyMatrix4(object.matrixWorld);
@@ -96,24 +93,4 @@ test('the lamps of the steam train are brighter at night, near and far, and noth
   });
   train.update(0.01, { night: 0 });
   assert.deepEqual(near.geometry.attributes.color.array, before[0]);
-});
-
-test('without the models both trains are built in code and run as before', () => {
-  useModels(false);
-  try {
-    const steam = createSteamTrain(new THREE.Scene());
-    const local = createTrain(new THREE.Scene());
-    assert.ok(!steam.mesh.isSkinnedMesh);
-    assert.equal(local.mesh, null);
-    assert.ok(railbus().isMesh);
-    steam.moveTo(STOP_AT - 60, 6);
-    for (let t = 0; t < 30; t += 0.1) {
-      steam.update(0.1, { player: NOBODY });
-      local.update(0.1, { player: NOBODY });
-    }
-    assert.equal(steam.getState().phase, 'run');
-    assert.ok(local.colliders.length > 5);
-  } finally {
-    useModels(true);
-  }
 });

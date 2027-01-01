@@ -1,4 +1,5 @@
-# The old mine under the hill, what of it is built of timber: two nodes, each about its own middle (see kit/house),
+# The old mine under the hill, what of it is built of timber: two nodes, each about its own middle (see kit/house)
+# and with a far shape of its own,
 # with their places those in src/world/landmarks/mine.js.
 #
 #   hut     a hut of weathered boards under corrugated iron, with its door in its gable, a stovepipe, and one
@@ -17,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import DARK, House, Opening, chance, even_walls, rect, toned, walls, window  # noqa: E402
 from kit.mines import boards, corrugated, pitched, spun  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
@@ -160,4 +162,54 @@ tower = house.node('tower')
 bake_shade([hut], reach=1.0, darkest=0.55)
 even_walls(hut, WEATHERED, [(BASE, 0.8), (0.8, 1), (EAVE - 0.4, 0.98), (EAVE, 0.66)])
 bake_shade([tower], reach=1.0, darkest=0.55)
+
+# --- From far off -----------------------------------------------------------------------------
+# The hut: its walls as one block on its footing, the two slopes of its roof, its door and its stovepipe.
+simple = House()
+gable = [(-W - 0.02, BASE), (W + 0.02, BASE), (W + 0.02, EAVE), (0, RIDGE), (-W - 0.02, EAVE)]
+simple.loft([[(x, y, z) for x, y in gable] for z in (-D - 0.02, D + 0.02)], WEATHERED)
+simple.box((-W - 0.05, -0.3, -D - 0.05), (W + 0.05, BASE, D + 0.05), STONE)
+for side in (-1, 1):
+    edge, low = W + 0.33, RIDGE + 0.05 - (W + 0.33) * fall
+    ring = [(0, RIDGE - 0.01), (side * edge, low - 0.06), (side * edge, low), (0, RIDGE + 0.06)]
+    simple.loft([[(x, y, z) for x, y in ring] for z in (-D - 0.3, D + 0.3)], TIN)
+# The sheet that has rusted.
+ring = [(x, RIDGE + 0.06 - x * fall + lift) for x, lift in ((0.46, 0.0), (1.6, 0.0), (1.6, 0.03), (0.46, 0.03))]
+simple.loft([[(x, y, z) for x, y in ring] for z in (0.6, 1.5)], RUST)
+simple.box((-1.05, BASE, D + 0.02), (-0.1, 2.0, D + 0.07), BOARD)
+simple.box((-1.1, -0.25, D + 0.05), (-0.05, 0.12, D + 0.4), STONE)
+simple.box((0.53, 2.6, -0.99), (0.71, 3.55, -0.81), IRON)
+far_hut = far_node(simple, 'far.hut')
+seen_as([far_hut], [hut])
+
+# The headframe: its legs, a tie across each side at two heights and a brace to each panel, the head with its
+# sheave as a disc under its roof, the ladder as one board, and the crib over the shaft.
+simple = House()
+for sx, sz in CORNERS:
+    simple.beam(leg(sx, sz, -0.3), leg(sx, sz, HIGH), 0.25, 0.25, TIMBER, up=(0, 0, 1), soft=False)
+for k, (sx, sz) in enumerate(CORNERS):
+    tx, tz = CORNERS[(k + 1) % 4]
+    side = Vector((sx + tx, 0, sz + tz)).normalized()
+    for y in LEVELS[1:3]:
+        a, b = leg(sx, sz, y), leg(tx, tz, y)
+        reach = (b - a).normalized() * 0.24
+        simple.beam(a - reach + side * 0.13, b + reach + side * 0.13, 0.09, 0.2, DARK_TIMBER, soft=False)
+    for i in range(3):
+        one, two = ((sx, sz), (tx, tz)) if (i + k) % 2 == 0 else ((tx, tz), (sx, sz))
+        simple.beam(leg(*one, LEVELS[i] + 0.12) + side * 0.02, leg(*two, LEVELS[i + 1] - 0.12) + side * 0.02, 0.07, 0.14, DARK_TIMBER, soft=False)
+simple.box((-0.95, HIGH - 0.06, -0.7), (0.95, HIGH + 0.2, 0.64), TIMBER)
+for x in (-0.38, 0.46):
+    simple.box((x - 0.07, HIGH + 0.18, -0.13), (x + 0.07, HIGH + 2.15, 0.13), TIMBER)
+    for z in (-1, 1):
+        simple.beam((x, HIGH + 0.2, z * 0.68), (x, HIGH + 0.95, z * 0.1), 0.09, 0.12, DARK_TIMBER, soft=False)
+spun(simple, HUB, [(0.3, -0.05), (0.64, -0.06), (0.64, 0.06), (0.3, 0.05)], 8, IRON)
+for side in (-1, 1):
+    ring = [(HIGH + 2.2, 0.0), (HIGH + 1.72, side * 0.97), (HIGH + 1.79, side * 1.0), (HIGH + 2.27, 0.0)]
+    simple.loft([[(x, y, z) for y, z in ring] for x in (-0.64, 0.72)], PLANK)
+for side in (-1, 1):
+    simple.beam((side * 0.2, -0.2, beside(-0.2)), (side * 0.2, HIGH + 0.75, beside(HIGH + 0.75)), 0.07, 0.09, PLANK, up=(0, 0, 1), soft=False)
+simple.box((-0.72, -0.3, -0.72), (0.72, 0.5, 0.72), DARK_TIMBER)
+simple.box((-0.25, 0.95, rope - 0.25), (0.33, 1.6, rope + 0.25), RUST)
+far_tower = far_node(simple, 'far.tower')
+seen_as([far_tower], [tower])
 export('prop', __file__)

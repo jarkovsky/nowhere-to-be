@@ -20,12 +20,12 @@ import { buildRoadworks } from '../world/landmarks/roadworks.js';
 import { buildHelipad } from '../world/landmarks/helipad.js';
 import { buildChapel } from '../world/landmarks/chapel.js';
 import { buildSummit } from '../world/landmarks/summit.js';
-import { buildFields } from '../world/landmarks/fields.js';
+import { buildFarmsteadYard, buildFields } from '../world/landmarks/fields.js';
 import { buildAirfield } from '../world/landmarks/airfield.js';
 import { buildRockGate } from '../world/landmarks/rockgate.js';
 import { buildFjord } from '../world/landmarks/fjord.js';
 import { buildLofoten } from '../world/landmarks/lofoten.js';
-import { buildFarms } from '../world/landmarks/farms.js';
+import { buildFarm as buildOutlandFarm } from '../world/landmarks/farms.js';
 import { buildVillage } from '../world/landmarks/village.js';
 import { buildDepot } from '../world/landmarks/depot.js';
 import { buildDesert } from '../world/landmarks/desert.js';
@@ -115,7 +115,7 @@ import { buildFootFlock } from '../world/landmarks/footflock.js';
 import { buildHarbour } from '../world/landmarks/harbour.js';
 import { buildIsland } from '../world/landmarks/island.js';
 import { buildIslandTown } from '../world/landmarks/islandtown.js';
-import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
+import { FARMS, FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
 import { drivingHeight, waterLevel } from '../world/terrain.js';
 
 /** What things stand on: the ground, the decks and heaps the car drives on, still water or the foothills' viaduct. */
@@ -162,10 +162,13 @@ export const LANDMARKS = {
     fields.update(0.016, { x: 0, z: 0, speed: 0, heading: 0 });
     return fields;
   },
+  farmsteadyard: buildFarmsteadYard,
   airfield: buildAirfield,
   rockgate: buildRockGate,
   fjord: buildFjord,
-  farms: buildFarms,
+  ...Object.fromEntries(
+    FARMS.map(({ id }) => [`farm-${id}`, (group, obstacles) => buildOutlandFarm(id, group, obstacles)]),
+  ),
   village: buildVillage,
   depot: buildDepot,
   desert: buildDesert,

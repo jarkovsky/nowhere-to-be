@@ -12,12 +12,12 @@ import { fence } from './villageyards.js';
 const LENGTH = 3.5;
 /** The windows in the end of a house that stands at the end of a row: [out from its middle, how high], and the same upstairs. */
 const END_WINDOWS = {
-  shophouse: [
+  shop: [
     [1.7, 5.35],
     [1.7, 2.1],
     [-1.7, 2.1],
   ],
-  balconyhouse: [
+  balcony: [
     [1.9, 5.95],
     [-1.9, 5.95],
     [1.9, 2.2],
@@ -75,23 +75,21 @@ export function rowYard(parts, obstacles, row, walls) {
 
   // The pavement, as far as the fronts reach and a step past them, its lengths leaning with the ground.
   const paving = building('townpavement');
-  if (paving) {
-    const [from, to] = [-0.8, end + 0.3];
-    const count = Math.round((to - from) / LENGTH);
-    const start = (from + to - count * LENGTH) / 2;
-    for (let k = 0; k < count; k++) {
-      const s = start + LENGTH * (row.along > 0 ? k : k + 1);
-      const x = across(s);
-      paving.add(parts, { ...at(x, 0, 0), y: ground(x + LENGTH / 2, 2) }, ['run']);
-    }
-    for (const [s, turn] of [
-      [start, 0],
-      [start + count * LENGTH, 1],
-    ]) {
-      const x = across(s);
-      const flip = row.along > 0 ? turn : 1 - turn;
-      paving.add(parts, { ...at(x, 0, 0), y: ground(x, 2) }, ['end'], flip === 1);
-    }
+  const [from, to] = [-0.8, end + 0.3];
+  const count = Math.round((to - from) / LENGTH);
+  const start = (from + to - count * LENGTH) / 2;
+  for (let k = 0; k < count; k++) {
+    const s = start + LENGTH * (row.along > 0 ? k : k + 1);
+    const x = across(s);
+    paving.add(parts, { ...at(x, 0, 0), y: ground(x + LENGTH / 2, 2) }, ['run']);
+  }
+  for (const [s, turn] of [
+    [start, 0],
+    [start + count * LENGTH, 1],
+  ]) {
+    const x = across(s);
+    const flip = row.along > 0 ? turn : 1 - turn;
+    paving.add(parts, { ...at(x, 0, 0), y: ground(x, 2) }, ['end'], flip === 1);
   }
 
   // The windows in the two ends, and the gate that goes on from the far one.
@@ -103,11 +101,11 @@ export function rowYard(parts, obstacles, row, walls) {
     const out = side * row.along;
     const x = house.across + out * (TOWN_ROW.width[house.kind] / 2 + PROUD);
     for (const [z, y] of END_WINDOWS[house.kind])
-      if (window && !(side > 0 && y < 3 && z > 0))
+      if (!(side > 0 && y < 3 && z > 0))
         window.add(parts, at(x, y, z - depth / 2, { ry: rotation + (out * Math.PI) / 2 }), ['window']);
   }
   const gateAt = across(row.length + gate / 2);
-  building('yardgate')?.add(parts, at(gateAt, 0, 0), undefined, row.along < 0, { walls });
+  building('yardgate').add(parts, at(gateAt, 0, 0), undefined, row.along < 0, { walls });
   const solid = (x, z, width, deep, tall) =>
     obstacles.push({ ...local(x, z), halfX: width / 2, halfZ: deep / 2, rotation, radius: 0, tall });
   solid(gateAt, -0.18, gate, 0.5, 4.1);
@@ -141,7 +139,7 @@ export function rowYard(parts, obstacles, row, walls) {
 
   for (const [kind, s, out, turn] of THINGS[which]) {
     const [x, z] = [across(s), -depth - out];
-    building(kind)?.add(parts, { ...at(x, 0, z), y: ground(x, z), ry: rotation + turn });
+    building(kind).add(parts, { ...at(x, 0, z), y: ground(x, z), ry: rotation + turn });
   }
   return TREES[which].map(([s, out, height, leaves]) => {
     const [x, z] = [across(s), -depth - out];

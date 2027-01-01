@@ -145,6 +145,8 @@ export function createPlacePacks(
       if (!addresses) return Promise.resolve(true);
       return Promise.all(every().map(id => send(packOf(id)))).then(came => came.every(Boolean));
     },
+    /** When something last came of any of them (see landpacks.js). */
+    heard: () => packs.heard(),
     /** Has whatever is on its way sent for again, and whatever could not be had as soon as it is wanted: the connection is back. */
     afresh: () => packs.afresh(),
     /** How many of the packs that places have said they need are not here. */

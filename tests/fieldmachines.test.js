@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { useModels } from '../src/vehicles/modelled.js';
 import { LOGGING, MINE } from '../src/world/layout.js';
 import { terrainHeight } from '../src/world/terrain.js';
 import { HEADER, LANE, TAIL, combineHarvester, farmTractor } from '../src/world/landmarks/fields.js';
@@ -133,7 +132,7 @@ test('the ore carts stand on the rails, one of them loaded, and are drawn where 
   assert.equal(triangles(drawn(lod)), 2 * cart.triangles - load);
 });
 
-test('far off each machine is one simple shape in the room of the whole, and all are built in code without their models', () => {
+test('far off each machine is one simple shape in the room of the whole', () => {
   const makers = {
     combine: () => combineHarvester().root,
     plough: () => farmTractor('#b5402f', 'plough').root,
@@ -149,20 +148,5 @@ test('far off each machine is one simple shape in the room of the whole, and all
       const slack = Math.max(Math.abs(a.min[axis] - b.min[axis]), Math.abs(a.max[axis] - b.max[axis]));
       assert.ok(slack < 0.45, `${name} is ${slack.toFixed(2)} m different along ${axis} far off`);
     }
-  }
-  useModels(false);
-  try {
-    for (const [name, make] of Object.entries(makers)) {
-      const root = make();
-      assert.equal(lods(root).length, 0, name);
-      assert.ok(drawn(root).length > 2, name);
-    }
-    for (const build of [buildLogging, buildMine]) {
-      const [scene, obstacles] = [new THREE.Scene(), []];
-      build(scene, obstacles);
-      assert.equal(drawn(scene).length, 1);
-    }
-  } finally {
-    useModels(true);
   }
 });

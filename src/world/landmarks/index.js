@@ -86,13 +86,13 @@ import { buildHaymaking } from './hay.js';
 import { buildHelipad } from './helipad.js';
 import { buildChapel } from './chapel.js';
 import { buildSummit } from './summit.js';
-import { buildFields } from './fields.js';
+import { buildFarmsteadYard, buildFields } from './fields.js';
 import { buildSigns } from './signs.js';
 import { buildAirfield } from './airfield.js';
 import { buildRockGate } from './rockgate.js';
 import { buildFjord } from './fjord.js';
 import { lofotenSlices } from './lofoten.js';
-import { buildFarms } from './farms.js';
+import { buildFarm as buildOutlandFarm } from './farms.js';
 import { buildVillage } from './village.js';
 import { buildDepot } from './depot.js';
 import { buildDesert } from './desert.js';
@@ -101,8 +101,8 @@ import { buildSnowman } from './snowman.js';
 import { buildLookout } from './lookout.js';
 import { buildFishing } from './fishing.js';
 import { buildCrash } from './crash.js';
-import { buildMine } from './mine.js';
-import { buildLogging } from './logging.js';
+import { mineSlices } from './mine.js';
+import { loggingSlices } from './logging.js';
 import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { MOUNTAIN_RAIL_SECTORS, buildMountainRails, buildPoles, iceSlices, snowWallSlices } from './mountains.js';
@@ -119,7 +119,18 @@ import { alpineWildSlices } from './alpinewild.js';
 import { buildHeaps } from '../heaps.js';
 import { CRITTER_HOMES } from './critterhomes.js';
 import { farLandAt } from '../farlands.js';
-import { CAMP, FAR_LANDS, FOOTHILLS, HELIPAD, KRYSTOF, SPANS, SPAWN, inRocktown, inVallavikTunnel } from '../layout.js';
+import {
+  CAMP,
+  FARMS,
+  FAR_LANDS,
+  FOOTHILLS,
+  HELIPAD,
+  KRYSTOF,
+  SPANS,
+  SPAWN,
+  inRocktown,
+  inVallavikTunnel,
+} from '../layout.js';
 import { behindHills } from '../hills.js';
 import { SIGHT, comingIntoView, findLostInHaze } from '../sight.js';
 import { createRest } from '../../core/resting.js';
@@ -237,14 +248,24 @@ const LATER = new Set([
   'glacier',
   'arcticwild',
 ]);
-/** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings and the rock town's districts. */
-const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.test(name);
+/** And so are the lakeland's and the rock town's long bridges, the foothills' level crossings, the rock town's districts and the outlands' farms. */
+const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks|farm)-/.test(name);
 
 /**
  * These lie nearer the start than that, but behind its hills: no part of them is to be seen before the car has gone a
  * good way, and then from half a kilometre off or more (held in tests/later.test.js). So they wait too.
  */
-export const BEHIND_HILLS = new Set(['fjord', 'village', 'fishing', 'crash', 'logging', 'mine']);
+export const BEHIND_HILLS = new Set([
+  'fjord',
+  'village',
+  'fishing',
+  'crash',
+  'logging',
+  'mine',
+  'farm-horses',
+  'farm-goats',
+  'farmsteadyard',
+]);
 
 /** How far a sphere from the census (see landmarkCensus) lies from the nearer of the two places the game starts at. */
 export const fromStart = ({ x, z, radius }) =>
@@ -466,6 +487,7 @@ function* landmarkSlices(
   own('summit', buildSummit);
   yield 'chapel';
   const fields = own('fields', buildFields, 0, 1100);
+  own('farmsteadyard', buildFarmsteadYard);
   yield 'fields';
   const airfield = own('airfield', buildAirfield);
   const gate = own('rockgate', buildRockGate);
@@ -473,7 +495,7 @@ function* landmarkSlices(
   yield 'airfield';
   const lofoten = own('lofoten', lofotenSlices);
   yield 'lofoten';
-  const farms = own('farms', buildFarms);
+  const farms = FARMS.map(({ id }) => own(`farm-${id}`, buildOutlandFarm.bind(null, id)));
   const village = own('village', buildVillage);
   const depot = own('depot', buildDepot);
   const desert = own('desert', buildDesert);
@@ -481,8 +503,8 @@ function* landmarkSlices(
   own('lookout', buildLookout);
   own('fishing', buildFishing);
   own('crash', buildCrash, 0, 1000);
-  own('mine', buildMine);
-  own('logging', buildLogging);
+  own('mine', mineSlices);
+  own('logging', loggingSlices);
   own('roughground', buildRoughGround);
   yield 'rough';
   const vallavik = own('vallavik', buildVallavik);
@@ -900,7 +922,7 @@ function* landmarkSlices(
       if (due(near.airfield)) airfield.update(time, night, player);
       if (due(near.fjord)) fjord.update(owed);
       if (due(near.lofoten)) lofoten.update(owed);
-      if (due(near.farms)) farms.update(time);
+      for (const [k, { id }] of FARMS.entries()) if (due(near[`farm-${id}`])) farms[k].update(time);
       if (due(near.village)) village.update(owed, player);
       if (due(near.foothouses)) footHouses.update(time, night);
       if (due(near.footsquare)) footSquare.update(owed, night, player);

@@ -210,7 +210,7 @@ function garden(parts, obstacles, frame, back, stain, side) {
   run(0, -end, Math.PI, half);
   for (const way of [-1, 1]) run(way * half, -back - deep / 2, (way * Math.PI) / 2, deep / 2);
   const set = (model, names, x, z, turn = 0) =>
-    building(model)?.add(parts, { ...at(x, 0, z), y: ground(x, z), ry: rotation + turn }, names);
+    building(model).add(parts, { ...at(x, 0, z), y: ground(x, z), ry: rotation + turn }, names);
   set('washline', undefined, side * 0.3, -back - 2.9, 0.06);
   set('logpile', undefined, side * -2, -back - 0.6);
   set('gardenbush', ['bush'], side * 2.8, -end + 0.8, 1);
@@ -236,9 +236,9 @@ function house(parts, obstacles, site, { model, mirrored = false, walls, roof, g
   for (const [kind, x, z, turn = 0] of by) {
     const spot = { ...frame.at(side * x, 0, z), y: frame.ground(side * x, z), ry: site.rotation + side * turn };
     if (kind === 'parkbench') {
-      building(kind)?.add(parts, spot);
+      building(kind).add(parts, spot);
       obstacles.push({ x: spot.x, z: spot.z, ...BENCH, rotation: spot.ry, radius: 0 });
-    } else building('gardenbush')?.add(parts, spot, [kind]);
+    } else building('gardenbush').add(parts, spot, [kind]);
   }
   if (stain) garden(parts, obstacles, frame, HOUSES[model].back, stain, side);
   if (boat) laidUp(parts, obstacles, site, side * -5.05, -0.4, side * 0.05, boat);
@@ -250,7 +250,7 @@ function house(parts, obstacles, site, { model, mirrored = false, walls, roof, g
  */
 function buildChurch(parts, obstacles) {
   const { at, local, rotation } = framer(church);
-  building('whitechurch')?.add(parts, at(0, 0, 0));
+  building('whitechurch').add(parts, at(0, 0, 0));
   for (const [z, halfX, halfZ, tall] of [
     [1.4, 4.15, 5.9, 6],
     [-6.4, 3.1, 2.1, 5],
@@ -286,24 +286,14 @@ function* buildFactory(parts, obstacles, random) {
   obstacles.push({ x: x + 8.95, z: z + FACTORY.halfZ + 0.25, halfX: 1.9, halfZ: 0.5, rotation: 0, radius: 0.1 });
 }
 
-/** A small fishing boat tied up, its bow to -Z of its frame; if its model could not be had, a hull, wheelhouse and mast of boxes. */
+/** A small fishing boat tied up, its bow to -Z of its frame. */
 function boat(parts, { x, z, rotation, roof }, hull) {
-  if (fishingBoat(parts, { x, y: SEA.level, z, ry: rotation }, { hull, roof })) return;
-  const { at } = framer({ x, z, rotation }, SEA.level);
-  parts.box(3, 1.3, 9, hull, at(0, 0.2, 0));
-  parts.box(2.1, 1.3, 2.1, hull, at(0, 0.2, -4.5, { ry: rotation + Math.PI / 4 }));
-  parts.box(3.04, 0.2, 9.04, '#f1ede2', at(0, 0.8, 0));
-  parts.box(2, 1.7, 2.4, '#f1ede2', at(0, 1.75, 1.4));
-  parts.box(2.04, 0.5, 2.44, '#3d5459', at(0, 2.1, 1.4));
-  parts.box(2.3, 0.12, 2.7, hull, at(0, 2.66, 1.4));
-  parts.box(0.12, 4, 0.12, '#e8e4da', at(0, 2.8, -1.6));
-  parts.box(0.1, 0.1, 2.6, '#e8e4da', at(0, 3.6, -0.4, { rx: -0.6 }));
-  parts.box(1, 0.5, 0.9, '#e07a3a', at(0.6, 1.15, 3.6));
+  fishingBoat(parts, { x, y: SEA.level, z, ry: rotation }, { hull, roof });
 }
 
 /** A lamp on its post (models/streetlamp.py), lit at night. */
 function lamp(parts, obstacles, x, z) {
-  building('streetlamp')?.add(parts, { x, y: terrainHeight(x, z), z });
+  building('streetlamp').add(parts, { x, y: terrainHeight(x, z), z });
   obstacles.push({ x, z, radius: 0.25 });
 }
 

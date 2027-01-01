@@ -1,7 +1,6 @@
 // What stands in the farmyards besides the house, as models made in Blender (models/kit/farmyard): the shingled
 // barn, the byre, the pig sty, the open cart shed, the round bales and the stone trough. Each goes a good way into
-// the ground, since a yard slopes, and each says what of it stops a car. Where a model can't be had, neither it nor
-// anything to drive into is there.
+// the ground, since a yard slopes, and each says what of it stops a car.
 import { building } from './homes.js';
 import { framer } from './frame.js';
 
@@ -25,7 +24,6 @@ const SOLID = {
  */
 export function farmBuilding(parts, obstacles, frame, name) {
   const model = building(name);
-  if (!model) return;
   const { local, ground, rotation } = frame;
   const solid = SOLID[name];
   const [, , width, depth] = solid[0];
@@ -36,13 +34,12 @@ export function farmBuilding(parts, obstacles, frame, name) {
   }
 }
 
-/** A round bale at (x, z) of a frame, its ends to the left and the right of `turn`, on the ground there or `up` over it. */
-export function roundBale(parts, obstacles, frame, [x, z, turn = 0, up = 0]) {
+/** A round bale at (x, z) of a frame, its ends to the left and the right of `turn`, on the ground there. */
+export function roundBale(parts, obstacles, frame, [x, z, turn = 0]) {
   const model = building('roundbale');
-  if (!model) return;
   const at = frame.local(x, z);
-  model.add(parts, { ...at, y: frame.ground(x, z) + up, ry: frame.rotation + turn });
-  if (!up) obstacles.push({ ...at, radius: 0.85, tall: 1.4 });
+  model.add(parts, { ...at, y: frame.ground(x, z), ry: frame.rotation + turn });
+  obstacles.push({ ...at, radius: 0.85, tall: 1.4 });
 }
 
 /** A frame `turn` round from `frame`'s with its middle at that one's (x, z), for what stands in it. */

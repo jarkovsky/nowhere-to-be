@@ -4104,13 +4104,17 @@ function inPieces(path, lay) {
   for (const outside of piecesOf(path)) lay(outside);
 }
 
-/** The pieces inPieces lays a road in, each as its `outside(s)`. */
-function piecesOf(path) {
+/**
+ * The pieces inPieces lays a road in, each as its `outside(s)`. Each goes a little way into the next, and the last of a
+ * road that runs round into itself into the first, or the ground would show across it where its ends meet.
+ */
+export function piecesOf(path) {
   const pieces = Math.max(1, Math.round(path.length / 300));
   return Array.from({ length: pieces }, (_, k) => {
     const from = (k / pieces) * path.length;
     const to = ((k + 1) / pieces) * path.length + 1.5;
-    return s => s < from || s > to;
+    const round = path.closed ? to - path.length : -1;
+    return s => (s < from || s > to) && s > round;
   });
 }
 

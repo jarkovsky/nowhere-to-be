@@ -2,7 +2,7 @@
 // eaves to the street, wall to wall in two rows that face each other, made in Blender (models/balconyhouse.py,
 // dormerhouse.py and shophouse.py, see models/kit/town), each in plaster of its own colour, with a pavement before them
 // and gardens behind (footyards.js); a baroque church with an onion dome in its
-// churchyard (models/villagechurch.py; `plainChurch` below where that file can't be had), and the pub, a long
+// churchyard (models/villagechurch.py), and the pub, a long
 // thatched house of logs (models/thatchinn.py) with its tables under two chestnut trees. All of it is one mesh, in
 // which the windows light up at night (see windowlight.js); the smoke from three chimneys is another.
 import * as THREE from 'three';
@@ -12,8 +12,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
-import { litAtNight } from './house.js';
-import { DARK_WOOD, STONE, TILE, TRIM, createSmokes, halfHipRoof, plantTrees } from './footkit.js';
+import { STONE, createSmokes, plantTrees } from './footkit.js';
 import { rowYard } from './footyards.js';
 import { villageHouse } from './villagehouses.js';
 
@@ -30,6 +29,8 @@ const SOLID = {
     [-3.9, 5.1, 4.9, 3.6, 5.4],
   ],
 };
+/** Which model each house of a row is, by its kind in the plan (see TOWN_ROW in layout.js). */
+const MODELS = { balcony: 'balconyhouse', dormer: 'dormerhouse', shop: 'shophouse' };
 /** Where the smoke leaves the chimney of each, in its own frame. */
 const CHIMNEY = { balconyhouse: [1.9, 13.7, -0.6], shophouse: [-3, 12, -0.5], thatchinn: [1, 8.6, -0.35] };
 
@@ -50,7 +51,6 @@ const COLOURS = [
 
 /** Sets down the house of `kind` in `frame` with what of it is solid. Returns where its chimney smokes, if it was asked to. */
 function stand(parts, obstacles, frame, kind, { mirrored = false, smoke = false, ...colours }) {
-  if (!building(kind)) return null;
   villageHouse(parts, obstacles, frame, { kind, mirrored, solid: SOLID[kind], ...colours });
   if (!smoke) return null;
   const [x, y, z] = CHIMNEY[kind];
@@ -62,10 +62,6 @@ function stand(parts, obstacles, frame, kind, { mirrored = false, smoke = false,
 /** The church from its model, with the gate of its churchyard, `gate` out in front. */
 function churchBuilding(parts, frame, gate) {
   const model = building('villagechurch');
-  if (!model) {
-    plainChurch(parts, frame);
-    return false;
-  }
   const { at, rotation } = frame;
   model.add(parts, at(0, 0, 0), ['church']).add(parts, at(0, 0, gate), ['gate']);
   // The four sides of the tower's upper tier.
@@ -86,81 +82,6 @@ function churchBuilding(parts, frame, gate) {
     for (const z of [-0.7, -3.7]) wall('lesene', 0, z);
     model.add(parts, at(side * 2.525, 1.75, -8.4, { ry: rotation + side * Math.atan2(2.6, -1.55) }), ['window']);
   }
-  return true;
-}
-
-/** A tall window with a stepped round top, glowing at night, facing along `ry` from the point `p`. */
-function archWindow(parts, p, ry, width, height) {
-  const [sin, cos] = [Math.sin(ry), Math.cos(ry)];
-  const at = (side, up, out) => ({ x: p.x + cos * side + sin * out, y: p.y + up, z: p.z - sin * side + cos * out, ry });
-  const pane = (w, h, up) =>
-    parts.add(litAtNight(new THREE.BoxGeometry(w, h, 0.05), 0.8, 1), '#4a6272', at(0, up, 0.03));
-  pane(width, height, 0);
-  pane(width * 0.75, 0.2, height / 2 + 0.1);
-  pane(width * 0.4, 0.2, height / 2 + 0.3);
-  parts.box(width + 0.3, height + 0.2, 0.04, TRIM, at(0, 0.1, 0.0));
-  parts.box(width * 0.75 + 0.3, 0.2, 0.04, TRIM, at(0, height / 2 + 0.2, 0.0));
-  parts.box(width * 0.4 + 0.3, 0.25, 0.04, TRIM, at(0, height / 2 + 0.4, 0.0));
-}
-
-function plainChurch(parts, frame) {
-  const { at, local, rotation } = frame;
-  const WHITE = '#f1ede2';
-  const [nave, tower] = [
-    { width: 6.6, z0: -8.5, z1: 2.8, eave: 5, ridge: 8.6 },
-    { half: 2.3, z: 5, top: 9.6 },
-  ];
-  const length = nave.z1 - nave.z0;
-  const zMid = (nave.z0 + nave.z1) / 2;
-  parts.box(nave.width + 0.4, 0.8, length + 0.4, STONE, at(0, 0, zMid));
-  parts.box(nave.width, nave.eave, length, WHITE, at(0, nave.eave / 2, zMid));
-  const { roof, ends } = halfHipRoof(nave.width, length, nave.eave, nave.ridge, 0.5, 1.6);
-  parts.add(roof, TILE, at(0, 0, zMid, { ry: rotation }));
-  parts.add(ends, WHITE, at(0, 0, zMid, { ry: rotation }));
-  // The apse: a half round at the back under half a cone, each the half of a whole one that stands out of the back wall.
-  parts.add(
-    new THREE.CylinderGeometry(2.6, 2.6, nave.eave - 0.4, 10),
-    WHITE,
-    at(0, (nave.eave - 0.4) / 2, nave.z0, { ry: rotation }),
-  );
-  parts.add(new THREE.ConeGeometry(3.0, 2.2, 10), TILE, at(0, nave.eave + 0.7, nave.z0, { ry: rotation }));
-  // Tall windows down both sides and over the door.
-  for (const side of [-1, 1]) {
-    for (const z of [-5.6, -2.6])
-      archWindow(parts, at(side * (nave.width / 2), 2.9, z), rotation + (side * Math.PI) / 2, 0.9, 2.2);
-  }
-  // The tower at the front, a belfry with openings, a cornice and the dome.
-  const front = tower.z + tower.half;
-  parts.box(tower.half * 2 + 0.3, 0.8, tower.half * 2 + 0.3, STONE, at(0, 0, tower.z));
-  parts.box(tower.half * 2, tower.top, tower.half * 2, WHITE, at(0, tower.top / 2, tower.z));
-  parts.box(tower.half * 2 + 0.6, 0.35, tower.half * 2 + 0.6, TRIM, at(0, tower.top + 0.1, tower.z));
-  parts.box(1.5, 2.8, 0.14, DARK_WOOD, at(0, 1.4, front + 0.05));
-  parts.box(1.9, 0.22, 0.2, TRIM, at(0, 2.9, front + 0.06));
-  archWindow(parts, at(0, 5.6, front), rotation, 0.9, 1.5);
-  for (const side of [-1, 1])
-    archWindow(parts, at(side * tower.half, 5.6, tower.z), rotation + (side * Math.PI) / 2, 0.9, 1.5);
-  // The belfry above the cornice: slim, with a dark opening each way, then the onion.
-  const belfry = tower.top + 0.28;
-  parts.box(2.6, 1.6, 2.6, WHITE, at(0, belfry + 0.8, tower.z));
-  for (const [lx, lz, ry] of [
-    [0, 1.31, 0],
-    [0, -1.31, Math.PI],
-    [1.31, 0, Math.PI / 2],
-    [-1.31, 0, -Math.PI / 2],
-  ]) {
-    parts.box(0.8, 1.0, 0.06, '#2a2a2e', at(lx, belfry + 0.8, tower.z + lz, { ry: rotation + ry }));
-  }
-  parts.box(3.0, 0.3, 3.0, TRIM, at(0, belfry + 1.75, tower.z));
-  const dome = belfry + 1.9;
-  parts.add(new THREE.SphereGeometry(1.7, 8, 6), '#3a3d45', {
-    ...local(0, tower.z),
-    y: at(0, dome + 1.2, 0).y,
-    sy: 1.25,
-  });
-  parts.add(new THREE.ConeGeometry(0.5, 1.5, 8), '#3a3d45', { ...local(0, tower.z), y: at(0, dome + 3.5, 0).y });
-  const cross = at(0, dome + 4.5, 0);
-  parts.box(0.08, 1.1, 0.08, '#d8a93a', { ...local(0, tower.z), y: cross.y });
-  parts.box(0.5, 0.08, 0.08, '#d8a93a', { ...local(0, tower.z), y: cross.y + 0.15, ry: rotation });
 }
 
 /** How far in front of the church's origin the gate of its yard stands. */
@@ -170,7 +91,8 @@ const YARD_GATE = 10;
 function* churchyard(parts, frame) {
   const { at, local, rotation } = frame;
   const wall = { x: 8, back: -10.5, front: YARD_GATE };
-  const gate = churchBuilding(parts, frame, wall.front) ? 1 : 0.7;
+  churchBuilding(parts, frame, wall.front);
+  const gate = 1;
   const run = (x0, z0, x1, z1) => {
     const length = Math.hypot(x1 - x0, z1 - z0);
     parts.box(
@@ -194,10 +116,6 @@ function* churchyard(parts, frame) {
   run(wall.x, wall.back, wall.x, wall.front);
   run(-wall.x, wall.front, -gate - 0.3, wall.front);
   run(gate + 0.3, wall.front, wall.x, wall.front);
-  if (gate < 1) {
-    for (const side of [-0.7, 0.7]) parts.box(0.64, 1.8, 0.64, '#bdb9ac', at(side, 0.9, wall.front));
-    parts.box(0.9, 1.3, 0.06, '#2f2f30', at(0, 0.7, wall.front));
-  }
   return {
     ...local(0, (wall.back + wall.front) / 2),
     halfX: wall.x + 0.3,
@@ -246,7 +164,7 @@ function pubBuilding(parts, frame, obstacles) {
   // A table with its benches under each of two chestnut trees. A tree with its table is one solid ring.
   const table = building('picnictable');
   const trees = CHESTNUTS.map(({ x, z, leaves }) => {
-    table?.add(parts, { ...at(x, 0, z + TABLE_OUT), y: ground(x, z + TABLE_OUT) }, ['table']);
+    table.add(parts, { ...at(x, 0, z + TABLE_OUT), y: ground(x, z + TABLE_OUT) }, ['table']);
     obstacles.push({ ...local(x, z + TABLE_OUT * 0.45), radius: 1.7 });
     return { ...local(x, z), y: ground(x, z), height: 6.6, leaves };
   });
@@ -264,7 +182,7 @@ export function* footHousesSlices(group, obstacles) {
     for (const [k, site] of row.houses.entries()) {
       // A finger higher than the next, so that no two ridges or plinths lie in one plane.
       const frame = framer(site, terrainHeight(site.x, site.z) + (k % 2) * 0.02);
-      smokes.push(stand(parts, obstacles, frame, site.kind, COLOURS[i][k]));
+      smokes.push(stand(parts, obstacles, frame, MODELS[site.kind], COLOURS[i][k]));
       yield 'houses';
     }
     orchard.push(...rowYard(parts, obstacles, row, COLOURS[i].at(-1).walls));

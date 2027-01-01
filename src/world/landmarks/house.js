@@ -186,20 +186,6 @@ export function blockGeometry(width, depth, base, top, options) {
   return drumOf(ring, ring, base, top, options);
 }
 
-/**
- * A round tower or a tank standing from `base` to `top`, `sides` flat sides round it, `bottom`
- * its radius at the foot and `radius` at the top, closed above and below and shaded as
- * blockGeometry is. A flat side faces +Z if `flat`, a corner otherwise.
- */
-export function drumGeometry(radius, bottom, base, top, sides = 8, { flat = true, ...options } = {}) {
-  const round = r =>
-    Array.from({ length: sides }, (_, k) => {
-      const a = ((k + (flat ? 0.5 : 0)) / sides) * Math.PI * 2;
-      return [Math.sin(a) * r, Math.cos(a) * r];
-    });
-  return drumOf(round(bottom), round(radius), base, top, options);
-}
-
 /** Walls from the ring of [x, z] corners `foot` at `base` up to the ring `head` at `top`, with a floor and a lid. */
 function drumOf(foot, head, base, top, options) {
   const rows = wallRows(base, top, options);
@@ -1327,69 +1313,6 @@ export function addWallLamp(parts, place, { color = '#3a3632' } = {}) {
 }
 
 /**
- * A porch on a wall at `place`, the middle of its foot on the wall: a deck of boards `width` by
- * `depth`, `rise` above the ground, and over it a lean-to roof on two posts, `height` up at the
- * wall and lower by `fall` at its front. Returns the size of the box round it, as `halfX` and
- * `halfZ` and how far `out` from the wall its middle is, for the obstacle the caller gives it: a
- * car can't drive through the posts.
- */
-export function addPorch(
-  parts,
-  place,
-  {
-    width = 2.6,
-    depth = 1.5,
-    rise = 0.3,
-    height = 2.6,
-    fall = 0.35,
-    deck = '#bca57d',
-    posts = CREAM,
-    roof = '#a5503c',
-  } = {},
-) {
-  const w = width / 2;
-  const faces = new Faces();
-  faces.box([-w, -rise - 0.2, -0.02], [w, 0, depth], deck, { shade: y => (y < -0.1 ? 0.62 : 1) });
-  for (const side of [-1, 1]) {
-    const x = side * (w - 0.12);
-    faces.box([x - 0.06, 0, depth - 0.2], [x + 0.06, height - fall, depth - 0.08], posts, {
-      shade: y => (y === 0 ? 0.85 : 0.7),
-    });
-  }
-  // The roof: a slab leaning down from the wall, a little wider and deeper than the deck.
-  const [x0, x1, z1] = [-w - 0.15, w + 0.15, depth + 0.2];
-  const [back, front, thick] = [height, height - fall * ((depth + 0.2) / depth), 0.1];
-  const slab = up => [
-    [x0, back + up, -0.02],
-    [x1, back + up, -0.02],
-    [x1, front + up, z1],
-    [x0, front + up, z1],
-  ];
-  const [under, over] = [slab(0), slab(thick)];
-  faces.face(
-    over.map(([x, y, z]) => [x, y, z, z < 0 ? 0.86 : 1]),
-    [0, 1, 0],
-    roof,
-  );
-  faces.face(
-    under.map(([x, y, z]) => [x, y, z, 0.55]),
-    [0, -1, 0],
-    toned(roof, 0.7),
-  );
-  const edge = toned(roof, 0.72);
-  for (const [i, j, outward] of [
-    [0, 1, [0, 0, -1]],
-    [1, 2, [1, 0, 0]],
-    [2, 3, [0, 0, 1]],
-    [3, 0, [-1, 0, 0]],
-  ]) {
-    faces.face([under[i], under[j], over[j], over[i]], outward, edge);
-  }
-  parts.add(faces.geometry(), null, place);
-  return { halfX: w + 0.1, halfZ: depth / 2 + 0.1, out: depth / 2 };
-}
-
-/**
  * A weathervane at `place`, the point it stands on: a rod, the four arms of the compass and an
  * arrow turned `heading` round from the way the place faces.
  */
@@ -1523,48 +1446,6 @@ export function addBarnDoors(
     [0, 0, 1],
     toned(color, 0.55),
   );
-  parts.add(faces.geometry(), null, place);
-}
-
-/**
- * A round window on a wall at `place`, its middle: a pane of `radius` in a ring of `frame`,
- * with one upright and one level glazing bar if `bars`.
- */
-export function addRoundWindow(parts, place, { radius = 0.3, frame = CREAM, glass = GLASS, bars = true, lit } = {}) {
-  const sides = 10;
-  parts.add(new THREE.CylinderGeometry(radius + 0.08, radius + 0.08, 0.1, sides), frame, {
-    ...place,
-    rx: Math.PI / 2,
-  });
-  const glow = paneGlow(place, lit);
-  const faces = new Faces();
-  faces.face(
-    Array.from({ length: sides }, (_, k) => {
-      const a = (k / sides) * Math.PI * 2;
-      const up = Math.cos(a);
-      return [Math.sin(a) * radius, up * radius, 0.065, 0.75 + up * 0.25, glow];
-    }),
-    [0, 0, 1],
-    glass,
-  );
-  if (bars) {
-    const [b, r] = [0.02, radius * 0.98];
-    for (const [w, h] of [
-      [b, r],
-      [r, b],
-    ]) {
-      faces.face(
-        [
-          [-w, -h, 0.08],
-          [w, -h, 0.08],
-          [w, h, 0.08],
-          [-w, h, 0.08],
-        ],
-        [0, 0, 1],
-        frame,
-      );
-    }
-  }
   parts.add(faces.geometry(), null, place);
 }
 

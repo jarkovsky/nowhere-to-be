@@ -18,7 +18,7 @@ import { mudGeometry, wet } from '../mudhole.js';
  */
 const YARDS = {
   horses: {
-    home: { kind: 'gablehouse', x: -8, z: -9.5, mirrored: true },
+    home: { kind: 'gable', x: -8, z: -9.5, mirrored: true },
     barn: { x: 10, z: -9 },
     bales: [
       [3.4, 5.3, 0.1],
@@ -27,7 +27,7 @@ const YARDS = {
     ],
   },
   goats: {
-    home: { kind: 'eaveshouse', x: -6.5, z: -9 },
+    home: { kind: 'eaves', x: -6.5, z: -9 },
     barn: { x: 12.6, z: -6.2, turn: -Math.PI / 2 },
     bales: [
       [-3.3, 5.3, -0.1],
@@ -48,7 +48,13 @@ export function ringFence(fences, { x, z, radius }, { posts = Math.round((radius
   fences.add(points, { closed: true });
 }
 
-function buildOne(scene, obstacles, fences, farm) {
+/**
+ * Builds the farm called `id`. Each is a place of its own, since they lie far apart behind the hills round the start, and
+ * what they are made from is fetched once the game is under way (BEHIND_HILLS in index.js).
+ */
+export function buildFarm(id, scene, obstacles) {
+  const farm = FARMS.find(one => one.id === id);
+  const fences = createFences();
   const parts = new PartsBuilder();
   const frame = framer(farm);
   const { home, barn, bales } = YARDS[farm.id];
@@ -91,17 +97,8 @@ function buildOne(scene, obstacles, fences, farm) {
   }
 
   scene.add(parts.mesh());
-  return chimney && createSmoke(scene, chimney, { rise: 8, size: 0.5 });
-}
-
-export function buildFarms(scene, obstacles) {
-  const fences = createFences();
-  const chimneys = FARMS.map(farm => buildOne(scene, obstacles, fences, farm));
   scene.add(fences.mesh());
   obstacles.push(...fences.obstacles);
-  return {
-    update(time) {
-      for (const smoke of chimneys) smoke?.update(time);
-    },
-  };
+  const smoke = createSmoke(scene, chimney, { rise: 8, size: 0.5 });
+  return { update: time => smoke.update(time) };
 }

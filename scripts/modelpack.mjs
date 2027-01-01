@@ -247,7 +247,7 @@ export function modelPack() {
           response.setHeader('Cache-Control', 'no-store');
           response.end(source);
         } catch (error) {
-          // The page builds everything in code instead (see src/world/models.js).
+          // The page says it can't be had and asks for it again (see src/core/insist.js).
           server.config.logger.error(`The models could not be packed:\n${error.stack}`);
           response.statusCode = 500;
           response.end();

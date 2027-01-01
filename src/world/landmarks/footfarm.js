@@ -18,7 +18,7 @@ import { sweep } from './timber.js';
 import { heaped, point, timber } from './yardkit.js';
 import { farmBuilding, roundBale, within } from './farmbuildings.js';
 import { farmHouse } from './villagehouses.js';
-import { catSitting, modelledAnimal, person, place, standingAnimal } from './footfolk.js';
+import { catSitting, person, place, standingAnimal } from './footfolk.js';
 
 const STONE = '#9a978a';
 const WOOD = '#8d7a5c';
@@ -165,7 +165,7 @@ export function* footFarmSlices(group, obstacles) {
 
   // The house at the back, facing into the yard: one of the villages'.
   const house = within(yard, 0, -16);
-  const chimney = farmHouse(parts, obstacles, house, { kind: 'eaveshouse', walls: '#e9d9b0', roof: '#a5503c' });
+  const chimney = farmHouse(parts, obstacles, house, { kind: 'eaves', walls: '#e9d9b0', roof: '#a5503c' });
 
   yield 'farm';
   // The barn on the east side, its great doors open onto the yard.
@@ -184,9 +184,7 @@ export function* footFarmSlices(group, obstacles) {
     facing: [Math.cos(rotation), -Math.sin(rotation)],
   };
   yield 'farm';
-  const modelled = modelledAnimal('goat', '#e8e2d4', goat);
-  if (modelled) group.add(modelled);
-  else standingAnimal(parts, 'goat', goat);
+  group.add(standingAnimal('goat', '#e8e2d4', goat));
 
   yield 'farm';
   // The gate arch in front, wide enough and high enough for the lorry.

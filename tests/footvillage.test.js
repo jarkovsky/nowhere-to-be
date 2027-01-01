@@ -657,13 +657,15 @@ test('the village, the garage and the chateau together are a few draw calls and 
     place.group.traverse(o => {
       if (!o.isMesh) return;
       calls++;
-      const per = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+      // What is drawn from near: the far shapes at the end of a mesh are drawn in its place, never with it.
+      const { index, attributes, drawRange } = o.geometry;
+      const per = Math.min(index ? index.count : attributes.position.count, drawRange.count) / 3;
       triangles += per * (o.isInstancedMesh ? o.count : 1);
     });
   }
   // The lit windows are part of the mesh of the houses and of the chateau's.
   assert.ok(calls <= 15, `${calls} meshes`);
-  // Two closed rows of seven town houses with their pavement, gates and fenced gardens are 53,000 of them, and are drawn as their
-  // plain far shapes from where the change cannot be seen.
-  assert.ok(triangles < 98000, `${Math.round(triangles)} triangles`);
+  // Two closed rows of seven town houses with their pavement, gates and fenced gardens are 48,000 of them, with the
+  // church and the inn, and are drawn as their plain far shapes from where the change cannot be seen.
+  assert.ok(triangles < 89500, `${Math.round(triangles)} triangles`);
 });

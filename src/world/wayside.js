@@ -27,8 +27,10 @@ export function* waySlices(way, { from = 0, to = way.path.length, meets = [], gr
   for (let k = 0; k < pieces; k++) {
     const [a, b] = [k, k + 1].map(n => from + (n / pieces) * (to - from));
     // Each piece runs on to the first sample of the next, and a closed way round to its first.
+    const round = path.closed && b > path.length - 0.01;
     const skip = s =>
-      s < a - 0.01 || s > b + path.spacing + 0.01 || spans.some(({ from, to }) => s > from + 0.6 && s < to - 0.6);
+      ((s < a - 0.01 || s > b + path.spacing + 0.01) && !(round && s < 0.01)) ||
+      spans.some(({ from, to }) => s > from + 0.6 && s < to - 0.6);
     const strips = [];
     const common = { skip, meets, groundAt, joins, ownRock: tones.ownRock, inward: tones.inward };
     if (kind === 'track') {

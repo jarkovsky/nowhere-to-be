@@ -173,6 +173,7 @@ export function* plateSlices(seed = 7400) {
   const random = createRandom(seed);
   const { seeds, near } = yield* scatterPlates(random);
   const plates = [];
+  const laid = new Map();
   let count = 0;
   for (const seedPoint of seeds) {
     const { x, z, size } = seedPoint;
@@ -185,10 +186,37 @@ export function* plateSlices(seed = 7400) {
     const outline = outlineOf(seedPoint, near);
     if (outline.length < 3) continue;
     if (ground > level - 0.2 && !outline.some(([px, pz]) => terrainHeight(x + px, z + pz) < level - 0.2)) continue;
-    plates.push({ x, z, size, off, outline, tone, luck: turn, live: off < LIVE });
+    const plate = { x, z, size, off, outline, tone, luck: turn, live: off < LIVE, lie: 0 };
+    plates.push(plate);
+    laid.set(seedPoint, plate);
+    plate.lie = lieOf(plate, near, laid);
   }
   yield 'plates';
   return plates;
+}
+
+/** Two plates that lap over each other lie at least this much apart in height, or the strip they share would flicker. */
+const APART = 0.006;
+/**
+ * How much higher or lower than the rest a plate lies, by its tone: as near to that as leaves it clear of the
+ * plates it touches that are `laid` already.
+ */
+function lieOf(plate, near, laid) {
+  const { x, z, size, tone } = plate;
+  const touches = other =>
+    plate.outline.some(([px, pz]) =>
+      other.outline.some(([qx, qz]) => Math.abs(x + px - other.x - qx) + Math.abs(z + pz - other.z - qz) < 0.3),
+    );
+  const taken = [];
+  near(x, z, size * 3.2, seed => {
+    const other = laid.get(seed);
+    if (other && other !== plate && touches(other)) taken.push(other.lie);
+  });
+  const wanted = (tone - 0.5) * 0.05;
+  for (let k = 0; ; k++) {
+    for (const lie of [wanted + k * 0.002, wanted - k * 0.002])
+      if (taken.every(other => Math.abs(other - lie) >= APART)) return lie;
+  }
 }
 
 // --- How a plate moves --------------------------------------------------------------------------
@@ -393,7 +421,7 @@ export function placePlate(plate, out, at, ship = null, origin = { x: 0, z: 0 })
   const n = outline.length;
   const live = Boolean(edges);
   // At rest each lies a hair higher or lower than the next and laps over it, so no light shows between them.
-  const top = TOP + (plate.tone - 0.5) * 0.05;
+  const top = TOP + plate.lie;
   const { ox = 0, oz = 0, y = 0, tx = 0, tz = 0, turn = 0, gap = 0 } = plate;
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   const flat = 1 / Math.sqrt(1 + tx * tx + tz * tz);
@@ -503,13 +531,15 @@ function* ridgeMeshes(plates, random) {
       for (let d = 0.6; d < length; d += 1.3 + random() * 1.1) {
         const t = d / length;
         const tall = 0.5 + random() ** 2 * 1.7;
-        area.push({
+        const block = {
           x: x + lerp(p[0], q[0], t) + (random() - 0.5) * 1.3,
           z: z + lerp(p[1], q[1], t) + (random() - 0.5) * 1.3,
           size: [0.9 + random() * 1.7, 0.35 + random() * 0.4, tall + 0.5],
           turn: [(random() - 0.5) * 1.6, random() * 6.3, (random() - 0.5) * 1.2],
           blue: random(),
-        });
+        };
+        // None on the shore, which a car may drive along.
+        if (terrainHeight(block.x, block.z) < level) area.push(block);
       }
     });
     yield 'plates';

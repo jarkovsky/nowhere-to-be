@@ -17,7 +17,7 @@ const GATE_SLOPE = 0.2;
 const GATE_REACH = 5;
 /** What stops a car at the fence, the pump's slab, the well's ring and the bench. */
 const FENCE_THICK = 0.12;
-const ROUND = { handpump: 0.76, stonewell: 0.82 };
+const WATER = { pump: { model: 'handpump', radius: 0.76 }, well: { model: 'stonewell', radius: 0.82 } };
 const BENCH = { halfX: 1.0, halfZ: 0.27, back: -0.03 };
 /** Where the bench's four feet stand, across and out from its middle (see models/parkbench.py). */
 const BENCH_FEET = [-0.84, 0.84].flatMap(x => [-0.2, 0.14].map(z => [x, z]));
@@ -39,7 +39,6 @@ const WHOLE = new THREE.Vector3(1, 1, 1);
  */
 export function fence(parts, obstacles, plot, { fence: stain, gate: wanted = 0 }) {
   const model = building('picketfence');
-  if (!model) return;
   const { local, ground, rotation } = framer(plot);
   const units = Math.floor((plot.x1 - plot.x0) / UNIT + 1e-6);
   const start = (plot.x0 + plot.x1 - units * UNIT) / 2;
@@ -83,14 +82,13 @@ export function fence(parts, obstacles, plot, { fence: stain, gate: wanted = 0 }
   obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: FENCE_THICK });
 }
 
-/** The pump or the well, `[which model, across the plot, out towards the road, turned by]`, on the ground there. */
+/** The pump or the well, `[which of the two, across the plot, out towards the road, turned by]`, on the ground there. */
 function water(parts, obstacles, plot, [kind, x, z, turn = 0]) {
-  const model = building(kind);
-  if (!model) return;
+  const { model, radius } = WATER[kind];
   const { local, ground, rotation } = framer(plot);
   const at = local(x, z);
-  model.add(parts, { ...at, y: ground(x, z), ry: rotation + turn });
-  obstacles.push({ ...at, radius: ROUND[kind] });
+  building(model).add(parts, { ...at, y: ground(x, z), ry: rotation + turn });
+  obstacles.push({ ...at, radius });
 }
 
 /**
@@ -99,7 +97,6 @@ function water(parts, obstacles, plot, [kind, x, z, turn = 0]) {
  */
 function bench(parts, obstacles, house, [x, z, turn = 0]) {
   const model = building('parkbench');
-  if (!model) return;
   const { local, ground, rotation } = framer(house);
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
   const at = local(x, z);
@@ -109,7 +106,7 @@ function bench(parts, obstacles, house, [x, z, turn = 0]) {
   obstacles.push({ ...middle, halfX: BENCH.halfX, halfZ: BENCH.halfZ, rotation: rotation + turn, radius: 0 });
 }
 
-/** The yard of one of the village's houses (see `yard` in VILLAGE.houses). Where a model can't be had, that thing is not there. */
+/** The yard of one of the village's houses (see `yard` in VILLAGE.houses). */
 export function villageYard(parts, obstacles, house) {
   const { plot, yard } = house;
   if (!yard) return;

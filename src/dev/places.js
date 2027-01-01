@@ -135,6 +135,7 @@ export const PLACES = [
   { id: 'farm.mudhole', name: 'Mud hole', landmark: 'farm', ...MUD_HOLE, radius: 14 },
   { id: 'fields', name: 'Upland fields', landmark: 'fields', ...FIELDS, radius: 110 },
   { id: 'fields.farmstead', name: 'Upland cottage and shed', landmark: 'fields', ...FARMSTEAD, radius: 20 },
+  { id: 'fields.yard', name: 'Upland cottage steps and bales', landmark: 'farmsteadyard', ...FARMSTEAD, radius: 18 },
   ...BUNKERS.map((bunker, i) => ({
     id: `bunkers.${i}`,
     name: `Bunker ${i + 1}`,
@@ -193,8 +194,17 @@ export const PLACES = [
   })),
   ...FARMS.flatMap(farm => [
     // Only where it is: a farm has an id of its own, which would take the place of this one.
-    { id: `farms.${farm.id}`, name: `Farm with ${farm.id}`, landmark: 'farms', x: farm.x, z: farm.z, radius: 45 },
-    ...(farm.sty ? [{ id: `farms.${farm.id}.sty`, name: 'Pigsty', landmark: 'farms', ...farm.sty, radius: 10 }] : []),
+    {
+      id: `farms.${farm.id}`,
+      name: `Farm with ${farm.id}`,
+      landmark: `farm-${farm.id}`,
+      x: farm.x,
+      z: farm.z,
+      radius: 45,
+    },
+    ...(farm.sty
+      ? [{ id: `farms.${farm.id}.sty`, name: 'Pigsty', landmark: `farm-${farm.id}`, ...farm.sty, radius: 10 }]
+      : []),
   ]),
   { id: 'village', name: 'Village', landmark: 'village', ...VILLAGE.fireStation, radius: 65 },
   { id: 'village.station', name: 'Fire station', landmark: 'village', ...VILLAGE.fireStation, radius: 32 },

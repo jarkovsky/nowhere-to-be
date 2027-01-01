@@ -1,12 +1,10 @@
 // What stands and floats at the harbour's quays and is a model made in Blender: the gantry cranes, the two big ships,
-// the trawlers and the tug, the lighthouse with its keeper's house; and the containers, whose shape is made in code. Each
-// lies where the one built in code did, and where there is no model that one is there instead.
+// the trawlers and the tug, the lighthouse with its keeper's house; and the containers, whose shape is made in code.
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { penetration } from '../src/core/collision.js';
-import { useModels } from '../src/vehicles/modelled.js';
 import { BOX, containerGeometry, hideInner } from '../src/world/landmarks/containers.js';
 import { buildPort } from '../src/world/landmarks/port.js';
 import { buildPortTown } from '../src/world/landmarks/porttown.js';
@@ -15,17 +13,12 @@ import { model } from '../src/world/models.js';
 
 const PLACES = { port: buildPort, town: buildPortTown };
 
-/** Builds a place on its own, with the models or without: what it draws, and what is solid. */
-function stand(build, withModels = true) {
+/** Builds a place on its own: what it draws, and what is solid. */
+function stand(build) {
   const scene = new THREE.Group();
   const obstacles = [];
-  if (!withModels) useModels(false);
-  try {
-    const made = build(scene, obstacles);
-    made.update?.(0.1, 0);
-  } finally {
-    useModels(true);
-  }
+  const made = build(scene, obstacles);
+  made.update?.(0.1, 0);
   scene.updateMatrixWorld(true);
   return { scene, obstacles };
 }
@@ -59,17 +52,14 @@ test('each is within the triangles its size and number are worth', () => {
   }
 });
 
-test('what is solid is the same with the models and without, but for the lighthouse keeper’s house', () => {
-  assert.deepEqual(stand(PLACES.port).obstacles, stand(PLACES.port, false).obstacles);
-  const [now, before] = [stand(PLACES.town), stand(PLACES.town, false)].map(({ obstacles }) => obstacles);
-  const more = now.filter(o => !before.some(p => JSON.stringify(p) === JSON.stringify(o)));
-  assert.equal(more.length, 1);
-  assert.equal(now.length, before.length + 1);
+test('the lighthouse keeper’s house is solid, on the pier head and clear of the way there', () => {
+  const { x, z } = HARBOUR.lighthouse;
+  const near = stand(PLACES.town).obstacles.filter(o => Math.hypot(o.x - x, o.z - z) < HARBOUR.mole.head);
+  assert.equal(near.length, 2, 'the tower and the house');
+  const house = near.find(o => o.halfX);
   // It stands on the pier head, clear of where the way along the breakwater ends.
-  const [house] = more;
   const end = HARBOUR.breakwater.at(HARBOUR.breakwater.length);
   assert.equal(penetration(end.x, end.z, 4.5, house), null, 'room to turn before the lighthouse');
-  const { x, z } = HARBOUR.lighthouse;
   assert.ok(
     Math.hypot(house.x - x, house.z - z) + Math.hypot(house.halfX, house.halfZ) < HARBOUR.mole.head,
     'on the head',
