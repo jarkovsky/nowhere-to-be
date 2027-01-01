@@ -6,7 +6,7 @@
     "src/game.js": 27,
     "src/ui/pictures.js": 3,
     "src/vehicles/bikes.js": 67,
-    "src/vehicles/copies.js": 7,
+    "src/vehicles/copies.js": 6,
     "src/vehicles/friends.js": 4,
     "src/vehicles/helicopter.js": 19,
     "src/vehicles/loads.js": 53,
@@ -345,7 +345,10 @@
       "shapes": 81,
       "why": "the drift of snow is land; the lorry, its driver and the shovel are things"
     },
-    "src/world/towjobs.js": { "shapes": 7, "why": "the rope and the ring on the ground are land; the cars are things" },
+    "src/world/towjobs.js": {
+      "shapes": 8,
+      "why": "the rope and the ring on the ground are land; the cars are things, each asked for by itself as its model comes (one more than when they were made by a map over the list, which is not counted)"
+    },
     "src/world/wayside.js": { "shapes": 2, "why": "the strip of gravel is land; the fence is a thing" },
     "src/world/winch.js": { "shapes": 16, "why": "the rope is land; the hook, the straps and the rings are things" }
   },
@@ -365,8 +368,8 @@
       "why": "the body the police car and the rapid-response car share, both in MODELLED"
     },
     "src/vehicles/traffic.js": {
-      "shapes": 129,
-      "why": "the travellers of the roads, each drawn from its model; the load on a roof and the lamps typed onto a model are things still"
+      "shapes": 132,
+      "why": "the travellers of the roads, each drawn from its model; the load on a roof and the lamps typed onto a model are things still (three more since the vehicles came in packs, and no shape with them: a traveller is asked for in three more places, as its model comes)"
     },
     "src/vehicles/travellers.js": { "shapes": 122, "why": "more travellers, each drawn from its model" },
     "src/world/herds.js": { "shapes": 188, "why": "the herds, every animal of which has a model" },
@@ -502,7 +505,10 @@
     "src/world/trees.js": "trees and bushes",
     "src/world/wake.js": "water: the waves and ripples round a wading car"
   },
-  "tool": { "src/dev/": "the object viewer, the geometry checks and the other tools for working on the game" },
+  "tool": {
+    "src/dev/": "the object viewer, the geometry checks and the other tools for working on the game",
+    "src/vehicles/census.js": "run only as the game is built (scripts/world.mjs): it makes what the game makes of vehicles as it starts, to hear which models that asks for, and draws nothing"
+  },
   "copies": {
     "src/core/camera.js": {
       "cutUp": "what hides the car from the camera, cut into pieces for the camera to feel its way by"

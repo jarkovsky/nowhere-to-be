@@ -220,12 +220,45 @@ offroader.node('wheel.fl').geometry; // shared: clone it before changing it
 offroader.node('plate.front').modelPosition;
 ```
 
-`src/world/models.js` describes all of it. In a page every model arrives in one packed file
-before anything is built (`scripts/modelpack.mjs`), so `model()` answers at once; where that
-file can't be fetched, `model()` gives `null` and whoever asked falls back to shapes built in
-code. The models only one of the far lands uses come in that land's pack instead, before any of
+`src/world/models.js` describes all of it. In a page the models of what is seen or driven as
+the game starts arrive in one packed file before anything is built (`scripts/modelpack.mjs`), so
+`model()` answers at once; where that file can't be fetched, `model()` gives `null` and whoever
+asked falls back to shapes built in code. The models only one of the far lands uses come in that land's pack instead, before any of
 it is built. Which those are follows from the code: a model named, in quotes, only in the files of
 `src/world/landmarks/` whose names begin with the land's id is that land's own.
+
+The models that only places built once the game is under way ask for (`src/world/later.js`: the
+landmarks far from where the game starts) are not in the first file either, so giving such a
+place a model does not add to what is fetched before the game can be played. Each comes in a
+pack named after its place, or in `shared` if several such places ask for it
+(`scripts/placepacks.mjs`), and a place is not built until its packs are here: there is nothing
+typed to build it from meanwhile. Which those are follows from the code too. As the game is
+built every landmark is built once and heard asking for its models, and a model waits if only
+landmarks that wait asked for it, and its name is in quotes only in files of
+`src/world/landmarks/` that nothing outside that folder uses. So ask for a model by its name in
+quotes, as the place is built and not later, and whatever remembers what it made of a model asks
+for the model before it looks (as `animalKit` does), or the second place to want it is never
+heard. `tests/later.test.js` and `tests/placepacks.test.js` hold this.
+
+The vehicles nobody sees or drives as the game starts follow the first file as well: each car of
+the garage in a pack of its own (`car-<id>`), and the kinds of traffic of each road in a pack
+named after the road (`road-<name>`). Which those are is heard as the game is built
+(`src/vehicles/census.js`): a model waits if it is a garage vehicle's or a kind of traffic's,
+nothing asked for it outright, and no place built before Play asks for it. What stays is the car
+the game starts in, the first kind of each stretch of the road past the start and the camp, and
+whatever is made of vehicles as the game starts. A vehicle whose model is not here is not drawn
+at all, and nothing is built from blocks in its place: its tile in the garage shows a ring and
+cannot be chosen, and the traffic is drawn from the kinds that are here. So whatever makes a
+vehicle at the start and can do without it for a moment asks inside `ifHere`
+(`src/world/models.js`) or makes it with `onceHere` (`src/world/latecomers.js`), which makes it
+at once if its model is here and otherwise once it has come: a slice at a time in what is left
+of the frames, one thing after another, so that nothing arrives with a hitch. For that the long
+part of making it must be a builder written in slices (`src/core/slices.js`) and asked for
+through `whole`, as `traveller`, `vehicleParts` and the emergency vehicles' builder are.
+Whatever asks outright keeps its model in the first file, as long as the census hears it:
+`atTheStart` there makes what `src/game.js` makes of vehicles as it starts, and something new
+made at the start belongs in both. `tests/vehiclepacks.test.js` holds this, and
+`tests/placepacks.test.js` what the first file may weigh.
 
 A building that stands once is set down with `building(name)` (`src/world/landmarks/homes.js`):
 `building('cabin').add(parts, { x, y, z, ry })` makes it part of the mesh of what it stands among. A

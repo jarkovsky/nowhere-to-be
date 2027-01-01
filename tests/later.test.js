@@ -213,8 +213,53 @@ test('a place that cannot be built is told of and left out, and the rest are bui
   assert.equal(later.room(0, 0), Infinity);
 });
 
+test('a place that is not ready is passed over, however near, until it is looked at again and is', () => {
+  const built = [];
+  const later = createLater();
+  let here = false;
+  later.add({ ...place('needy', 300, 0, 50, built), needs: ['a pack'], ready: () => here });
+  later.add(place('plain', 900, 0, 50, built));
+  assert.deepEqual(
+    later.unready(0, 0).map(one => one.name),
+    ['needy'],
+  );
+  assert.deepEqual(later.unready(-100, 0, { near: true }), [], 'the camera is not yet too near to be without it');
+  assert.deepEqual(
+    later.unready(280, 0, { near: true }).map(one => one.needs),
+    [['a pack']],
+  );
+  // Whatever is ready is built, the nearer one being as if it were not there.
+  assert.ok(later.buildable(0, 0));
+  assert.equal(later.room(0, 0), 900 - 50 - 300);
+  later.near(300, 0);
+  assert.deepEqual(built, []);
+  later.step(0, 0, 0);
+  assert.deepEqual(built, ['plain']);
+  assert.equal(later.count(), 1);
+  assert.ok(!later.buildable(300, 0));
+  assert.equal(later.room(300, 0), Infinity);
+  assert.equal(later.next(300, 0), false);
+  later.all(300, 0);
+  assert.equal(later.step(300, 0, 5), true, 'it still waits');
+  assert.deepEqual(built, ['plain']);
+  // What it was waiting for has come: until the places are looked at again, where they were last looked at from knows nothing of it.
+  here = true;
+  assert.ok(!later.buildable(300, 0));
+  later.look();
+  assert.ok(later.buildable(300, 0));
+  assert.ok(later.room(300, 0) < 0);
+  assert.deepEqual(later.unready(300, 0), []);
+  later.near(300, 0);
+  assert.deepEqual(built, ['plain', 'needy']);
+  assert.equal(later.count(), 0);
+});
+
+/** The census as it is first taken here, before anything in this file has built a landmark. */
+let taken = null;
+const firstCensus = () => (taken ??= landmarkCensus());
+
 test('the far landmarks are left for later, work without them meanwhile and are all there once built', () => {
-  const census = landmarkCensus();
+  const census = firstCensus();
   const everything = [];
   const whole = buildLandmarks(new THREE.Scene(), everything);
   const scene = new THREE.Scene();
@@ -341,10 +386,21 @@ test('the lands beyond the valley are left for later, and their obstacles join t
   assert.equal(scenery.grass.getState().length, whole.grass.getState().length);
 });
 
+test('a landmark is heard asking for its models every time it is built, not only the first time one is', () => {
+  // Which pack a model comes in goes by who was heard asking for it (see modelsThatWait). Whatever remembers
+  // what it made of a model must ask for the model all the same, or a second place with the same animal is
+  // never heard and is built without it: so building them all again, with everything remembered, hears the same.
+  const first = firstCensus();
+  const again = landmarkCensus();
+  assert.ok(Object.values(first).filter(({ models }) => models).length > 30, 'few places were heard at all');
+  for (const [name, { models = [] }] of Object.entries(first))
+    assert.deepEqual(again[name].models ?? [], models, `${name} was heard asking for other models the second time`);
+});
+
 test('the biggest of the places left for later are built a slice at a time', () => {
   const later = createLater();
   buildScenery(new THREE.Group(), later);
-  buildLandmarks(new THREE.Scene(), [], later, landmarkCensus());
+  buildLandmarks(new THREE.Scene(), [], later, firstCensus());
   const slices = new Map();
   while (later.count()) {
     const name = later.order(SPAWN.x, SPAWN.z)[0];
