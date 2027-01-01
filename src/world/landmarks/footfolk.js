@@ -1,14 +1,12 @@
 // The small people and animals that stand about the foothills' sites: a farmer, a sawyer who waves,
-// pickers in the orchard, a shepherd, and a dog, a cat and a goat. A person whose call says their
-// build is the modelled one (see ../people.js), dressed in the colours the call gives; the others,
-// the cat and the dog are blocky, with bevelled edges.
+// pickers in the orchard, a shepherd, and a dog, a cat and a goat. The people are the modelled
+// ones (see ../people.js), dressed in the colours a call gives and in what their trade wears; the
+// cat and the dog are blocky, with bevelled edges.
 import * as THREE from 'three';
 import { animalKit, standingShape } from '../animals.js';
 import { ANIMAL_BEVEL, PartsBuilder, smoothColorMaterial } from '../build.js';
 import { KINDS } from '../herds.js';
-import { POSES, figure, jointIn, limb, lookFrom } from '../people.js';
-
-const SKIN = '#dcae86';
+import { FAR, POSES, farFigure, figure, handsOf, jointIn, limb, lookFrom, nothing } from '../people.js';
 
 /** Adds `geometry` (already coloured) to `parts` placed by `{ x, y, z, ry, s }`. */
 export function place(parts, geometry, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = {}) {
@@ -17,73 +15,112 @@ export function place(parts, geometry, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = 
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry),
     new THREE.Vector3(s, s, s),
   );
+  // Where the models have not come there is nobody to place.
+  if (!geometry.attributes.position.count) return parts;
   // A modelled person is lit by its own normals, which the builder keeps for a part added so.
   if (geometry.userData.shade) return parts.add(geometry, null, matrix);
   parts.parts.push(geometry.clone().applyMatrix4(matrix));
   return parts;
 }
 
+/** Where a point of a person, { x, y, z } in the person, is in the place once `place` has stood them at `at`. */
+export function inPlace(spot, { x = 0, y = 0, z = 0, ry = 0, s = 1 } = {}) {
+  const [cos, sin] = [Math.cos(ry), Math.sin(ry)];
+  return { x: x + (spot.x * cos + spot.z * sin) * s, y: y + spot.y * s, z: z + (-spot.x * sin + spot.z * cos) * s };
+}
+
 /** At ease, but upright: for someone whose arm is a mesh of its own, hung from where the shoulder is at rest. */
-const UPRIGHT = { ...POSES.ease, body: {}, 'arm.l': {}, 'forearm.l': {} };
+export const UPRIGHT = { ...POSES.ease, body: {}, 'arm.l': {}, 'forearm.l': {} };
+
+/**
+ * `parts`, which gives a geometry and a mesh of nothing for as long as nothing has been added to
+ * it: where the models have not come nobody is drawn, and what a place does with them goes on.
+ */
+function orNothing(parts) {
+  parts.geometry = () => (parts.isEmpty ? nothing() : PartsBuilder.prototype.geometry.call(parts));
+  parts.mesh = options =>
+    parts.isEmpty ? new THREE.Mesh(nothing(), smoothColorMaterial) : PartsBuilder.prototype.mesh.call(parts, options);
+  return parts;
+}
+
+/** The pose a call to `person` stands in: its own, or at ease, upright where an arm is left off. */
+const poseOf = ({ arms = 'both', pose = null }) => pose ?? (arms === 'both' ? POSES.ease : UPRIGHT);
 
 /**
  * Where the shoulder of the arm that `arm` makes is in the person that `person` makes of the same
  * `given`: `x` to their left and `y` up from the ground they stand on. The arm's mesh goes there.
  */
 export function shoulderOf(given) {
-  const where = given?.build ? jointIn(given.build, 'arm.l') : null;
-  return where ? { x: where[0], y: where[1] } : { x: 0.37, y: 1.42 };
+  const [x, y] = jointIn(lookFrom(given).build, 'arm.l') ?? [0.22, 1.36];
+  return { x, y };
 }
 
 /**
- * A person standing on y = 0 facing +Z, as a builder: `jacket`, `trousers` and `hat` colours,
- * with both arms hanging, or without the left one (`arms: 'left'`: the one that is left is the
- * other) for a mesh of its own, or without either (`arms: 'none'`). A call that says their `build`
- * ('man', 'woman' or 'youngster') gets the modelled person, and may say more of how they look (see
- * lookFrom in ../people.js): `headgear: 'hardhat'`, an `apron`. A call that does not gets the
- * person of six boxes, until its place has been looked at with the modelled one and its cost.
+ * A person standing on y = 0 facing +Z, as a builder: `jacket`, `trousers` and `hat` colours and
+ * whatever more lookFrom in ../people.js takes (their `role`, their `build`, an `apron`), at ease
+ * or in the `pose` given (see POSES there), with both arms, or without the left one (`arms:
+ * 'left'`: the one that is left is the other) for a mesh of its own, or without either (`arms:
+ * 'none'`). Someone who sits (`sitting`, `kneesUp` and `legsOut` in ../people.js) is given with
+ * `grounded: false`: y = 0 is then the ground under the seat.
  */
-export function person({ arms = 'both', ...given }) {
-  const { trousers = '#38465a', hat = '#6b4f35' } = given;
-  if (!given.build) return boxPerson({ ...given, trousers, hat, arms });
+export function person({ arms = 'both', pose = null, grounded = true, ...given }) {
   const without = arms === 'both' ? [] : arms === 'none' ? ['arm.l', 'arm.r'] : ['arm.l'];
   const parts = new PartsBuilder({ bevel: 0.05 });
-  const modelled = figure(lookFrom({ ...given, trousers, hat }), arms === 'both' ? POSES.ease : UPRIGHT, {
-    without,
-    parts,
-  });
-  return modelled ?? boxPerson({ ...given, trousers, hat, arms });
-}
-
-/** The same person of six boxes, as all were before they were modelled. */
-export function boxPerson({ jacket, trousers = '#38465a', hat = '#6b4f35', arms = 'both' }) {
-  const parts = new PartsBuilder({ bevel: 0.05 });
-  for (const side of [-1, 1]) parts.box(0.22, 0.8, 0.26, trousers, { x: side * 0.14, y: 0.4 });
-  parts.box(0.56, 0.7, 0.32, jacket, { y: 1.15 });
-  parts.box(0.3, 0.3, 0.3, SKIN, { y: 1.67 });
-  parts.box(0.38, 0.14, 0.38, hat, { y: 1.88 });
-  parts.box(0.5, 0.05, 0.5, hat, { y: 1.8 });
-  if (arms !== 'none') parts.box(0.16, 0.66, 0.16, jacket, { x: -0.37, y: 1.12 });
-  if (arms === 'both') parts.box(0.16, 0.66, 0.16, jacket, { x: 0.37, y: 1.12 });
-  return parts;
+  return figure(lookFrom(given), poseOf({ arms, pose }), { without, grounded, parts }) ?? orNothing(parts);
 }
 
 /**
- * A person's left arm on its own, with its shoulder at the origin, hanging down along -Y: the
- * one `person` leaves off with `arms: 'left'`, to hang where shoulderOf says. Given a `jacket`
- * colour alone it is the box person's; given the whole of what `person` was, with their `build`,
- * it is that modelled person's arm, in their sleeve and with their skin.
+ * Where the hands of the person that `person` makes of the same call are, in that person: `l`
+ * and `r`, each { x, y, z }, the left one being towards +X. What they hold goes there.
+ */
+export function handsOfPerson({ arms = 'both', pose = null, grounded = true, ...given }) {
+  const hands = handsOf(lookFrom(given), poseOf({ arms, pose }), { grounded });
+  const spot = matrix => (matrix ? new THREE.Vector3().setFromMatrixPosition(matrix) : new THREE.Vector3());
+  return { l: spot(hands?.l), r: spot(hands?.r) };
+}
+
+/**
+ * The same person from far off, as a mesh: a few plain blocks in their colours (see farFigure in
+ * ../people.js), for whoever is a mesh of their own to be drawn as beyond FAR.
+ */
+export function farPerson({ arms: _arms, pose: _pose, grounded: _grounded, ...given }) {
+  const parts = new PartsBuilder();
+  const mesh = (farFigure(lookFrom(given), { parts }) ?? orNothing(parts)).mesh();
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/**
+ * `near`, a person who is a mesh or a group of their own, and the same person from far off (the
+ * call that made them is `given`) as one object that draws whichever the distance asks for. It
+ * stands where `near` stood.
+ */
+export function nearAndFar(near, given) {
+  const both = new THREE.LOD();
+  both.position.copy(near.position);
+  both.rotation.copy(near.rotation);
+  both.scale.copy(near.scale);
+  near.position.set(0, 0, 0);
+  near.rotation.set(0, 0, 0);
+  near.scale.set(1, 1, 1);
+  return both.addLevel(near, 0).addLevel(farPerson(given), FAR, 0.04);
+}
+
+/**
+ * A person's left arm on its own, with its shoulder at the origin, hanging down along -Y: the one
+ * `person` leaves off with `arms: 'left'`, to hang where shoulderOf says, in that person's sleeve
+ * and with their skin. `given` is what `person` was given.
  */
 export function arm(given) {
-  const look = typeof given === 'string' ? { jacket: given } : given;
-  const made =
-    look.build &&
-    // The forearm is turned part of the way about its own length: raised to wave, the arm shows its palm.
-    limb(lookFrom(look), 'arm.l', { 'forearm.l': { rx: -0.22, twist: 0.9 } }, new PartsBuilder({ bevel: 0.05 }));
-  if (made) return made;
-  return new PartsBuilder({ bevel: 0.05 })
-    .box(0.16, 0.66, 0.16, look.jacket, { y: -0.3 })
-    .box(0.14, 0.14, 0.14, SKIN, { y: -0.68 });
+  const {
+    arms: _arms,
+    pose: _pose,
+    grounded: _grounded,
+    ...look
+  } = typeof given === 'string' ? { jacket: given } : given;
+  // The forearm is turned part of the way about its own length: raised to wave, the arm shows its palm.
+  const parts = new PartsBuilder({ bevel: 0.05 });
+  return limb(lookFrom(look), 'arm.l', { 'forearm.l': { rx: -0.22, twist: 0.9 } }, parts) ?? orNothing(parts);
 }
 
 /** A cat sitting up, facing +Z. */

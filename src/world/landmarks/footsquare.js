@@ -13,13 +13,15 @@ import { runToEnd } from '../../core/slices.js';
 import { createChickens } from '../chickens.js';
 import { FOOTHILLS, FOOT_TOWN } from '../layout.js';
 import { PartsBuilder, flatMaterial } from '../build.js';
+import { lookFrom } from '../people.js';
 import { terrainHeight } from '../terrain.js';
 import { lampHearths } from '../hearths.js';
 import { roofOverBox } from '../roofs.js';
+import { STANDING, createCrowd } from './crowd.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, STONE, WOOD, DARK_WOOD } from './footkit.js';
-import { createRig, pose } from './rig.js';
-import { JOINTS, LIMBS, personGeometries, pictureBoard } from './rockcamp.js';
+import { pose } from './rig.js';
+import { pictureBoard } from './rockcamp.js';
 
 const SKY = '#cfe6f0';
 const GRASS = '#8aa86a';
@@ -284,41 +286,52 @@ const PEOPLE = ({ market, lime, maypole: pole }) => [
       apron: '#f0ece0',
       headgear: 'none',
       hairstyle: 'bun',
-      rucksack: null,
     },
     // Behind the counter of the bread stall, between it and the stall's back, facing whoever comes to buy.
     frame: market,
     at: [4.35, -0.45],
     face: 0,
     kind: 'seller',
-    scale: 1,
   },
   {
-    who: { jacket: '#2f6fb0', trousers: '#5a4a3a', hat: '#e5b52a', build: 'man', headgear: 'straw', rucksack: null },
+    who: { jacket: '#2f6fb0', trousers: '#5a4a3a', hat: '#e5b52a', headgear: 'straw', beard: true },
     // The two who talk: most of a metre apart, turned to each other and a little to the square.
     frame: lime,
     at: [-0.5, 2.75],
     face: 1.2,
     kind: 'talker',
-    scale: 1,
     phase: 0,
   },
   {
-    who: { jacket: '#3f8f5a', trousers: '#38465a', hat: '#c8452e', build: 'woman', hairstyle: 'long' },
+    who: {
+      jacket: '#3f8f5a',
+      trousers: '#38465a',
+      hat: '#c8452e',
+      build: 'woman',
+      headgear: 'beanie',
+      hairstyle: 'long',
+      rucksack: '#7d5a3c',
+    },
     frame: lime,
     at: [0.42, 2.8],
     face: -1.2,
     kind: 'talker',
-    scale: 1,
     phase: 2,
   },
   {
-    who: { jacket: '#e4a53a', trousers: '#3d5f8a', hat: '#c8452e', build: 'youngster', rucksack: null },
+    who: {
+      jacket: '#e4a53a',
+      shirt: true,
+      sleeves: 'short',
+      trousers: '#3d5f8a',
+      shorts: true,
+      hat: '#c8452e',
+      build: 'youngster',
+    },
     frame: pole,
     at: [0.4, 1.3],
     face: 0.6,
     kind: 'child',
-    scale: 0.62,
   },
 ];
 
@@ -402,10 +415,7 @@ export function* footSquareSlices(group, obstacles) {
   yield 'meshes';
 
   // --- The people, the ribbons, the balloon and the dog: one rig. -------------------------------
-  const crowd = PEOPLE(frames).map(person => ({
-    ...person,
-    limbs: personGeometries({ ...person.who, drawn: person.scale }),
-  }));
+  const folk = PEOPLE(frames);
   yield 'meshes';
   const pole = frames.maypole.local(0, 0);
   const poleY = terrainHeight(pole.x, pole.z);
@@ -428,21 +438,20 @@ export function* footSquareSlices(group, obstacles) {
       .box(0.1, 0.16, 0.06, '#6b4a30', { x: 0.08, y: 0.06, z: -0.15 })
       .geometry(),
   ];
-  const geometries = [
-    ...crowd.flatMap(person => LIMBS.map(limb => person.limbs[limb])),
-    ...ribbonGeometries,
-    balloon,
-    ...dogParts,
-  ];
-  const ribbonFirst = crowd.length * LIMBS.length;
+  const crowd = createCrowd(
+    folk.map(person => lookFrom(person.who)),
+    {
+      others: [...ribbonGeometries, balloon, ...dogParts],
+      receiveShadow: true,
+      reach: { x: middle.x, y: ground + 3, z: middle.z, radius: 75 },
+    },
+  );
+  const { rig } = crowd;
+  const ribbonFirst = crowd.first;
   const balloonPart = ribbonFirst + RIBBONS.length;
   const dogBody = balloonPart + 1;
   const dogHead = dogBody + 1;
-  const rig = createRig(geometries, {
-    receiveShadow: true,
-    reach: { x: middle.x, y: ground + 3, z: middle.z, radius: 75 },
-  });
-  group.add(rig.mesh);
+  group.add(crowd.mesh);
   yield 'people';
 
   const dogFrame = framer(FOOTHILLS.village.pub);
@@ -451,65 +460,77 @@ export function* footSquareSlices(group, obstacles) {
   const tmp = new THREE.Matrix4();
   const tmp3 = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
+  const ONE = new THREE.Vector3(1, 1, 1);
   const quat = new THREE.Quaternion();
   const personMatrix = new THREE.Matrix4();
   let headLift = 0;
   let time = 0;
   let eye = { x: 0, z: 0 };
+  /** Where the player is, once they have been: people far from there are their far shapes. */
+  let watcher = null;
+
+  /** Where the child's raised hand is in the child, once it has been worked out: the balloon's string starts there. */
+  const grip = new THREE.Vector3(0.15, 1.2, 0.1);
+  const BALLOON = 0.82;
 
   function move(time, dt) {
-    for (const [index, person] of crowd.entries()) {
+    for (const [index, person] of folk.entries()) {
       const spot = person.frame.local(...person.at);
       const y = terrainHeight(spot.x, spot.z);
       const face = person.frame.rotation + person.face;
-      personMatrix.compose(
-        new THREE.Vector3(spot.x, y, spot.z),
-        quat.setFromAxisAngle(up, face),
-        new THREE.Vector3(person.scale, person.scale, person.scale),
-      );
+      personMatrix.compose(tmp3.set(spot.x, y, spot.z), quat.setFromAxisAngle(up, face), ONE);
       const t = time + (person.phase ?? index * 1.7);
-      const talk = person.kind === 'talker' ? 1 : 0;
-      const sway = Math.sin(t * 0.7) * 0.03;
-      const gesture = talk ? Math.max(0, Math.sin(t * 1.4 + 1)) * 0.9 : 0;
-      const turns = {
-        torso: { rx: sway },
-        head: { ry: Math.sin(t * 0.5) * (talk ? 0.35 : 0.2), rx: talk ? Math.sin(t * 2.4) * 0.06 : 0 },
-        legL: { rx: 0 },
-        legR: { rx: 0 },
-        // The seller's hands are over the counter: one rests on its edge, the other sets the loaves straight.
-        armL: {
-          rx:
-            person.kind === 'seller'
-              ? -0.98 + Math.sin(t * 1.1) * 0.16
-              : person.kind === 'child'
-                ? -2.7
-                : -gesture * 0.7,
-          rz: person.kind === 'child' ? -0.1 : 0,
+      crowd.put(
+        index,
+        personMatrix,
+        () => {
+          const talk = person.kind === 'talker' ? 1 : 0;
+          const sway = Math.sin(t * 0.7) * 0.03;
+          const gesture = talk ? Math.max(0, Math.sin(t * 1.4 + 1)) : 0;
+          const turns = {
+            ...STANDING,
+            torso: { rx: sway },
+            head: { ry: Math.sin(t * 0.5) * (talk ? 0.35 : 0.2), rx: talk ? Math.sin(t * 2.4) * 0.06 : 0 },
+          };
+          if (person.kind === 'seller') {
+            // The seller's hands are over the counter: one rests on its edge, the other sets the loaves straight.
+            turns.armL = { rx: -0.38 + Math.sin(t * 1.1) * 0.1, rz: -0.08 };
+            turns.foreL = { rx: -0.9 + Math.sin(t * 1.1 + 0.6) * 0.18, rz: 0.2 };
+            turns.armR = { rx: -0.32, rz: 0.08 };
+            turns.foreR = { rx: -0.95, rz: -0.15 };
+          } else if (person.kind === 'child') {
+            // The hand with the string in it is up over the head.
+            turns.armL = { rx: -2.45, rz: -0.12 };
+            turns.foreL = { rx: -0.35 };
+            turns.head = { ...turns.head, rx: -0.2 };
+          } else {
+            // Who talks lifts a hand to it now and then, palm up.
+            turns.armL = { rx: -gesture * 0.4, rz: -0.1 };
+            turns.foreL = { rx: -0.22 - gesture * 1.05, rz: 0.05, twist: -gesture * 0.8 };
+            turns.armR = { rx: Math.sin(t * 0.9) * 0.05 - gesture * 0.1, rz: 0.1 };
+          }
+          return turns;
         },
-        armR: { rx: person.kind === 'seller' ? -0.8 : Math.sin(t * 0.9) * 0.05 - (talk ? gesture * 0.2 : 0) },
-      };
-      LIMBS.forEach((limb, k) => {
-        const [jx, jy, jz] = (person.limbs.joints ?? JOINTS)[limb];
-        rig.set(index * LIMBS.length + k, pose({ x: jx, y: jy, z: jz, ...turns[limb] }), personMatrix);
-      });
+        watcher,
+      );
       if (person.kind === 'child') {
         // The balloon on its string from the child's raised hand, bobbing and turning in the air.
-        // The hand is where the raised arm has carried it, if the person says where their hands are.
-        const { joints, hands } = person.limbs;
-        const grip =
-          hands && new THREE.Vector3(...hands.armL).applyMatrix4(pose({ ...turns.armL })).add(tmp3.set(...joints.armL));
-        const hand = grip
-          ? tmp.makeTranslation(grip.x, grip.y, grip.z)
-          : tmp.makeTranslation(0.36 * person.scale, 1.5 * person.scale, 0.15 * person.scale);
-        const held = new THREE.Matrix4().multiplyMatrices(personMatrix, hand);
+        const child = crowd.people[index];
+        if (child.shown === 'near') {
+          grip
+            .fromArray(child.hands.foreL)
+            .applyMatrix4(crowd.limb(index, 'foreL'))
+            .applyMatrix4(tmp.copy(personMatrix).invert());
+        }
+        const held = new THREE.Matrix4().multiplyMatrices(personMatrix, tmp.makeTranslation(grip.x, grip.y, grip.z));
         rig.set(
           balloonPart,
           pose({
             rz: Math.sin(time * 1.3) * 0.12,
             rx: Math.sin(time * 0.9) * 0.1,
-            sx: person.scale + 0.2,
-            sy: person.scale + 0.2,
-            sz: person.scale + 0.2,
+            sx: BALLOON,
+            sy: BALLOON,
+            sz: BALLOON,
           }),
           held,
         );
@@ -548,7 +569,7 @@ export function* footSquareSlices(group, obstacles) {
     );
   }
   move(0, 0);
-  rig.settle();
+  crowd.settle();
   yield 'dog';
 
   // --- The geese: the farms' hens' own making, with a flock of their own. ---------------------
@@ -570,9 +591,9 @@ export function* footSquareSlices(group, obstacles) {
     update(dt, night, player) {
       time += dt;
       lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.6;
-      if (player) eye = player;
+      if (player) eye = watcher = player;
       move(time, dt);
-      rig.flush();
+      crowd.flush();
       if (player) geese.update(dt, player);
     },
     hearHorn: (x, z) => geese.hearHorn(x, z),

@@ -12,6 +12,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
 import { fishingBoat } from '../ships.js';
 import { framer } from './frame.js';
+import { POSES } from '../people.js';
 import { person, place } from './footfolk.js';
 import { glowOf } from '../windowlight.js';
 import { Building, TRIM, addChimney, addCorners, addRibs, addSteps, panelDoor, quarter, slabOn } from './harbourkit.js';
@@ -470,13 +471,42 @@ export function* islandTownSlices(group, obstacles) {
   for (const [x, z] of LAMPS) lamp(lamps, obstacles, x, z);
   parts.add(lamps.geometry(), null);
   // A few people: by the factory's door, and on the quay looking at the boats.
+  // The one at the door is from the factory floor, in oilskins, an apron and boots; the two on the quay are out for a walk.
   const folk = [
-    { at: { x: FACTORY.x - 8, z: FACTORY.z + FACTORY.halfZ + 0.9 }, ry: 0.4, jacket: '#e0a030' },
-    { at: { x: 1580, z: ISLAND.inlet.z + ISLAND.inlet.half + 0.8 }, ry: Math.PI, jacket: '#c2412f' },
-    { at: { x: 1582, z: ISLAND.inlet.z + ISLAND.inlet.half + 0.8 }, ry: Math.PI - 0.5, jacket: '#2f5f86' },
+    {
+      at: { x: FACTORY.x - 8, z: FACTORY.z + FACTORY.halfZ + 0.9 },
+      ry: 0.4,
+      dress: {
+        jacket: '#e0a030',
+        trousers: '#e0a030',
+        apron: '#f1ece0',
+        boots: '#2f3a3a',
+        headgear: 'beanie',
+        hat: '#3a3f3a',
+        pose: POSES.hips,
+      },
+    },
+    {
+      at: { x: 1580, z: ISLAND.inlet.z + ISLAND.inlet.half + 0.8 },
+      ry: Math.PI,
+      dress: {
+        build: 'woman',
+        jacket: '#c2412f',
+        trousers: '#4a4f58',
+        headgear: 'beanie',
+        hat: '#e8e4d8',
+        hairstyle: 'long',
+        pose: POSES.gaze,
+      },
+    },
+    {
+      at: { x: 1582, z: ISLAND.inlet.z + ISLAND.inlet.half + 0.8 },
+      ry: Math.PI - 0.5,
+      dress: { jacket: '#2f5f86', trousers: '#5a5246', hat: '#3a3f3a', beard: true },
+    },
   ];
-  for (const { at, ry, jacket } of folk) {
-    place(parts, person({ jacket, hat: '#3a3f3a' }).geometry(), { ...at, y: terrainHeight(at.x, at.z), ry });
+  for (const { at, ry, dress } of folk) {
+    place(parts, person(dress).geometry(), { ...at, y: terrainHeight(at.x, at.z), ry });
     obstacles.push({ ...at, radius: 0.5 });
   }
   yield 'folk';

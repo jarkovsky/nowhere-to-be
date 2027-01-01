@@ -22,7 +22,8 @@ import { rockMaterial } from '../rocks.js';
 import { framer } from './frame.js';
 import { WINDOWS, addChimney, addDoor, addWallLamp, addWindow, tiledRoofGeometry, wallsOf } from './house.js';
 import { lappedBoards, sweep } from './timber.js';
-import { person, place } from './footfolk.js';
+import { POSES } from '../people.js';
+import { handsOfPerson, inPlace, person, place } from './footfolk.js';
 import { BARK, COPING, CUT, GRANITE, SHINGLE, TIMBER, WEATHERED, layTrunk, logBetween } from './forestkit.js';
 
 const LOGS = ['#8f6b46', '#9b774d', '#835f3d'];
@@ -643,15 +644,27 @@ function charcoal(parts, group, obstacles) {
   // The burner, with his rake.
   const man = frame.local(2.6, 3.3);
   const manY = terrainHeight(man.x, man.z);
-  place(parts, person({ jacket: '#5b4f43', trousers: '#3a3632', hat: '#3b332c' }).geometry(), {
-    x: man.x,
-    y: manY,
-    z: man.z,
-    ry: frame.rotation + Math.PI + 0.5,
-  });
+  const burner = {
+    jacket: '#5b4f43',
+    shirt: true,
+    sleeves: 'short',
+    apron: '#3a332c',
+    trousers: '#3a3632',
+    boots: '#2a2622',
+    hat: '#3b332c',
+    beard: true,
+    pose: POSES.rake,
+  };
+  const stood = { x: man.x, y: manY, z: man.z, ry: frame.rotation + Math.PI + 0.5 };
+  place(parts, person(burner).geometry(), stood);
+  // The rake's handle runs through both his hands, down to the ground before him and up past his shoulder.
+  const hands = handsOfPerson(burner);
+  const [low, high] = [inPlace(hands.r, stood), inPlace(hands.l, stood)];
+  const along = { x: high.x - low.x, y: high.y - low.y, z: high.z - low.z };
+  const [down, up] = [(low.y - manY - 0.04) / along.y, 0.7];
   parts.beam(
-    { x: man.x + 0.3, y: manY + 0.05, z: man.z - 0.4 },
-    { x: man.x + 0.1, y: manY + 1.7, z: man.z + 0.2 },
+    { x: low.x - along.x * down, y: manY + 0.04, z: low.z - along.z * down },
+    { x: high.x + along.x * up, y: high.y + along.y * up, z: high.z + along.z * up },
     0.05,
     '#8a6a43',
   );

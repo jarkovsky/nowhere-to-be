@@ -14,7 +14,8 @@ import { PartsBuilder, baseColorAt, localFrame, paintBaseAt } from './build.js';
 import { pulled } from './dots.js';
 import { FIRE_SPOTS } from './firespots.js';
 import { flameGeometry } from './flames.js';
-import { arm, person } from './landmarks/footfolk.js';
+import { createCrowd, waving } from './landmarks/crowd.js';
+import { lookFrom } from './people.js';
 import { drivingHeight, terrainHeight } from './terrain.js';
 
 /** How far off what burns, the flames, the people and the ring are drawn, and the smoke. */
@@ -52,8 +53,8 @@ const SOOT = '#26221f';
 /** The people watching: a jacket, trousers and hat each. */
 const FOLK = [
   { jacket: '#4f7ea8', trousers: '#38465a', hat: '#c9a23c' },
-  { jacket: '#c27a2c', trousers: '#4d4a40', hat: '#6b4f35' },
-  { jacket: '#6f8f3a', trousers: '#38465a', hat: '#b5402f' },
+  { build: 'woman', jacket: '#c27a2c', trousers: '#4d4a40', headgear: 'none', hairstyle: 'long' },
+  { jacket: '#6f8f3a', shirt: true, sleeves: 'short', trousers: '#38465a', hat: '#b5402f', beard: true },
 ];
 /** The cars that burn, by name, and where their engine is: how high the bonnet's top is, and how far its front and back are from the middle. */
 const CARS = {
@@ -448,30 +449,32 @@ function buildCar(spot) {
   return finished(vehicle);
 }
 
-/** The people watching from well back, facing the fire, each with an arm of its own to wave once it is out. */
+/**
+ * The people watching from well back, facing the fire: a crowd in one mesh (see landmarks/crowd.js),
+ * and `wave(amount, clock, eye)`, which has them wave once it is out. Null where nobody watches.
+ */
 function buildWatchers(spot, toward, random) {
-  const group = new THREE.Group();
-  const arms = [];
-  const parts = new PartsBuilder();
-  (spot.watchers ?? []).forEach(({ x, z }, k) => {
+  const stands = (spot.watchers ?? []).map(({ x, z }, k) => {
     const folk = FOLK[(k + Math.floor(random() * FOLK.length)) % FOLK.length];
-    const y = terrainHeight(x, z);
     const ry = Math.atan2(toward.x - x, toward.z - z);
-    const body = person({ ...folk, arms: 'left' }).geometry();
-    body.applyMatrix4(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z));
-    parts.parts.push(body);
-    const limb = arm(folk.jacket).mesh();
-    const shoulder = new THREE.Group();
-    shoulder.add(limb);
-    const cos = Math.cos(ry);
-    const sin = Math.sin(ry);
-    shoulder.position.set(x + 0.37 * cos, y + 1.42, z - 0.37 * sin);
-    shoulder.rotation.y = ry;
-    group.add(shoulder);
-    arms.push({ shoulder, phase: random() * Math.PI * 2 });
+    const stood = new THREE.Matrix4().makeRotationY(ry).setPosition(x, terrainHeight(x, z), z);
+    return { folk, stood, phase: random() * Math.PI * 2 };
   });
-  if (!parts.isEmpty) group.add(parts.mesh());
-  return { group, arms };
+  if (!stands.length) return null;
+  const reach = { x: toward.x, y: terrainHeight(toward.x, toward.z) + 1, z: toward.z, radius: 0 };
+  for (const { x, z } of spot.watchers)
+    reach.radius = Math.max(reach.radius, Math.hypot(x - toward.x, z - toward.z) + 2);
+  const crowd = createCrowd(
+    stands.map(stand => lookFrom(stand.folk)),
+    { reach },
+  );
+  const wave = (amount, clock, eye = null) => {
+    stands.forEach(({ stood, phase }, k) => crowd.put(k, stood, () => waving(amount, clock + phase / 7), eye));
+    crowd.flush();
+  };
+  wave(0, 0);
+  crowd.settle();
+  return { mesh: crowd.mesh, wave };
 }
 
 /**
@@ -585,9 +588,8 @@ export function createFireWorld(scene, { marks = [], random = createRandom(9127)
       group.add(scorch, plantsOf(spot, random).mesh({ castShadow: false }));
     }
     view.flames = flamesOf(spot, view.frame, random);
-    const watchers = buildWatchers(spot, view.frame.middle, random);
-    group.add(watchers.group);
-    view.arms = watchers.arms;
+    view.watchers = buildWatchers(spot, view.frame.middle, random);
+    if (view.watchers) group.add(view.watchers.mesh);
     for (const { x, z } of spot.watchers ?? []) view.colliders.push({ x, z, radius: 0.45 });
     const bay = buildBayMarks(RING);
     bay.group.visible = false;
@@ -986,10 +988,8 @@ export function createFireWorld(scene, { marks = [], random = createRandom(9127)
           view.windowMaterial.opacity = burning ? 0.35 + 0.65 * heat : fire.wet;
         }
         // Once it is out, the people watching wave for a little while.
-        const waving = !burning && fire.time < 9 ? Math.min(1, fire.time * 2, (9 - fire.time) * 1.5) : 0;
-        for (const { shoulder, phase } of view.arms) {
-          shoulder.rotation.z = waving * (2.5 + 0.35 * Math.sin(clock * 7 + phase));
-        }
+        const cheer = !burning && fire.time < 9 ? Math.min(1, fire.time * 2, (9 - fire.time) * 1.5) : 0;
+        view.watchers?.wave(cheer, clock, eye);
       });
       // The mist and the spray where the water lands, and the arc itself.
       const fire = set.busy;

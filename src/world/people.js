@@ -26,6 +26,12 @@ export const BUILDS = ['man', 'woman', 'youngster'];
 /** What can be worn on the head: each a node of the shared file, `miner` being a hard hat with a lamp. */
 export const HEADGEAR = ['straw', 'cap', 'beanie', 'hardhat', 'climbing', 'fire', 'officer', 'miner'];
 
+/**
+ * From how far off, in metres, a person is drawn as their far shape: a sixtieth of the picture's
+ * height by then, and an arm thinner than one of its points, so a raised arm is not missed.
+ */
+export const FAR = 120;
+
 const SIDES = ['l', 'r'];
 /** The file of heads is modelled facing -Z, as every model is: turned half round, it faces +Z. */
 const TURNED = new THREE.Matrix4().makeRotationY(Math.PI);
@@ -48,7 +54,12 @@ function chance(text, salt = '') {
  *   legs       the colour of bare legs under a skirt or shorts, if not the skin's (tights, long socks)
  *   shoes, gloves   colours; hands are bare without gloves
  *   hat        one of HEADGEAR, or null for a bare head, in hatColour
- *   vest, apron, braces, rucksack   each a colour, worn where it is given
+ *   vest, apron, braces, rucksack   each a colour, worn where it is given; a vest is a hi-vis one
+ *   waistcoat  a colour: the same vest without its bands, over a shirt
+ *   bands      true for the bands of someone who has to be seen, round the jacket, the sleeves and the legs
+ *   belt       true for a belt over the jacket
+ *   boots      a colour: boots to the knee, over the trousers
+ *   goggles    true for goggles pushed up on a woolly hat or a climbing helmet
  */
 export function lookOf(given = {}) {
   const top = given.top ?? '#5b7fa3';
@@ -82,6 +93,11 @@ export function lookOf(given = {}) {
     apron: given.apron ?? null,
     braces: given.braces ?? null,
     rucksack: given.rucksack ?? null,
+    waistcoat: given.waistcoat ?? null,
+    bands: given.bands ?? false,
+    belt: given.belt ?? false,
+    boots: given.boots ?? null,
+    goggles: given.goggles ?? false,
   };
 }
 
@@ -92,21 +108,58 @@ function strawColoured(colour) {
 }
 
 /**
- * The look that a call in the helpers' old words asks for. `jacket`, `trousers` and `hat` are
- * the three colours such a call gives; to them it may add what the old people could not show:
+ * What the people of a trade wear over and above their colours, by which each is known from across
+ * a yard: a look given with `role` starts from its row.
+ */
+export const ROLES = {
+  /** A hard hat with a lamp, bands on the overalls, gloves and boots. */
+  miner: { hat: 'miner', bands: true, gloves: '#5a4a3a', boots: '#2e2a26' },
+  /** The helmet with its long brim behind, bands round the coat and the sleeves, a belt, gloves and boots. */
+  firefighter: { hat: 'fire', bands: true, belt: true, gloves: '#3a3632', boots: '#26231f' },
+  /** A peaked cap, a belt over the tunic and black shoes. */
+  police: { hat: 'officer', belt: true, shoes: '#1d1b1a' },
+  /** Bare-headed, with the bands of someone who works at the roadside. */
+  paramedic: { hat: null, bands: true, shoes: '#1d1b1a' },
+  /** A tunic with short sleeves and trousers of one colour, white shoes, the hair up. */
+  nurse: { hat: null, jacket: false, sleeves: 'short', shoes: '#eeeae2', build: 'woman', hairstyle: 'bun' },
+  /** The same tunic, on someone who pushes the beds and the chairs. */
+  porter: { hat: null, jacket: false, sleeves: 'short', shoes: '#eeeae2' },
+  /** A hard hat, a hi-vis vest over a shirt (the call says `vest`), gloves and boots. */
+  builder: { hat: 'hardhat', jacket: false, gloves: '#b9a888', boots: '#4a3a2a' },
+  /** A woolly hat with goggles pushed up on it, a padded jacket, gloves and ski boots. */
+  skier: { hat: 'beanie', goggles: true, gloves: '#2b2d33', boots: '#2b2d33' },
+  /** A climbing helmet and bare forearms. */
+  climber: { hat: 'climbing', jacket: false, sleeves: 'short', shoes: '#4a4038' },
+  /** A flat cap, a waistcoat over shirtsleeves (the call says `waistcoat`) and boots. */
+  shepherd: { hat: 'cap', jacket: false, boots: '#3a3027' },
+  /** A hat with a brim against the glare off the water, a waistcoat of pockets and waders. */
+  angler: { hat: 'straw', jacket: false, boots: '#3f4a3a' },
+  /** A flat cap, braces over shirtsleeves and gloves for the hot handles. */
+  driver: { hat: 'cap', jacket: false, braces: '#3a3632', gloves: '#5a4a3a' },
+};
+
+/**
+ * The look that a call in the helpers' words asks for. `jacket`, `trousers` and `hat` are the
+ * three colours such a call gives; to them it may add:
  *
+ *   role       one of ROLES, for what the trade wears
  *   build      'woman' or 'youngster', where it is not a man
- *   headgear   one of HEADGEAR, or 'none' for a bare head; without it, a hat the colour of straw
- *              is a straw hat and any other is `otherwise.hat` (a flat cap, unless that is given)
+ *   headgear   one of HEADGEAR, or 'none' for a bare head; without it and without a role, a hat
+ *              the colour of straw is a straw hat and any other is `otherwise.hat` (a flat cap,
+ *              unless that is given)
  *   shirt      true for shirtsleeves in the jacket's colour, in place of a jacket
  *
  * and anything lookOf takes but `jacket` and `hat`: skin, hair, hairstyle, beard, sleeves, skirt,
- * shorts, legs, shoes, gloves, vest, apron, braces, rucksack. `otherwise` is what goes for
- * every person the helper makes, where the call does not say.
+ * shorts, legs, shoes, gloves, vest, apron, braces, rucksack and the rest. `otherwise` is what
+ * goes for every person the helper makes, where neither the call nor its role says.
  */
-export function lookFrom({ jacket, trousers, hat, headgear, shirt = false, ...more } = {}, otherwise = {}) {
-  const kind = headgear ?? (hat && strawColoured(hat) ? 'straw' : (otherwise.hat ?? 'cap'));
-  return lookOf({ ...otherwise, top: jacket, jacket: !shirt, bottom: trousers, hatColour: hat, ...more, hat: kind });
+export function lookFrom({ jacket, trousers, hat, headgear, shirt, role, ...more } = {}, otherwise = {}) {
+  const trade = ROLES[role] ?? {};
+  const kind =
+    headgear ?? ('hat' in trade ? trade.hat : hat && strawColoured(hat) ? 'straw' : (otherwise.hat ?? 'cap'));
+  const said = { top: jacket, bottom: trousers, hatColour: hat, jacket: shirt === undefined ? undefined : !shirt };
+  for (const key of Object.keys(said)) if (said[key] === undefined) delete said[key];
+  return lookOf({ jacket: true, ...otherwise, ...trade, ...said, ...more, hat: kind === 'none' ? null : kind });
 }
 
 const kits = new Map();
@@ -177,14 +230,16 @@ function worn(kit, look, seated = false) {
   const bare = look.legs ?? look.skin;
   // A jacket or a vest covers the shirt's trunk, and a jacket the braces: only its sleeves are seen.
   if (look.jacket) wear('body', 'jacket.top', look.top);
-  else if (!look.vest) wear('body', 'shirt.top', look.top);
+  else if (!look.vest && !look.waistcoat) wear('body', 'shirt.top', look.top);
   wear('body', look.skirt ? (seated ? 'lapskirt.bottom' : 'skirt.bottom') : 'trousers.bottom', look.bottom);
   wear('body', 'body.skin', look.skin);
   if (look.braces && !look.jacket) wear('body', 'braces.dyed', look.braces);
   if (look.vest) {
     wear('body', 'vest.dyed', look.vest);
     wear('body', 'vest');
-  }
+  } else if (look.waistcoat) wear('body', 'vest.dyed', look.waistcoat);
+  if (look.jacket && look.bands) wear('body', 'bands');
+  if (look.jacket && look.belt) wear('body', 'belt');
   // An apron hangs to the thigh: on someone sitting it would hang through the seat.
   if (look.apron && !seated) wear('body', 'apron.dyed', look.apron);
   if (look.rucksack) {
@@ -197,8 +252,12 @@ function worn(kit, look, seated = false) {
     wear(`forearm.${side}`, `forearm.${side}.skin`, look.gloves ?? look.skin);
     // A skirt reaches the knee: under it the thighs are left out, so that no stride pokes one through it.
     if (!look.skirt || seated) wear(`leg.${side}`, `leg.${side}.bottom`, look.skirt ? bare : look.bottom);
-    wear(`shin.${side}`, `shin.${side}.bottom`, look.skirt || look.shorts ? bare : look.bottom);
-    wear(`foot.${side}`, `foot.${side}.shoe`, look.shoes);
+    wear(`shin.${side}`, `shin.${side}.bottom`, look.boots ?? (look.skirt || look.shorts ? bare : look.bottom));
+    wear(`foot.${side}`, `foot.${side}.shoe`, look.boots ?? look.shoes);
+    if (look.bands) {
+      wear(`forearm.${side}`, `forearm.${side}.band`);
+      if (!look.boots && !look.skirt && !look.shorts) wear(`shin.${side}`, `shin.${side}.band`);
+    }
   }
   onHead('head');
   onHead('head.skin', look.skin);
@@ -209,6 +268,7 @@ function worn(kit, look, seated = false) {
     onHead(`${hat}.dyed`, look.hatColour);
     onHead(hat);
     if (look.hat === 'miner') onHead('lamp');
+    if (look.goggles && (hat === 'beanie' || hat === 'climbing')) onHead('goggles');
   }
   return list;
 }
@@ -283,27 +343,91 @@ export function figure(given, pose = POSES.ease, { without = [], grounded = true
   const kit = kitOf(look.build);
   if (!kit) return null;
   const turns = poseFor(kit, pose);
+  return dress(kit, look, standing(kit, turns, without, grounded), turns.seated === true, parts);
+}
+
+/** Where the joints of `kit` are in a person turned as `turns` says, the lower shoe on the ground if `grounded`. */
+function standing(kit, turns, without = [], grounded = true) {
   const placed = jointMatrices(kit, turns);
   const gone = name => name && (without.includes(name) || gone(kit.joints.get(name).parent));
   for (const name of [...placed.keys()]) if (gone(name)) placed.delete(name);
-  if (grounded) {
-    let lowest = Infinity;
-    for (const side of SIDES) {
-      const node = kit.body.node(`foot.${side}.shoe`);
-      const at = placed.get(`foot.${side}`);
-      if (!at) continue;
-      const corners = node.geometry.attributes.position;
-      const whole = at.clone().multiply(TURNED).multiply(node.matrix);
-      for (let i = 0; i < corners.count; i++) {
-        lowest = Math.min(lowest, corner.fromBufferAttribute(corners, i).applyMatrix4(whole).y);
-      }
-    }
-    if (Number.isFinite(lowest)) {
-      const lift = new THREE.Matrix4().makeTranslation(0, -lowest, 0);
-      for (const at of placed.values()) at.premultiply(lift);
+  if (!grounded) return placed;
+  let lowest = Infinity;
+  for (const side of SIDES) {
+    const node = kit.body.node(`foot.${side}.shoe`);
+    const at = placed.get(`foot.${side}`);
+    if (!at) continue;
+    const corners = node.geometry.attributes.position;
+    const whole = at.clone().multiply(TURNED).multiply(node.matrix);
+    for (let i = 0; i < corners.count; i++) {
+      lowest = Math.min(lowest, corner.fromBufferAttribute(corners, i).applyMatrix4(whole).y);
     }
   }
-  return dress(kit, look, placed, turns.seated === true, parts);
+  if (Number.isFinite(lowest)) {
+    const lift = new THREE.Matrix4().makeTranslation(0, -lowest, 0);
+    for (const at of placed.values()) at.premultiply(lift);
+  }
+  return placed;
+}
+
+/**
+ * Where the hands of the person `figure` makes of the same look and pose are: `l` and `r`, each
+ * the matrix of the forearm it is on moved to the middle of the hand, so that what is held can be
+ * put there and turns with the hand. The left hand is the one towards +X. Null where the models have not come.
+ */
+export function handsOf(given, pose = POSES.ease, { grounded = true } = {}) {
+  const look = lookOf(given);
+  const kit = kitOf(look.build);
+  if (!kit) return null;
+  const placed = standing(kit, poseFor(kit, pose), [], grounded);
+  const [x, y, z] = kit.measures.hand;
+  const palm = new THREE.Matrix4().makeTranslation(x, y, z);
+  return { l: placed.get('forearm.l').clone().multiply(palm), r: placed.get('forearm.r').clone().multiply(palm) };
+}
+
+/**
+ * The same person from far away, as one builder: the file's far shape, a few plain blocks for the
+ * trunk, the arms, the legs, the head and its hair or hat, with a skirt, an apron and a rucksack
+ * for whoever wears one, 128 triangles and up to 176 in all, in the look's colours. It stands on y = 0 facing +Z and does not bend; for someone sitting, `seat` is how high
+ * their seat is, and the blocks are set down that much. Null where the models have not come.
+ */
+export function farFigure(given, { seat = null, parts = null } = {}) {
+  const look = lookOf(given);
+  const kit = kitOf(look.build);
+  if (!kit) return null;
+  const made = parts ?? new PartsBuilder();
+  const drop = seat === null ? 0 : kit.measures.hip - (seat + 0.09);
+  const colours = {
+    // What is seen of someone from far off is the largest thing they wear.
+    'far.top': look.vest ?? look.waistcoat ?? look.top,
+    'far.arms': look.sleeves === 'short' ? look.skin : look.top,
+    'far.bottom': look.boots ?? (look.skirt || look.shorts ? (look.legs ?? look.skin) : look.bottom),
+    'far.skirt': look.bottom,
+    'far.apron': look.apron,
+    'far.sack': look.rucksack,
+    'far.skin': look.skin,
+    'far.hair': look.hat ? look.hatColour : look.hairstyle === 'bald' ? look.skin : look.hair,
+  };
+  // A hat with a brim is wider and flatter than the head it is on, long hair longer: about the crown.
+  const [wide, tall] =
+    look.hat === 'straw' ? [1.9, 0.5] : !look.hat && look.hairstyle === 'long' ? [1.04, 1.7] : [1, 1];
+  const crown = kit.measures.height;
+  for (const node of kit.body.far) {
+    const worn = { 'far.skirt': look.skirt, 'far.apron': look.apron && seat === null, 'far.sack': look.rucksack };
+    if (node.name in worn && !worn[node.name]) continue;
+    const at = new THREE.Matrix4().copy(TURNED).multiply(node.matrix);
+    if (node.name === 'far.hair' && (wide !== 1 || tall !== 1)) {
+      at.premultiply(new THREE.Matrix4().makeScale(wide, tall, wide).setPosition(0, crown * (1 - tall), 0));
+    }
+    if (drop) {
+      // The legs are as short as the seat is high; all above them comes down with the hips.
+      const legs = node.name === 'far.bottom';
+      const squash = legs ? (kit.measures.hip - drop) / kit.measures.hip : 1;
+      at.premultiply(new THREE.Matrix4().makeScale(1, squash, 1).setPosition(0, legs ? 0 : -drop, 0));
+    }
+    made.add(node.geometry, colours[node.name] ?? null, at);
+  }
+  return made;
 }
 
 /**
@@ -320,37 +444,74 @@ export function limb(given, joint, pose = {}, parts = null) {
   return dress(kit, look, placed, false, parts);
 }
 
-/** The six limbs the camps' and the square's people are moved by, and the joint of the model each is. A limb called left is the one towards -X. */
-const SIX = { torso: 'body', head: 'head', legL: 'leg.r', legR: 'leg.l', armL: 'arm.r', armR: 'arm.l' };
+/**
+ * The ten limbs a person in a crowd is moved by (see landmarks/crowd.js), the joint of the model
+ * each is, and what it hangs from. A limb called left is the one towards -X, as the places that
+ * move them have always had it; a shin carries its shoe and a forearm its hand.
+ */
+export const LIMBS = {
+  torso: ['body', null],
+  head: ['head', 'torso'],
+  armL: ['arm.r', 'torso'],
+  armR: ['arm.l', 'torso'],
+  foreL: ['forearm.r', 'armL'],
+  foreR: ['forearm.l', 'armR'],
+  legL: ['leg.r', null],
+  legR: ['leg.l', null],
+  shinL: ['shin.r', 'legL'],
+  shinR: ['shin.l', 'legR'],
+};
+
+/** A geometry of nothing, where a limb has nothing on it or the models have not come. */
+export function nothing() {
+  const empty = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'color']) {
+    empty.setAttribute(name, new THREE.BufferAttribute(new Float32Array(0), 3));
+  }
+  empty.userData.shade = true;
+  return empty;
+}
 
 /**
- * A person as six limbs, each a geometry round its own joint, for a rig that turns them (see
- * landmarks/rig.js): `torso`, `head`, `legL`, `legR`, `armL` and `armR`, the knees straight and
- * the elbows a little bent. With them come `joints`, where each limb's joint is in the person
- * ([x, y, z], the hips included), and `hands`, where the middle of each hand is in its arm. A
- * place that draws its people at some scale gives it as `drawn`, and the person is made that
- * much larger, to come out its own size. Null where the models have not come.
+ * A person as ten limbs, each a geometry round its own joint, for a crowd that turns them: the
+ * names in LIMBS. With them come `joints`, where each limb's joint is in the limb it hangs from
+ * or, for the trunk and the legs, in the person ([x, y, z]); `hands`, where the middle of each
+ * hand is in its forearm; `far`, the whole person from far off as one geometry (see farFigure);
+ * and the build's `measures`. A place that draws its people at some scale gives it as `drawn`,
+ * and the person is made that much larger, to come out its own size. Where the models have not
+ * come there is nothing in any limb.
  */
-export function sixLimbs(given, drawn = 1) {
+export function limbsOf(given, drawn = 1) {
   const look = lookOf(given);
   const kit = kitOf(look.build);
-  if (!kit) return null;
-  const bent = { 'forearm.l': { rx: -0.2 }, 'forearm.r': { rx: -0.2 } };
-  const made = { joints: {}, hands: {} };
+  const made = {
+    joints: {},
+    hands: { foreL: [0, 0, 0], foreR: [0, 0, 0] },
+    far: nothing(),
+    measures: kit?.measures ?? null,
+    look,
+  };
+  for (const name of Object.keys(LIMBS)) {
+    made[name] = nothing();
+    made.joints[name] = [0, 0, 0];
+  }
+  if (!kit) return made;
   const fit = new THREE.Matrix4().makeScale(1 / drawn, 1 / drawn, 1 / drawn);
-  for (const [name, joint] of Object.entries(SIX)) {
-    made[name] = limb(look, joint, bent).geometry().applyMatrix4(fit);
-    made.joints[name] = jointIn(look.build, joint).map(value => value / drawn);
+  const here = new THREE.Matrix4();
+  for (const [name, [joint, parent]] of Object.entries(LIMBS)) {
+    const placed = new Map([[joint, here]]);
+    // A shoe goes with its shin.
+    const foot = joint.replace('shin', 'foot');
+    if (foot !== joint) placed.set(foot, new THREE.Matrix4().setPosition(kit.joints.get(foot).at));
+    const parts = dress(kit, look, placed);
+    if (!parts.isEmpty) made[name] = parts.geometry().applyMatrix4(fit);
+    // The trunk and the legs are placed in the person, the others in what they hang from.
+    const at = parent ? jointAt(look.build, joint) : jointIn(look.build, joint);
+    made.joints[name] = at.map(value => value / drawn);
   }
-  for (const [name, side] of [
-    ['armL', 'r'],
-    ['armR', 'l'],
-  ]) {
-    const elbow = jointMatrices(kit, bent, `arm.${side}`).get(`forearm.${side}`);
-    const [x, y, z] = kit.measures.hand;
-    const hand = new THREE.Vector3(side === 'l' ? x : -x, y, z).applyMatrix4(elbow);
-    made.hands[name] = [hand.x / drawn, hand.y / drawn, hand.z / drawn];
-  }
+  const [x, y, z] = kit.measures.hand;
+  made.hands = { foreL: [-x / drawn, y / drawn, z / drawn], foreR: [x / drawn, y / drawn, z / drawn] };
+  made.far = farFigure(look).geometry().applyMatrix4(fit);
   return made;
 }
 
@@ -419,7 +580,155 @@ export const POSES = {
     ...both('leg', { rz: 0.07 }),
     ...both('foot', { rz: -0.07 }),
   },
+  /** The same, looking up: at the fruit on a tree, with the basket for it. */
+  carry: {
+    body: { rx: -0.03 },
+    head: { rx: -0.32 },
+    ...both('arm', { rx: -0.42, rz: 0.1 }),
+    ...both('forearm', { rx: -1.05, rz: -0.42 }),
+    ...both('leg', { rz: 0.07 }),
+    ...both('foot', { rz: -0.07 }),
+  },
+  /** Something heavy hanging from the right hand, the other arm out a little to balance it. */
+  pail: {
+    ...LOOSE,
+    body: { rz: 0.05 },
+    head: { rz: -0.04, ry: -0.15 },
+    'arm.r': { rx: 0.02, rz: -0.07 },
+    'forearm.r': { rx: -0.08 },
+    'arm.l': { rx: 0.04, rz: 0.3 },
+    ...both('leg', { rz: 0.06 }),
+    ...both('foot', { rz: -0.06 }),
+  },
+  /** Leaning on a stick stood before the left foot: the hand on it at the height of the chest. */
+  lean: {
+    ...LOOSE,
+    body: { rx: 0.06, rz: 0.03 },
+    head: { rx: -0.03, ry: 0.25 },
+    'arm.l': { rx: -0.62, rz: 0.2 },
+    'forearm.l': { rx: -1.02, rz: -0.1, twist: 0.6 },
+    'leg.r': { rz: 0.03 },
+    'leg.l': { rx: -0.12, rz: 0.1, ry: 0.2 },
+    'shin.l': { rx: 0.22 },
+    'foot.l': { rx: -0.1, rz: -0.07 },
+  },
+  /** Flying a kite: the right hand up before the face on the line, the head back to watch. */
+  kite: {
+    ...LOOSE,
+    body: { rx: -0.05 },
+    head: { rx: -0.34 },
+    'arm.r': { rx: -1.75, rz: -0.12 },
+    'forearm.r': { rx: -0.75, twist: -0.6 },
+    ...both('leg', { rz: 0.09 }),
+    ...both('foot', { rz: -0.09 }),
+  },
+  /** Both hands on a long handle held across the body, the right one low: a rake, a pole, a shovel. */
+  rake: {
+    body: { rx: 0.08, ry: 0.2 },
+    head: { rx: 0.16, ry: -0.2 },
+    'arm.l': { rx: -0.75, rz: 0.05 },
+    'forearm.l': { rx: -0.95, rz: -0.5 },
+    'arm.r': { rx: -0.2, rz: -0.12 },
+    'forearm.r': { rx: -0.75, rz: 0.3 },
+    'leg.l': { rx: -0.2, rz: 0.08 },
+    'shin.l': { rx: 0.2 },
+    'leg.r': { rx: 0.14, rz: -0.08 },
+    'shin.r': { rx: 0.08 },
+    'foot.r': { rx: -0.2 },
+  },
+  /** Working a long pole down into the water before him: the left hand low on it, the right up at the chest. */
+  pole: {
+    body: { rx: 0.1 },
+    head: { rx: 0.2 },
+    'arm.l': { rx: -0.6, rz: 0.1 },
+    'forearm.l': { rx: -0.55, rz: -0.12 },
+    'arm.r': { rx: -0.45, rz: -0.02 },
+    'forearm.r': { rx: -1.9, rz: 0.7 },
+    'leg.l': { rx: -0.24, rz: 0.08 },
+    'shin.l': { rx: 0.2 },
+    'leg.r': { rx: 0.16, rz: -0.08 },
+    'shin.r': { rx: 0.1 },
+    'foot.r': { rx: -0.24 },
+  },
+  /** Hands on the hips, looking something over. */
+  hips: {
+    body: { rx: -0.02 },
+    head: { rx: 0.05, ry: -0.18 },
+    ...both('arm', { rx: 0.22, rz: 0.52 }),
+    ...both('forearm', { rx: -0.5, rz: -1.25 }),
+    ...both('leg', { rz: 0.1 }),
+    ...both('foot', { rz: -0.1 }),
+  },
+  /** One hand up to shade the eyes, looking out over the water or the valley. */
+  gaze: {
+    ...LOOSE,
+    body: { rz: 0.02 },
+    head: { rx: -0.06 },
+    'arm.r': { rx: -1.3, rz: -0.5 },
+    'forearm.r': { rx: -1.75, rz: 0.55 },
+    'leg.l': { rz: 0.05 },
+    'leg.r': { rx: -0.1, rz: -0.09 },
+    'shin.r': { rx: 0.18 },
+    'foot.r': { rx: -0.08 },
+  },
+  /** Talking: one hand lifted, palm up, the weight on one leg, the head a little to one side. */
+  talk: {
+    ...LOOSE,
+    body: { rz: 0.03 },
+    head: { rz: -0.07, rx: 0.03 },
+    'arm.r': { rx: -0.3, rz: -0.14 },
+    'forearm.r': { rx: -1.25, rz: 0.2, twist: 0.9 },
+    'leg.l': { rz: 0.04 },
+    'leg.r': { rx: -0.12, rz: -0.1, ry: -0.2 },
+    'shin.r': { rx: 0.24 },
+    'foot.r': { rx: -0.12 },
+  },
+  /** On the rock: both hands up on holds, one higher, one knee lifted to a foothold. */
+  climb: {
+    body: { rx: 0.1 },
+    head: { rx: -0.42 },
+    'arm.l': { rx: -2.75, rz: 0.2 },
+    'forearm.l': { rx: -0.35 },
+    'arm.r': { rx: -2.1, rz: -0.3 },
+    'forearm.r': { rx: -0.9 },
+    'leg.l': { rx: -0.05, rz: 0.06 },
+    'shin.l': { rx: 0.12 },
+    'foot.l': { rx: 0.5 },
+    'leg.r': { rx: -1.15, rz: -0.22 },
+    'shin.r': { rx: 1.45 },
+    'foot.r': { rx: 0.2 },
+  },
+  /** Holding a rope that runs up from the waist: both hands before the chest, looking up. */
+  belay: {
+    body: { rx: -0.08 },
+    head: { rx: -0.5 },
+    'arm.l': { rx: -0.9, rz: 0.08 },
+    'forearm.l': { rx: -1.2, rz: -0.3 },
+    'arm.r': { rx: -0.35, rz: -0.08 },
+    'forearm.r': { rx: -1.1, rz: 0.35 },
+    'leg.l': { rx: -0.22, rz: 0.1 },
+    'shin.l': { rx: 0.15 },
+    'leg.r': { rx: 0.2, rz: -0.1 },
+    'shin.r': { rx: 0.12 },
+    'foot.r': { rx: -0.3 },
+  },
 };
+
+/** A pose the other way round: what the left side did the right does, and every turn to a side is to the other. */
+export function otherWay(pose) {
+  if (typeof pose === 'function') return measures => otherWay(pose(measures));
+  const other = {};
+  for (const [joint, turn] of Object.entries(pose)) {
+    const name = joint.endsWith('.l')
+      ? `${joint.slice(0, -2)}.r`
+      : joint.endsWith('.r')
+        ? `${joint.slice(0, -2)}.l`
+        : joint;
+    other[name] =
+      typeof turn === 'object' ? { ...mirrored(turn), ...(turn.twist ? { twist: -turn.twist } : {}) } : turn;
+  }
+  return other;
+}
 
 /**
  * A stride at `phase` (a whole one is 2π): the legs and arms swing in turn, the knee of the leg
@@ -472,3 +781,39 @@ export function sitting(seat = 0.45) {
     };
   };
 }
+
+/** Sitting on the ground with the knees drawn up, the hands round something held before the chest: to be drawn with `grounded: false`. */
+export const kneesUp = measures => ({
+  seated: true,
+  body: { y: 0.13 - measures.hip, rx: -0.16 },
+  head: { rx: 0.42 },
+  'leg.l': { rx: -2.4, rz: 0.1 },
+  'leg.r': { rx: -2.4, rz: -0.1 },
+  'shin.l': { rx: 2.05 },
+  'shin.r': { rx: 2.05 },
+  'foot.l': { rx: 0.5 },
+  'foot.r': { rx: 0.5 },
+  'arm.l': { rx: -0.75, rz: 0.12 },
+  'arm.r': { rx: -0.75, rz: -0.12 },
+  'forearm.l': { rx: -1.2, rz: -0.35 },
+  'forearm.r': { rx: -1.2, rz: 0.35 },
+});
+
+/** Sitting on the ground with the legs out before them, leaning back on the hands; `turn` is which way the head is turned. */
+export const legsOut =
+  (turn = 0) =>
+  measures => ({
+    seated: true,
+    body: { y: 0.13 - measures.hip, rx: -0.3 },
+    head: { rx: 0.22, ry: turn },
+    'leg.l': { rx: -1.26, rz: 0.12 },
+    'leg.r': { rx: -1.12, rz: -0.1 },
+    'shin.l': { rx: 0.06 },
+    'shin.r': { rx: 0.22 },
+    'foot.l': { rx: -0.3 },
+    'foot.r': { rx: -0.3 },
+    'arm.l': { rx: 0.62, rz: 0.2 },
+    'arm.r': { rx: 0.62, rz: -0.2 },
+    'forearm.l': { rx: -0.08 },
+    'forearm.r': { rx: -0.08 },
+  });

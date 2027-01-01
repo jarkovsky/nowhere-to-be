@@ -12,7 +12,8 @@ import { runToEnd } from '../../core/slices.js';
 import { PartsBuilder, createSmoke } from '../build.js';
 import { campfireFlames } from '../flames.js';
 import { ROCKCAMP, ROCKTOWN } from '../layout.js';
-import { lookFrom, sixLimbs } from '../people.js';
+import { lookFrom } from '../people.js';
+import { createCrowd, striding } from './crowd.js';
 import { terrainHeight } from '../terrain.js';
 import { addHearths } from '../hearths.js';
 import { addFireRing, addLogSeat, addTent, drape } from './campkit.js';
@@ -473,47 +474,6 @@ export function pictureBoard(parts, { x, z }, height, yaw, picture, layer = 0) {
   }
 }
 
-// --- People -----------------------------------------------------------------------------------------
-
-/**
- * The parts of a person, each round its own joint: legs from the hip, arms from the shoulder, the
- * head from the neck, in a `jacket`, `trousers` and a `hat` of the colours given, with a rucksack.
- * A call that says their `build` ('man', 'woman' or 'youngster') gets the modelled person's (see
- * ../people.js), may say more of how they look (see lookFrom there), and says `drawn` where the
- * place draws them at some scale, as it does a child; with those limbs come `joints`, where each
- * limb's joint is in that person, and `hands`. A call that does not gets the person of six boxes,
- * until its place has been looked at with the modelled one and its cost.
- */
-export function personGeometries({ drawn = 1, ...given }) {
-  const modelled = given.build ? sixLimbs(lookFrom(given, { hat: 'beanie', rucksack: '#7d5a3c' }), drawn) : null;
-  if (modelled) return modelled;
-  const { jacket, trousers, hat } = given;
-  const skin = '#dcae86';
-  const one = build => build(new PartsBuilder({ bevel: BEVEL })).geometry();
-  return {
-    torso: one(p => p.box(0.5, 0.64, 0.3, jacket, { y: 0.34 }).box(0.4, 0.42, 0.14, '#7d5a3c', { y: 0.38, z: -0.2 })),
-    head: one(p => p.box(0.3, 0.3, 0.3, skin, { y: 0.17 }).box(0.36, 0.14, 0.36, hat, { y: 0.37 })),
-    legL: one(p => p.box(0.21, 0.84, 0.23, trousers, { y: -0.4 }).box(0.22, 0.1, 0.3, '#3a2e26', { y: -0.8, z: 0.04 })),
-    legR: one(p => p.box(0.21, 0.84, 0.23, trousers, { y: -0.4 }).box(0.22, 0.1, 0.3, '#3a2e26', { y: -0.8, z: 0.04 })),
-    armL: one(p => p.box(0.14, 0.58, 0.14, jacket, { y: -0.27 }).box(0.12, 0.12, 0.12, skin, { y: -0.6 })),
-    armR: one(p => p.box(0.14, 0.58, 0.14, jacket, { y: -0.27 }).box(0.12, 0.12, 0.12, skin, { y: -0.6 })),
-  };
-}
-
-export const LIMBS = ['torso', 'head', 'legL', 'legR', 'armL', 'armR'];
-/**
- * Where each limb's joint is, in the box person's own frame: the hip is 0.84 m up. A modelled
- * person has joints of their own, which come with their limbs from personGeometries.
- */
-export const JOINTS = {
-  torso: [0, 0.84, 0],
-  head: [0, 1.58, 0],
-  legL: [-0.13, 0.84, 0],
-  legR: [0.13, 0.84, 0],
-  armL: [-0.36, 1.5, 0],
-  armR: [0.36, 1.5, 0],
-};
-
 // --- The camp ---------------------------------------------------------------------------------------
 
 /** A small box-built lamp or window: centred on its own middle, to be put where it goes. */
@@ -559,10 +519,38 @@ export function* rockCampSlices(group, obstacles) {
   yield 'obstacles';
 
   // --- The people and the stack of firewood: one mesh. -------------------------------------------------
-  const crowd = [
-    { kind: 'cook', scale: 1, who: personGeometries({ jacket: '#d2492f', trousers: '#38465a', hat: '#f0c030' }) },
-    { kind: 'sorter', scale: 1, who: personGeometries({ jacket: '#3f8f5a', trousers: '#5a4a3a', hat: '#e8e4d8' }) },
-    { kind: 'child', scale: 0.62, who: personGeometries({ jacket: '#e4a53a', trousers: '#3d5f8a', hat: '#c8452e' }) },
+  // The cook in an apron at the stove, the sorter who has come in off the rock with her rucksack
+  // still on, and a child on a log. Each is how high their hips are sitting on one.
+  const folk = [
+    {
+      kind: 'cook',
+      look: {
+        jacket: '#d2492f',
+        shirt: true,
+        sleeves: 'short',
+        trousers: '#38465a',
+        apron: '#e8e4d8',
+        hat: '#f0c030',
+        headgear: 'beanie',
+        beard: true,
+      },
+    },
+    {
+      kind: 'sorter',
+      look: {
+        build: 'woman',
+        jacket: '#3f8f5a',
+        trousers: '#5a4a3a',
+        hat: '#e8e4d8',
+        headgear: 'beanie',
+        hairstyle: 'long',
+        rucksack: '#7d5a3c',
+      },
+    },
+    {
+      kind: 'child',
+      look: { build: 'youngster', jacket: '#e4a53a', trousers: '#3d5f8a', hat: '#c8452e', headgear: 'beanie' },
+    },
   ];
   // Split logs stacked in a low heap: three layers, each a log shorter than the last.
   const wood = new PartsBuilder({ bevel: 0.02 });
@@ -578,13 +566,16 @@ export function* rockCampSlices(group, obstacles) {
   const bounds = { x: camp.fire.x, y: ground(camp.fire) + 1, z: camp.fire.z, radius: 40 };
   // What stands still is lit softly, by normals of its own, and is a mesh apart from the people, who move.
   group.add(parts.mesh());
-  const folk = createRig([...crowd.flatMap(person => LIMBS.map(limb => person.who[limb])), wood.geometry()], {
-    reach: bounds,
-    receiveShadow: true,
+  const crowd = createCrowd(
+    folk.map(person => lookFrom(person.look)),
+    { others: [wood.geometry()], reach: bounds, receiveShadow: true },
+  );
+  const stackPart = crowd.first;
+  folk.forEach((person, i) => {
+    person.index = i;
+    person.limbs = crowd.people[i];
   });
-  const stackPart = crowd.length * LIMBS.length;
-  crowd.forEach((person, i) => (person.first = i * LIMBS.length));
-  group.add(folk.mesh);
+  group.add(crowd.mesh);
   yield 'folk';
 
   const kitchenAt = middle(camp.kitchen);
@@ -603,45 +594,56 @@ export function* rockCampSlices(group, obstacles) {
   let gathered = 0;
   const personMatrix = new THREE.Matrix4();
   const up = new THREE.Vector3(0, 1, 0);
+  const ONE = new THREE.Vector3(1, 1, 1);
 
-  function moveFolk(time) {
-    for (const person of crowd) {
+  /** How high the top of a log seat is, and so the hips of whoever sits on it. */
+  const SEAT = 0.53;
+
+  function moveFolk(time, eye = null) {
+    for (const person of folk) {
       const spot = spots[person.kind];
       const seat = seatsNow[spot.seat];
+      const child = person.kind === 'child';
       const walk = smoothstep(gathered, 0, 0.8);
-      const sat = person.kind === 'child' ? 1 : smoothstep(gathered, 0.8, 1);
+      const sat = child ? 1 : smoothstep(gathered, 0.8, 1);
       const [x, z] = [spot.home.x + (seat.x - spot.home.x) * walk, spot.home.z + (seat.z - spot.home.z) * walk];
-      const walking = person.kind !== 'child' && walk > 0.001 && walk < 0.999;
+      const walking = !child && walk > 0.001 && walk < 0.999;
       const facing =
         sat > 0.5 ? seat.facing : walk > 0.001 ? Math.atan2(seat.x - spot.home.x, seat.z - spot.home.z) : spot.face;
-      const bob = walking ? Math.abs(Math.sin(time * 6)) * 0.04 * person.scale : 0;
-      // Sitting on a log, the hips are about half a metre up instead of 0.84.
-      const y = ground({ x, z }) + bob - sat * 0.36 * person.scale;
       personMatrix.compose(
-        new THREE.Vector3(x, y, z),
+        new THREE.Vector3(x, ground({ x, z }), z),
         new THREE.Quaternion().setFromAxisAngle(up, facing),
-        new THREE.Vector3(person.scale, person.scale, person.scale),
+        ONE,
       );
-      const swing = walking ? Math.sin(time * 6) * 0.6 : 0;
-      const work = 1 - sat;
-      const sit = sat * 1.45;
-      const stoop = person.kind === 'sorter' ? (0.3 + Math.sin(time * 0.5) * 0.18) * work : 0;
-      const stir = person.kind === 'cook' ? (0.9 + Math.sin(time * 1.8) * 0.28) * work : 0;
-      const kick = person.kind === 'child' ? Math.sin(time * 2.2) * 0.2 : 0;
-      const turns = {
-        torso: { rx: stoop },
-        head: { rx: stoop * 0.5, ry: Math.sin(time * 0.4 + person.first) * 0.25 },
-        legL: { rx: -sit + swing + kick },
-        legR: { rx: -sit - swing - kick },
-        armL: { rx: -swing - sit * 0.35 - (person.kind === 'sorter' ? 0.9 + Math.sin(time * 1.2) * 0.3 : 0) * work },
-        armR: {
-          rx: swing - sit * 0.35 - (person.kind === 'sorter' ? 0.9 + Math.sin(time * 1.2 + 1) * 0.3 : stir) * work,
+      crowd.put(
+        person.index,
+        personMatrix,
+        () => {
+          if (walking) return striding(person.limbs, time * 6);
+          const work = 1 - sat;
+          const sit = sat * 1.5;
+          const sorting = person.kind === 'sorter' ? work : 0;
+          const stoop = (0.3 + Math.sin(time * 0.5) * 0.18) * sorting;
+          const stir = person.kind === 'cook' ? (0.9 + Math.sin(time * 1.8) * 0.28) * work : 0;
+          const kick = child ? Math.sin(time * 2.2) * 0.2 : 0;
+          const [reachL, reachR] = [0, 1].map(k => (0.55 + Math.sin(time * 1.2 + k) * 0.22) * sorting);
+          return {
+            // Sitting, the hips are on the log; a child's feet do not reach the ground from it.
+            drop: sat * ((person.limbs.measures?.hip ?? 0.9) - (SEAT + 0.09)),
+            torso: { rx: stoop + sat * -0.04 },
+            head: { rx: -stoop * 0.25, ry: Math.sin(time * 0.4 + person.index * 6) * 0.25 },
+            legL: { rx: -sit, rz: -0.09 * sat },
+            legR: { rx: -sit, rz: 0.09 * sat },
+            shinL: { rx: sit + kick },
+            shinR: { rx: sit - kick },
+            armL: { rx: -0.4 * sat - reachL - stoop * 0.5, rz: -0.1 },
+            foreL: { rx: -0.22 - 0.6 * sat - reachL * 0.8, rz: 0.12 * sat },
+            armR: { rx: -0.4 * sat - reachR - stoop * 0.5 - stir * 0.5, rz: 0.1 },
+            foreR: { rx: -0.22 - 0.6 * sat - reachR * 0.8 - stir * 0.85, rz: -0.12 * sat },
+          };
         },
-      };
-      LIMBS.forEach((limb, k) => {
-        const [jx, jy, jz] = JOINTS[limb];
-        folk.set(person.first + k, pose({ x: jx, y: jy, z: jz, ...turns[limb] }), personMatrix);
-      });
+        eye,
+      );
     }
   }
 
@@ -695,7 +697,7 @@ export function* rockCampSlices(group, obstacles) {
     stacked = damp(stacked, fed ? 1 : 0, 2.5, dt);
     const k = smoothstep(stacked, 0, 1);
     const a = seatsNow[3].angle;
-    folk.set(
+    crowd.rig.set(
       stackPart,
       pose({
         x: fx + Math.cos(a) * 2.4,
@@ -713,7 +715,7 @@ export function* rockCampSlices(group, obstacles) {
     burn(1, 0);
     stackLogs(1);
     moveFolk(0);
-    folk.settle();
+    crowd.settle();
     lightParts.settle();
   };
   settle();
@@ -722,14 +724,17 @@ export function* rockCampSlices(group, obstacles) {
   thick.update(0);
 
   return {
-    /** Moves the people and the fire on: `isFed` is whether the firewood has been brought, `night` how dark it is. */
-    update(dt, night, isFed = false) {
+    /**
+     * Moves the people and the fire on: `isFed` is whether the firewood has been brought, `night` how
+     * dark it is, and `eye` where the player is, from whom people far off are their far shapes.
+     */
+    update(dt, night, isFed = false, eye = null) {
       time += dt;
       fed = isFed;
       gathered = clamp(gathered + (fed ? dt / 14 : -dt / 14), 0, 1);
       stackLogs(dt);
-      moveFolk(time);
-      folk.flush();
+      moveFolk(time, eye);
+      crowd.flush();
       burn(dt, night);
       lightParts.flush();
       thin.update(time);

@@ -46,6 +46,7 @@ import { RIB_WALLS, ribWallSlices } from '../world/landmarks/rockwalls.js';
 import { buildRockTunnel } from '../world/landmarks/rocktunnel.js';
 import { buildRockFalls } from '../world/landmarks/rockfalls.js';
 import { buildRockFolk } from '../world/landmarks/rockfolk.js';
+import { buildSawmill } from '../world/landmarks/sawmill.js';
 import {
   FOOT_LINESIDE_SECTORS,
   FOOT_TRACK_SECTORS,
@@ -176,6 +177,7 @@ export const LANDMARKS = {
   footdam: buildFootDam,
   footmill: buildFootMill,
   footponds: buildFootPonds,
+  sawmill: buildSawmill,
   ...Object.fromEntries(ROCK_DISTRICTS.map(district => [`rocks-${district}`, buildRockDistrict(district)])),
   ...Object.fromEntries(CRITTER_HOMES.map(home => [`critter-${home.id}`, home.build])),
   ...Object.fromEntries(Array.from({ length: FOOT_TRACK_SECTORS }, (_, k) => [`foottrack-${k}`, buildFootTrack(k)])),

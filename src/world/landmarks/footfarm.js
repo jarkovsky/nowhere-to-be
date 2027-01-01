@@ -31,7 +31,8 @@ import {
 import { lappedBoards, sweep } from './timber.js';
 import { heaped, point, pump, timber, trough } from './yardkit.js';
 import { cottage } from './farms.js';
-import { catSitting, modelledAnimal, person, place, standingAnimal } from './footfolk.js';
+import { POSES } from '../people.js';
+import { catSitting, handsOfPerson, modelledAnimal, person, place, standingAnimal } from './footfolk.js';
 
 const STONE = '#9a978a';
 const WOOD = '#8d7a5c';
@@ -346,9 +347,24 @@ export function* footFarmSlices(group, obstacles) {
   yield 'farm';
   // The farmer by the door with a pail, and the cat on the doorstep.
   const farmer = yard.local(-3.5, -11.4);
+  const dressed = {
+    jacket: '#6b8e4e',
+    shirt: true,
+    braces: '#5b4636',
+    trousers: '#5a5246',
+    boots: '#3f4a3a',
+    hat: '#5b4636',
+    hairstyle: 'bald',
+    beard: true,
+    hair: '#9c9993',
+    pose: POSES.pail,
+  };
+  const grip = handsOfPerson(dressed).r;
   place(
     parts,
-    person({ jacket: '#6b8e4e', hat: '#5b4636' }).box(0.3, 0.3, 0.3, '#8e9ea0', { x: 0.5, y: 0.45, z: 0.2 }).geometry(),
+    person(dressed)
+      .box(0.26, 0.28, 0.26, '#8e9ea0', { x: grip.x, y: grip.y - 0.2, z: grip.z })
+      .geometry(),
     {
       ...farmer,
       y: yard.ground(-3.5, -11.4),

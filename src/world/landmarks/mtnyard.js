@@ -11,7 +11,8 @@ import { MOUNTAINS } from '../layout.js';
 import { PartsBuilder, gableEnds, gableRoof } from '../build.js';
 import { framer } from './frame.js';
 import { createGlowMaterial, createSmokes, window } from './footkit.js';
-import { arm, person, place } from './footfolk.js';
+import { measuresOf } from '../people.js';
+import { UPRIGHT, arm, inPlace, person, place, shoulderOf } from './footfolk.js';
 import { MINE_FLOOR, MINE_PATH, boreEnd } from '../mineplan.js';
 import { building } from './homes.js';
 import { addCart } from './mine.js';
@@ -522,11 +523,24 @@ export function* mountainYardSlices(group, obstacles) {
   const jacket = '#c06a3e';
   const ry = -Math.PI / 2;
   const miner = yard(SHAFT.a, SHAFT.c - 2.6);
-  place(parts, person({ jacket, trousers: '#3e4a5c', hat: YELLOW, arms: 'left' }).geometry(), { ...miner, ry });
-  lamps.box(0.1, 0.08, 0.05, '#ffffff', { x: miner.x - 0.2, y: miner.y + 1.86, z: miner.z });
+  // He looks straight ahead, so that the pane of his lamp sits on its glass.
+  const who = {
+    role: 'miner',
+    jacket,
+    trousers: jacket,
+    hat: YELLOW,
+    beard: true,
+    arms: 'left',
+    pose: { ...UPRIGHT, head: {} },
+  };
+  place(parts, person(who).geometry(), { ...miner, ry });
+  // The lamp on his helmet glows: a pane just before its glass.
+  const brow = inPlace({ x: 0, y: (measuresOf('man')?.height ?? 1.75) - 0.024, z: 0.176 }, { ...miner, ry });
+  lamps.box(0.045, 0.045, 0.012, '#ffffff', { ...brow, ry });
   const waving = new THREE.Group();
-  waving.add(arm(jacket).mesh());
-  waving.position.set(miner.x, F + 1.42, miner.z + 0.37);
+  waving.add(arm(who).mesh());
+  const hung = inPlace({ ...shoulderOf(who), z: 0 }, { ...miner, ry });
+  waving.position.set(hung.x, hung.y, hung.z);
   waving.rotation.y = ry;
   yield 'miner';
 

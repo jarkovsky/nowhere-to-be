@@ -8,7 +8,8 @@ import { animalKit, createFlock } from '../animals.js';
 import { FOOTHILLS, FOOTWORK } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder } from '../build.js';
-import { person, place, sheepdog } from './footfolk.js';
+import { POSES } from '../people.js';
+import { handsOfPerson, inPlace, person, place, sheepdog } from './footfolk.js';
 import { sweep } from './timber.js';
 
 /** Radius of the dog's round about the flock's middle, and its pace in metres a second. */
@@ -30,19 +31,26 @@ export function* footFlockSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: 0.04 });
   const toward = Math.atan2(flock.x - stand.x, flock.z - stand.z);
   const base = terrainHeight(stand.x, stand.z);
-  place(parts, person({ jacket: '#6b5a3c', trousers: '#4d4a40', hat: '#3a3f3a' }).geometry(), {
-    ...stand,
-    y: base,
-    ry: toward,
-  });
-  // The crook leans beside him: a long hazel stick, thicker at the foot, bent round into its hook at
-  // the top. It is a mesh of its own, for it is rounded and he is not.
+  const shepherd = {
+    role: 'shepherd',
+    jacket: '#cfc6ad',
+    waistcoat: '#6b5a3c',
+    trousers: '#4d4a40',
+    hat: '#3a3f3a',
+    hair: '#9c9993',
+    beard: true,
+    pose: POSES.lean,
+  };
+  const stood = { ...stand, y: base, ry: toward };
+  place(parts, person(shepherd).geometry(), stood);
+  // The crook stands before him in his left hand: a long hazel stick, thicker at the foot, bent round
+  // into its hook at the top. It is a mesh of its own, for it is rounded and he is not.
   const crook = new PartsBuilder();
-  const held = (along, up) => [
-    stand.x + Math.cos(toward) * (0.55 + along),
-    base + up,
-    stand.z - Math.sin(toward) * (0.55 + along),
-  ];
+  const grip = handsOfPerson(shepherd).l;
+  const held = (along, up) => {
+    const at = inPlace({ x: grip.x + along, y: up, z: grip.z + 0.01 }, stood);
+    return [at.x, base + up, at.z];
+  };
   const hook = Array.from({ length: 7 }, (_, k) => {
     const a = Math.PI - (k / 6) * 3.9;
     return held(0.11 + Math.cos(a) * 0.11, 1.84 + Math.sin(a) * 0.12);

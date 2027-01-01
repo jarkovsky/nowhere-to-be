@@ -9,9 +9,11 @@ import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { FOOTHILLS, TRACKS } from '../layout.js';
+import { sitting } from '../people.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, localFrame } from '../build.js';
 import { punt } from './boats.js';
+import { handsOfPerson, person, place } from './footfolk.js';
 import { plantTrees } from './footkit.js';
 import { framer } from './frame.js';
 import {
@@ -78,8 +80,25 @@ function dry(a, c, room, edge = 0) {
   return true;
 }
 
-/** A person on a stool at (x, z), turned to face `yaw`, with a rod held out over the water. */
-function addAngler(parts, x, z, yaw, shirt, water) {
+/** Sitting on the stool with the rod in both hands: the right at the butt by the hip, the left out along it. */
+const ANGLING = measures => ({
+  ...sitting(0.46)(measures),
+  head: { rx: 0.1 },
+  'arm.l': { rx: -0.62, rz: 0.02 },
+  'forearm.l': { rx: -0.85, rz: -0.32 },
+  'arm.r': { rx: -0.12, rz: -0.06 },
+  'forearm.r': { rx: -1.15, rz: 0.34 },
+});
+
+/** The three who fish, no two alike: what each wears besides the shirt (see lookFrom in ../people.js). */
+const ANGLERS = [
+  { waistcoat: '#6f6a4c', hat: '#c9b678', beard: true },
+  { build: 'woman', waistcoat: '#5a6a58', headgear: 'cap', hat: '#8a7a5a' },
+  { waistcoat: '#7a6648', headgear: 'cap', hat: '#4f5a48', braces: '#3a3632' },
+];
+
+/** A person on a stool at (x, z), turned to face `yaw`, with a rod held out over the water: `who` is what they wear. */
+function addAngler(parts, x, z, yaw, who, water) {
   const y = terrainHeight(x, z);
   const at = (lx, ly, lz) => ({
     x: x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
@@ -94,17 +113,18 @@ function addAngler(parts, x, z, yaw, shirt, water) {
   ])
     parts.box(0.05, 0.42, 0.05, TIMBER, at(lx, 0.21, lz));
   parts.box(0.42, 0.06, 0.42, WOOD[0], at(0, 0.43, 0));
-  parts.box(0.36, 0.5, 0.24, shirt, at(0, 0.75, -0.02));
-  parts.box(0.3, 0.14, 0.4, '#5a5a4a', at(0, 0.5, 0.2));
-  parts.box(0.22, 0.22, 0.22, '#e8c8a4', at(0, 1.15, 0));
-  parts.box(0.34, 0.07, 0.34, '#7c6a3c', at(0, 1.3, 0));
-  parts.box(0.22, 0.2, 0.2, '#5a5a4a', at(0, 0.2, 0.34));
-  // The arms, held out together with the rod in both hands.
-  parts.box(0.3, 0.1, 0.26, shirt, at(0.02, 0.82, 0.18));
-  // The rod, up and out over the water, and its line dropping.
+  const angler = { role: 'angler', trousers: '#5a5a4a', pose: ANGLING, grounded: false, ...who };
+  place(parts, person(angler).geometry(), { x, y, z, ry: yaw });
+  // The rod, from the hand at its butt through the other, up and out over the water, and its line dropping.
+  const hands = handsOfPerson(angler);
+  const [butt, grip] = hands.l.y
+    ? [hands.r, hands.l]
+    : [new THREE.Vector3(0.1, 0.77, 0.11), new THREE.Vector3(0.1, 0.95, 0.45)];
+  const along = grip.clone().sub(butt).normalize();
+  const end = butt.clone().addScaledVector(along, -0.16);
   const tip = { ...at(0.1, 2.0, 2.6) };
   parts.add(
-    sweep([at(0.1, 0.77, 0.11), at(0.1, 1.25, 0.95), at(0.1, 1.72, 1.8), tip], {
+    sweep([at(end.x, end.y, end.z), at(grip.x, grip.y, grip.z), at(0.1, 1.6, 1.75), tip], {
       radius: [0.024, 0.018, 0.013, 0.007],
       sides: 5,
       color: '#5a4a38',
@@ -632,7 +652,14 @@ export function* footPondsSlices(group, obstacles) {
     if (!best) continue;
     const w = world(best.a, best.c);
     const toward = FOOTHILLS.along(p.a - best.a, p.c - best.c);
-    addAngler(parts, w.x, w.z, Math.atan2(toward[0], toward[1]), ['#4f7a8a', '#b0603a', '#6a8a52'][i], p.level);
+    addAngler(
+      parts,
+      w.x,
+      w.z,
+      Math.atan2(toward[0], toward[1]),
+      { jacket: ['#4f7a8a', '#b0603a', '#6a8a52'][i], ...ANGLERS[i] },
+      p.level,
+    );
     obstacles.push({ x: w.x, z: w.z, radius: 0.55 });
     yield 'anglers';
   }

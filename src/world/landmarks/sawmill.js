@@ -315,7 +315,15 @@ export function* sawmillSlices(group, obstacles) {
   const jacket = '#b5402f';
   const sawyer = local(-2.7, -1.9);
   const base = mill.ground(-2.7, -1.9);
-  const who = { jacket, trousers: '#4d4a40', hat: '#c9a23c', build: 'man' };
+  const who = {
+    jacket,
+    shirt: true,
+    trousers: '#4d4a40',
+    hat: '#c9a23c',
+    apron: '#7a5a3a',
+    gloves: '#8a6a48',
+    beard: true,
+  };
   place(parts, person({ ...who, arms: 'left' }).geometry(), {
     ...sawyer,
     y: base,

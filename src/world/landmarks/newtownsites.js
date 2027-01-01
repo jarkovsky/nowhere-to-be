@@ -21,6 +21,7 @@ import { glowParts } from './footkit.js';
 import { Faces, toned } from './house.js';
 import { raise } from './raised.js';
 import { addBlockwork, addField, addTiledRoof, addWalls, glazed, paneLight } from './newtownwalls.js';
+import { POSES } from '../people.js';
 import { person, place } from './footfolk.js';
 import {
   BLOCK,
@@ -49,12 +50,40 @@ const FILM = '#9fbccb';
 const EARTH_DRY = '#97795a';
 const RUT = '#7c654c';
 
-/** A builder's figure in hi-vis and a white helmet, or an orange vest, to be placed. */
+/**
+ * The builders, to be placed: each in a hard hat, hi-vis, gloves and boots, and no two of them
+ * the same build, colours or stance. There are three dozen of them on the plots, so only one
+ * kind wears the bands over the vest.
+ */
 const builders = [
-  person({ jacket: HI_VIS, trousers: '#3b4250', hat: '#f2f2ee' }).geometry(),
-  person({ jacket: HI_VIS_ORANGE, trousers: '#3b4250', hat: '#f2f2ee' }).geometry(),
-  person({ jacket: HI_VIS, trousers: '#5a5246', hat: '#e8c23a' }).geometry(),
-];
+  person({
+    role: 'builder',
+    waistcoat: HI_VIS,
+    jacket: '#59636e',
+    trousers: '#3b4250',
+    hat: '#f2f2ee',
+    pose: POSES.hips,
+  }),
+  person({
+    role: 'builder',
+    build: 'woman',
+    hairstyle: 'bun',
+    waistcoat: HI_VIS_ORANGE,
+    jacket: '#8a7a66',
+    trousers: '#3b4250',
+    hat: '#f2f2ee',
+  }),
+  person({
+    role: 'builder',
+    vest: HI_VIS,
+    jacket: '#8a4a3a',
+    sleeves: 'short',
+    trousers: '#5a5246',
+    hat: '#e8c23a',
+    beard: true,
+    pose: POSES.talk,
+  }),
+].map(parts => parts.geometry());
 
 /** A plot's builder, as the houses' is: boxes with their foot at `y` in the plot's own frame. */
 function siteKit(plot, parts, fine) {

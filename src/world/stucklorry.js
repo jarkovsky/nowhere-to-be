@@ -21,12 +21,13 @@ import { chassisPose } from '../core/suspension.js';
 import { BEVEL, createWheel, paintMaterial, wipers } from '../vehicles/car.js';
 import { fileOf, satinMaterial } from '../vehicles/modelled.js';
 import { PartsBuilder } from './build.js';
-import { arm, person } from './landmarks/footfolk.js';
+import { createCrowd, striding, waving } from './landmarks/crowd.js';
 import { drawModel } from './landmarks/onemodel.js';
 import { axlesOf } from './landmarks/workvehicles.js';
 import { STUCK_LORRIES } from './layout.js';
 import { bodyOf, createRope } from './mudhole.js';
 import { createPath } from './path.js';
+import { lookFrom } from './people.js';
 import { glowTexture } from './stranded.js';
 import { drivingHeight, terrainHeight } from './terrain.js';
 
@@ -340,26 +341,37 @@ function lorryInCode() {
   };
 }
 
-/** The lorry's driver in a warm coat and a woolly hat, with a shovel, and a right arm of its own to wave. */
+/** How the driver holds the shovel stood in the snow before him: the turns of the arm it is in. */
+const ON_SHOVEL = { armL: { rx: -0.62, rz: -0.2 }, foreL: { rx: -1.02, rz: 0.1, twist: -0.6 } };
+
+/**
+ * The lorry's driver in a warm coat, a woolly hat, gloves and boots: a crowd of one (see
+ * landmarks/crowd.js), who walks on his own legs and waves, and the shovel he holds, its handle at
+ * the origin, which goes where his hand is.
+ */
 function buildDriver() {
-  const jacket = '#c7832f';
-  const root = new THREE.Group();
-  const figure = person({ jacket, trousers: '#3a4250', hat: '#2f5a8a', arms: 'left' });
-  // The shovel in the left hand, its blade on the ground.
-  figure.box(0.05, 1.2, 0.05, '#8a6a44', { x: -0.48, y: 0.72, z: 0.18 });
-  figure.box(0.18, 0.05, 0.05, '#8a6a44', { x: -0.48, y: 1.34, z: 0.18 });
-  figure.box(0.3, 0.36, 0.04, '#7d8a8e', { x: -0.48, y: 0.18, z: 0.2, rx: -0.15 });
-  figure.box(0.3, 0.05, 0.12, SNOW, { x: -0.48, y: 0.37, z: 0.22 });
-  const body = figure.mesh();
-  root.add(body);
-  const shoulder = new THREE.Group();
-  shoulder.position.set(0.37, 1.42, 0);
-  shoulder.add(arm(jacket).mesh());
-  root.add(shoulder);
-  root.traverse(child => {
-    if (child.isMesh) child.castShadow = true;
-  });
-  return { root, body, shoulder, wave: 0 };
+  const shovel = new PartsBuilder({ bevel: 0.02 })
+    .box(0.05, 1.05, 0.05, '#8a6a44', { y: -0.52 })
+    .box(0.18, 0.05, 0.05, '#8a6a44', { y: 0.01 })
+    .box(0.3, 0.36, 0.04, '#7d8a8e', { y: -0.98, z: 0.02, rx: -0.15 })
+    .box(0.3, 0.05, 0.12, SNOW, { y: -0.79, z: 0.04 });
+  const crowd = createCrowd(
+    [
+      lookFrom({
+        jacket: '#c7832f',
+        trousers: '#3a4250',
+        headgear: 'beanie',
+        hat: '#2f5a8a',
+        gloves: '#3a3632',
+        boots: '#3a3027',
+        beard: true,
+      }),
+    ],
+    { others: [shovel.geometry()] },
+  );
+  // He walks about the lorry: drawn whenever he is shown, wherever that is.
+  crowd.mesh.frustumCulled = false;
+  return { root: crowd.mesh, crowd, wave: 0 };
 }
 
 /**
@@ -565,22 +577,38 @@ export function createStuckLorries(scene, { onToot, spots = STUCK_LORRIES } = {}
     return distance;
   }
 
-  function placeDriver(entry, dt) {
+  const stood = new THREE.Matrix4();
+  const turned = new THREE.Quaternion();
+  const where = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const ONE = new THREE.Vector3(1, 1, 1);
+
+  function placeDriver(entry, dt, player = null) {
     const { logic: l, driver } = entry;
     const d = l.driver;
     if (!driver.root.visible) return;
-    const bob = d.walking ? Math.abs(Math.sin(entry.clock * 7)) * 0.06 : 0;
-    const ground = terrainHeight(d.x, d.z);
-    driver.root.position.set(d.x, ground + bob + d.climb * 0.55, d.z);
-    driver.root.rotation.set(0, d.heading, d.walking ? Math.sin(entry.clock * 7) * 0.05 : 0);
+    const { crowd } = driver;
     // He waves now and then while he waits, the more often as the car comes near, and to say
     // thank you once it is out.
     const cheer = l.phase === 'out';
     const now = entry.clock % (entry.close ? 4 : 9) < 2.2;
-    const waving = cheer || (l.phase === 'stuck' && !d.walking && now);
-    driver.wave += ((waving ? 1 : 0) - driver.wave) * Math.min(1, dt * 4);
-    driver.shoulder.rotation.z = driver.wave * (2.5 + Math.sin(entry.clock * 7) * 0.35);
-    driver.shoulder.rotation.x = d.walking ? Math.sin(entry.clock * 7) * 0.4 * (1 - driver.wave) : 0;
+    const hailing = cheer || (l.phase === 'stuck' && !d.walking && now);
+    driver.wave += ((hailing ? 1 : 0) - driver.wave) * Math.min(1, dt * 4);
+    turned.setFromAxisAngle(UP, d.heading);
+    stood.compose(where.set(d.x, terrainHeight(d.x, d.z) + d.climb * 0.55, d.z), turned, ONE);
+    // Walking, he carries the shovel; standing, it is stood in the snow before him with a hand on it.
+    crowd.put(
+      0,
+      stood,
+      () =>
+        d.walking ? striding(crowd.people[0], entry.clock * 7) : { ...waving(driver.wave, entry.clock), ...ON_SHOVEL },
+      player,
+    );
+    if (crowd.people[0].shown === 'near') {
+      where.fromArray(crowd.people[0].hands.foreL).applyMatrix4(crowd.limb(0, 'foreL'));
+      crowd.rig.set(crowd.first, stood.compose(where, turned, ONE));
+    } else crowd.rig.hide(crowd.first);
+    crowd.flush();
   }
 
   function placeLights(entry, distance) {
@@ -729,7 +757,7 @@ export function createStuckLorries(scene, { onToot, spots = STUCK_LORRIES } = {}
         // The driver waves the more as the car comes near.
         entry.close = Math.hypot(state.x - l.x, state.z - l.z) < 45;
         const distance = place(entry, dt, state, night);
-        placeDriver(entry, dt);
+        placeDriver(entry, dt, state);
         placeLights(entry, distance);
         placeRope(entry);
       }

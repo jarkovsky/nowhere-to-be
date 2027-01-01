@@ -11,6 +11,7 @@ import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
 import { NEWTOWN } from '../layout.js';
 import { PartsBuilder } from '../build.js';
+import { POSES } from '../people.js';
 import { roofOverBox } from '../roofs.js';
 import { ambulanceSlices, policeCarSlices } from '../../vehicles/traffic.js';
 import { travellerSlices } from '../../vehicles/modelledtraveller.js';
@@ -19,7 +20,7 @@ import { createGlowMaterial, glowParts } from './footkit.js';
 import { createBaseAnswer } from './baseanswer.js';
 import { person, place } from './footfolk.js';
 import { Faces } from './house.js';
-import { FRAME, LEVEL, RENDER, RENDER_GREY, bakeCar, boxSolid, parkedRow, resident } from './newtownkit.js';
+import { FRAME, LEVEL, RENDER, RENDER_GREY, bakeCar, boxSolid, parkedRow } from './newtownkit.js';
 import {
   DECK,
   addCanopy,
@@ -238,8 +239,7 @@ function* policeStation(kit, parts, obstacles, random) {
     door: { x: door, y: LEVEL + 0.02, z: z1 + 0.12, ry: 0, width: 2.7, height: 2.5 },
     lenses,
     person: {
-      body: person({ jacket: OFFICER, trousers: '#2a3242', hat: '#2a3242', arms: 'left' }).mesh(),
-      jacket: OFFICER,
+      look: { role: 'police', build: 'woman', hairstyle: 'bun', jacket: OFFICER, trousers: '#2a3242', hat: '#2a3242' },
       from: { x: door - 2, y: LEVEL + 0.05, z: z1 + 2 },
       to: { x: policeBay.x - 1.5, z: policeBay.z - 5.4 },
     },
@@ -416,8 +416,7 @@ function* hospital(kit, parts, fine, obstacles, random) {
   kit.answers.ambulance.scene = {
     door: { x: ex + 0.12, y: LEVEL, z: ez, ry: Math.PI / 2, width: 4.6, height: 2.7 },
     person: {
-      body: resident({ jacket: PARAMEDIC, trousers: '#2f5a3e', hair: '#3a2c22', arms: 'left' }).mesh(),
-      jacket: PARAMEDIC,
+      look: { role: 'paramedic', jacket: PARAMEDIC, trousers: '#2f5a3e', hair: '#3a2c22', hairstyle: 'short' },
       from: way,
       to: { x: way.x + WALK.out, z: way.z + WALK.along },
       inside: true,
@@ -478,18 +477,10 @@ function* hospital(kit, parts, fine, obstacles, random) {
   }
   obstacles.push(...cars.solids.map(o => ({ ...o, halfZ: o.halfZ + 0.1, z: o.z + 0.1 })));
   // A nurse and a porter by the doors.
-  place(parts, resident({ jacket: '#e8eef0', trousers: '#e8eef0' }).geometry(), {
-    x: ex + 1.4,
-    y: LEVEL,
-    z: ez - 4.2,
-    ry: 1.2,
-  });
-  place(parts, resident({ jacket: '#5a8aa8', trousers: '#5a8aa8', hair: '#2a2420' }).geometry(), {
-    x: entrance.x + 2,
-    y: LEVEL,
-    z: z0 - 1.6,
-    ry: Math.PI,
-  });
+  const nurse = { role: 'nurse', jacket: '#e8eef0', trousers: '#e8eef0', pose: POSES.talk };
+  place(parts, person(nurse).geometry(), { x: ex + 1.4, y: LEVEL, z: ez - 4.2, ry: 1.2 });
+  const porter = { role: 'porter', jacket: '#5a8aa8', trousers: '#5a8aa8', hair: '#2a2420', pose: POSES.hips };
+  place(parts, person(porter).geometry(), { x: entrance.x + 2, y: LEVEL, z: z0 - 1.6, ry: Math.PI });
   return roof;
 }
 
@@ -626,7 +617,8 @@ function* supermarket(kit, parts, obstacles, random) {
   }
   obstacles.push(...cars.solids.map(o => ({ ...o, halfX: o.halfX + 0.1, x: o.x - 0.1 })));
   // Someone pushing a trolley back to the shelter, in the empty bays beside it.
-  place(parts, resident({ jacket: '#6f8a4a' }).geometry(), { x: x1 + 4, y: LEVEL, z: z0 + 7, ry: Math.PI });
+  const shopper = { jacket: '#6f8a4a', build: 'woman', headgear: 'none', rucksack: '#8a5a3c', pose: POSES.hold };
+  place(parts, person(shopper).geometry(), { x: x1 + 4, y: LEVEL, z: z0 + 7, ry: Math.PI });
   trolley(kit, x1 + 4, z0 + 6.05);
   return random;
 }
@@ -678,11 +670,11 @@ function answering(group, answers) {
   }
   const { police, ambulance } = scenes;
   return {
-    update(dt, night) {
+    update(dt, night, player) {
       for (const name of names) {
         lit[name] = THREE.MathUtils.clamp(lit[name] + (scenes[name].home ? dt : -dt) * 1.2, 0, 1);
         lamps[name].emissiveIntensity = 1.2 * Math.max(0.8 * night, (1 - Math.cos(lit[name] * Math.PI)) / 2);
-        scenes[name].update(dt);
+        scenes[name].update(dt, player);
       }
     },
     /** Whose base has one of the garage's first responders parked up in its bay, if either: 'police', 'ambulance' or null. */
@@ -737,9 +729,9 @@ export function* newtownStationSlices(group, obstacles) {
   const answer = answering(group, answers);
   return {
     roofs: [roof],
-    update(dt, night) {
+    update(dt, night, player) {
       windows.emissiveIntensity = night * 1.4;
-      answer.update(dt, night);
+      answer.update(dt, night, player);
     },
     setResponder: answer.setResponder,
     getState: answer.getState,

@@ -11,13 +11,15 @@ import { runToEnd } from '../../core/slices.js';
 import { createRandom } from '../../core/math.js';
 import { animalKit, createFlock } from '../animals.js';
 import { NEWTOWN } from '../layout.js';
+import { POSES, handsOf, kneesUp, lookFrom } from '../people.js';
 import { FLATS_AT, LAWNS, SETBACK, houseLies, terraceUnits, townPlotAt } from '../townground.js';
 import { youngCrownGeometry } from '../trees.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
+import { createCrowd, striding, turnsOf } from './crowd.js';
 import { framer } from './frame.js';
 import { createSmokes } from './footkit.js';
 import { Faces, toned } from './house.js';
-import { place } from './footfolk.js';
+import { handsOfPerson, inPlace, person, place } from './footfolk.js';
 import {
   FRAME,
   HEDGE,
@@ -29,7 +31,6 @@ import {
   ROOF,
   TILES,
   WHOLE_PLOTS,
-  resident,
 } from './newtownkit.js';
 import {
   DECK,
@@ -71,6 +72,51 @@ const DOG_SCALE = 0.52;
 const AWAY = { x: Infinity, z: Infinity };
 const PAINTS = ['#c8ccd0', '#2f3a48', '#8e2f2b', '#e9e7e1', '#4a5b4a', '#6d7378', '#1f2328'];
 const JACKETS = ['#c4553f', '#3f6688', '#6f8a4a', '#d6a64a', '#7a5a8a', '#2f3a44', '#b8b0a0'];
+const TROUSERS = ['#3d4654', '#5a5f6a', '#4a4f55', '#6a5a48', '#2f3a48'];
+/** A whole stride, two steps, is this long: the turn of a stride for each metre walked. */
+const STRIDE = (Math.PI * 2) / 1.4;
+/** How high a scooter's deck is, and how far its child's hips come down over the bent knee. */
+const STEP = 0.1;
+const BENT = 0.04;
+
+/**
+ * One of the town's people in their own clothes, as a call to `person` (see footfolk.js): the
+ * `k`th of them, so that no two who live side by side are dressed the same.
+ */
+const neighbour = (k, more = {}) => ({
+  jacket: JACKETS[k % JACKETS.length],
+  trousers: TROUSERS[k % TROUSERS.length],
+  build: k % 2 ? 'woman' : 'man',
+  shirt: k % 3 !== 0,
+  sleeves: k % 5 < 2 ? 'short' : 'long',
+  skirt: k % 4 === 3,
+  headgear: k % 4 === 1 ? 'cap' : 'none',
+  hat: '#4a5560',
+  ...more,
+});
+
+/** One of the town's children, the `k`th, as a call to `person`: no two of them alike either. */
+const child = (k, more = {}) => ({
+  build: 'youngster',
+  jacket: JACKETS[(k * 3 + 3) % JACKETS.length],
+  trousers: TROUSERS[(k * 2 + 4) % TROUSERS.length],
+  shirt: true,
+  sleeves: k % 3 ? 'short' : 'long',
+  shorts: k % 2 === 0,
+  hairstyle: k % 3 === 1 ? 'long' : 'short',
+  headgear: k % 5 === 2 ? 'cap' : 'none',
+  hat: '#c4553f',
+  shoes: k % 2 ? '#e8e2d2' : '#4a5560',
+  ...more,
+});
+
+/** The middle between the two hands of the person a call to `person` makes, in that person: what both hands hold is there. */
+function gripOf(call) {
+  const hands = handsOfPerson(call);
+  // Where the models have not come, about where hands held before the waist would be.
+  if (!hands.l.y) return { x: 0, y: 0.95, z: 0.3 };
+  return { x: 0, y: (hands.l.y + hands.r.y) / 2, z: (hands.l.z + hands.r.z) / 2 };
+}
 const THUJA = new THREE.ConeGeometry(0.42, 1.8, 5);
 
 /**
@@ -541,19 +587,25 @@ function* house(plot, parts, random, chimneys, people) {
       addCanopy(faces, [shed.x - 1.4, shed.z - 1.2], [shed.x + 1.4, shed.z + 1.35], 2.1, { thick: 0.12, color: FRAME });
       box(2.2, 0.25, 2.2, '#d8c9a0', hx + side * 2, 0, gz);
     }
-    if (random() < 0.35) {
-      // Someone mowing the new lawn.
-      const p = kit.local(hx - side * 1, gz + 2.5);
-      place(parts, resident({ jacket: JACKETS[plot.id % JACKETS.length] }).geometry(), {
-        ...p,
-        y: LEVEL,
-        ry: plot.rotation + 0.7,
+    if (pick === 3 && plot.id % 2 === 0) {
+      // A child in the sandpit, knees up.
+      const small = child(plot.id, { pose: kneesUp, grounded: false });
+      place(parts, person(small).geometry(), {
+        ...kit.local(hx + side * 2, gz - 0.2),
+        y: LEVEL + 0.25,
+        ry: plot.rotation + 2.4 * side,
       });
-      const m = kit.local(hx - side * 1 + 0.5, gz + 2.5 + 0.9);
-      parts.box(0.6, 0.35, 0.8, '#5d9a48', { ...m, y: LEVEL + 0.2, ry: plot.rotation + 0.7 });
+    }
+    if (random() < 0.35) {
+      // Someone mowing the new lawn, both hands on the mower's handle.
+      const who = neighbour(plot.id, { pose: POSES.hold });
+      const stood = { ...kit.local(hx - side * 1, gz + 2.5), y: LEVEL, ry: plot.rotation + 0.7 };
+      place(parts, person(who).geometry(), stood);
+      const grip = gripOf(who);
+      const m = inPlace({ x: 0, y: 0.2, z: grip.z + 0.85 }, stood);
+      parts.box(0.6, 0.35, 0.8, '#5d9a48', { ...m, ry: stood.ry });
       // Its handle, from the top of the mower up to the hands.
-      const hands = kit.local(hx - side * 1 + 0.15, gz + 2.5 + 0.3);
-      parts.beam({ ...m, y: LEVEL + 0.3 }, { ...hands, y: LEVEL + 0.95 }, 0.05, '#333333');
+      parts.beam({ ...m, y: LEVEL + 0.3 }, inPlace(grip, stood), 0.05, '#333333');
     }
   }
   // A bed of flowers and low shrubs along the wall under the front windows of some.
@@ -617,13 +669,19 @@ function washingLine(parts, kit, lx, lz, people, random) {
     });
   }
   if (random() < 0.5) {
-    const p = kit.local(lx + 1.2, lz + 1.4);
-    place(parts, resident({ jacket: '#c98a6a', trousers: '#5a5f6a' }).geometry(), {
-      ...p,
-      y: LEVEL,
-      ry: kit.frame.rotation + 3.6,
+    // Coming to the line with the basket of washing in both hands.
+    const k = people.washers++;
+    const who = neighbour(k * 2 + 1, {
+      jacket: ['#c98a6a', '#8fa9b8', '#b8b0a0', '#a8607a'][k % 4],
+      build: k % 3 === 2 ? 'man' : 'woman',
+      shirt: true,
+      headgear: 'none',
+      pose: POSES.hold,
     });
-    parts.box(0.5, 0.25, 0.35, '#e8e2d2', { ...kit.local(lx + 1.5, lz + 2), y: LEVEL + 0.12 });
+    const stood = { ...kit.local(lx + 1.2, lz + 1.4), y: LEVEL, ry: kit.frame.rotation + 3.6 };
+    place(parts, person(who).geometry(), stood);
+    const grip = gripOf(who);
+    parts.box(0.5, 0.25, 0.35, '#e8e2d2', { ...inPlace({ ...grip, z: grip.z + 0.1 }, stood), ry: stood.ry });
   }
 }
 
@@ -963,11 +1021,16 @@ function playground(parts) {
   sandpit(faces, x0 + 6, z1 - 6, 3.8);
   addSeat(faces, x1 - 4, z0 + 2.2, 0, 1);
   parts.add(faces.geometry(), null, { y });
-  place(parts, resident({ jacket: '#7a5a8a', trousers: '#3d4654' }).geometry(), {
-    x: x1 - 5.5,
-    y: y + 0.05,
-    z: z0 + 2.4,
-    ry: 0.4,
+  // A mother by the bench, a hand up against the sun to watch, her youngest beside her; and a child
+  // in the sandpit.
+  const mother = { jacket: '#7a5a8a', trousers: '#3d4654', build: 'woman', headgear: 'none', pose: POSES.gaze };
+  place(parts, person(mother).geometry(), { x: x1 - 5.5, y: y + 0.05, z: z0 + 2.4, ry: 0.4 });
+  place(parts, person(child(1, { pose: POSES.ease })).geometry(), { x: x1 - 6.25, y: y + 0.05, z: z0 + 2.7, ry: 0.9 });
+  place(parts, person(child(4, { pose: kneesUp, grounded: false })).geometry(), {
+    x: x0 + 6.3,
+    y: y + 0.16,
+    z: z1 - 5.6,
+    ry: 2.2,
   });
   // The round the child on the scooter takes.
   return [
@@ -1024,7 +1087,7 @@ export function* newtownHouseSlices(group, obstacles) {
   parts.cars = yield* parkedCarsSlices(parts);
   const random = createRandom(4119);
   const chimneys = [];
-  const people = { bouncers: [] };
+  const people = { bouncers: [], washers: 0 };
   let round = null;
   let count = 0;
   for (const { plot, solid } of WHOLE_PLOTS) {
@@ -1054,29 +1117,126 @@ export function* newtownHouseSlices(group, obstacles) {
   yield 'playground';
   if (cars) group.add(cars);
   const smoke = createSmokes(group, chimneys, { puffs: 4, rate: 0.08, rise: 7, size: 0.4 });
-  // The people who move: the children bouncing on the trampolines, in one mesh; the man walking his
-  // dog round the flats' garden; the child on the scooter round the playground.
-  const child = resident({ jacket: '#d6a64a', trousers: '#3f6688', s: 0.62 }).geometry();
-  const bounce = new PartsBuilder();
+  // The people who move, in one mesh (see crowd.js): the man walking his dog round the flats'
+  // garden, the child on the scooter round the playground, and the children bouncing on the
+  // trampolines.
   yield 'playground';
-  for (const b of people.bouncers) place(bounce, child, { x: b.x, y: b.y, z: b.z, ry: b.phase });
-  const bouncing = bounce.isEmpty ? null : yield* bounce.meshSlices();
-  if (bouncing) group.add(bouncing);
-  const man = walker(resident({ jacket: '#3f6688', trousers: '#4a4f55', hair: '#9a9a96' }).geometry(), round, 0.9);
+  const folk = townsfolk(people.bouncers, round, scooterRound);
+  group.add(folk.mesh);
   yield 'playground';
   const dog = walkedDog(group, round) ?? walker(dogGeometry(), round, 0.9, 1.4);
-  const scooter = walker(scooterRider(), scooterRound, 1.8);
-  for (const w of [man, dog, scooter]) if (w.mesh) group.add(w.mesh);
+  if (dog.mesh) group.add(dog.mesh);
   yield 'people';
   return {
     update(time, night, player) {
       smoke.update(time);
-      man.set(time);
+      folk.move(time, player);
       dog.set(time, player);
-      scooter.set(time);
-      if (bouncing) bouncing.position.y = Math.abs(Math.sin(time * 2.6)) * 0.7;
     },
   };
+}
+
+/** The child on the scooter: one foot on the deck with the knee a little bent, both hands down on the bar. */
+const SCOOTING = {
+  body: { y: -BENT, rx: 0.16 },
+  head: { rx: -0.12 },
+  'arm.l': { rx: -0.72, rz: 0.1 },
+  'arm.r': { rx: -0.72, rz: -0.1 },
+  'forearm.l': { rx: -0.4, rz: -0.18 },
+  'forearm.r': { rx: -0.4, rz: 0.18 },
+  'leg.r': { rx: -0.42 },
+  'shin.r': { rx: 0.84 },
+};
+
+/** A scooter under the child that SCOOTING stands on it, facing +Z: its deck, and the stem up to the bar in the hands of `rider`. */
+function scooterGeometry(rider) {
+  const hands = handsOf(lookFrom(rider), SCOOTING, { grounded: false });
+  const hand = new THREE.Vector3(0, 0.62, 0.34);
+  if (hands)
+    hand.setFromMatrixPosition(hands.l).add(new THREE.Vector3().setFromMatrixPosition(hands.r)).multiplyScalar(0.5);
+  const bar = { x: 0, y: STEP + hand.y - 0.03, z: hand.z };
+  return new PartsBuilder()
+    .box(0.16, 0.05, 0.8, '#5d6368', { y: STEP - 0.02, z: 0.1 })
+    .beam({ x: 0, y: STEP, z: 0.46 }, bar, 0.05, '#5d6368')
+    .box(0.4, 0.04, 0.04, '#5d6368', bar)
+    .geometry();
+}
+
+/**
+ * The town's people who move: the man who walks `round`, the child who scoots `scooterRound`
+ * and a child for each of `bouncers`, { x, y, z, phase }. `move(time, eye)` puts them where they
+ * are at `time`, in seconds; whoever is far from `eye`, { x, z }, is drawn as their far shape.
+ */
+function townsfolk(bouncers, round, scooterRound) {
+  const man = lookFrom({ jacket: '#3f6688', trousers: '#4a4f55', hair: '#9a9a96', headgear: 'cap', hat: '#5a5f55' });
+  const rider = child(0, { jacket: '#c4553f', trousers: '#2f3a48', headgear: 'climbing', hat: '#e8e2d2' });
+  const looks = [man, lookFrom(rider), ...bouncers.map((_, k) => lookFrom(child(k + 1)))];
+  const [MAN, RIDER, FIRST] = [0, 1, 2];
+  // Drawn wherever in the town any of them is in view.
+  const spots = [...round, ...scooterRound, ...bouncers].map(p => new THREE.Vector3(p.x, LEVEL + 1, p.z));
+  const { center, radius } = new THREE.Box3().setFromPoints(spots).getBoundingSphere(new THREE.Sphere());
+  const folk = createCrowd(looks, {
+    others: [scooterGeometry(rider)],
+    reach: { x: center.x, y: center.y, z: center.z, radius: radius + 3 },
+  });
+  const SCOOTER = folk.first;
+  const [walked, scooted] = [walk(round, 0.9), walk(scooterRound, 1.8)];
+  const stood = new THREE.Matrix4();
+  const onScooter = turnsOf(SCOOTING);
+
+  /** The child on the scooter: the free leg swings back to push and comes forward again. */
+  const scooting = time => {
+    const push = Math.sin(time * 4.2);
+    return {
+      ...onScooter,
+      drop: BENT,
+      legR: { rx: 0.2 + push * 0.42, rz: 0.05 },
+      shinR: { rx: 0.2 + Math.max(0, push) * 0.5 },
+    };
+  };
+
+  /** A child `up` of the way up from the mat, 0 to 1: the knees give on it, in the air the arms go up. */
+  const bouncing = (person, up) => {
+    const crouch = Math.max(0, 1 - up / 0.35);
+    const [hip, knee] = [crouch * 0.7 + up * 0.14, crouch * 1.3 + up * 0.34];
+    const m = person.measures;
+    return {
+      torso: { rx: crouch * 0.16 },
+      head: { rx: -0.14 * up },
+      // Up before them and a little out, the elbows bent: thrown up with the jump, not held out.
+      armL: { rx: -0.3 - up * 1.9, rz: -0.22 - up * 0.3 },
+      armR: { rx: -0.3 - up * 1.9, rz: 0.22 + up * 0.3 },
+      foreL: { rx: -0.75 + up * 0.3 },
+      foreR: { rx: -0.75 + up * 0.3 },
+      legL: { rx: -hip, rz: -0.07 },
+      legR: { rx: -hip, rz: 0.07 },
+      shinL: { rx: knee },
+      shinR: { rx: knee },
+      // The feet stay where the mat is: the hips come down over the bent knees.
+      drop: m ? (m.hip - m.knee) * (1 - Math.cos(hip)) + (m.knee - m.ankle) * (1 - Math.cos(knee - hip)) : 0,
+    };
+  };
+
+  /** Puts everyone where they are at `time`; `landed`, the children are down on their mats, as the town is built. */
+  const move = (time, eye, landed = false) => {
+    const a = walked(time);
+    stood.makeRotationY(Math.atan2(a.dx, a.dz)).setPosition(a.x, LEVEL, a.z);
+    folk.put(MAN, stood, () => striding(folk.people[MAN], time * 0.9 * STRIDE, 0.36), eye);
+    const b = scooted(time);
+    stood.makeRotationY(Math.atan2(b.dx, b.dz)).setPosition(b.x, LEVEL, b.z);
+    folk.rig.set(SCOOTER, stood);
+    stood.setPosition(b.x, LEVEL + STEP, b.z);
+    folk.put(RIDER, stood, () => scooting(time), eye);
+    bouncers.forEach((bouncer, k) => {
+      const up = landed ? 0 : Math.abs(Math.sin(time * 2.6 + bouncer.phase));
+      stood.makeRotationY(bouncer.phase).setPosition(bouncer.x, bouncer.y + up * 0.7, bouncer.z);
+      folk.put(FIRST + k, stood, () => bouncing(folk.people[FIRST + k], up), eye);
+    });
+    folk.flush();
+  };
+  move(0, null, true);
+  folk.settle();
+  return { mesh: folk.mesh, move };
 }
 
 /** The dog on its walk ahead of the man, drawn from the dog's model (see animals.js) and walking on its own legs. Null if it can't be had. */
@@ -1112,16 +1272,4 @@ function dogGeometry() {
     .box(0.07, 0.3, 0.07, fur, { x: 0.08, y: 0.15, z: -0.22 })
     .box(0.05, 0.05, 0.3, fur, { y: 0.55, z: -0.4, rx: -0.6 })
     .geometry();
-}
-
-/** A child standing on a scooter, facing +Z. */
-function scooterRider() {
-  const parts = resident({ jacket: '#c4553f', trousers: '#2f3a48', s: 0.6 });
-  const geometry = parts.geometry().translate(0, 0.1, 0);
-  const all = new PartsBuilder();
-  all.parts.push(geometry);
-  all.box(0.16, 0.05, 0.8, '#5d6368', { y: 0.08 });
-  all.add(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 4), '#5d6368', { y: 0.5, z: 0.36 });
-  all.box(0.4, 0.04, 0.04, '#5d6368', { y: 0.94, z: 0.36 });
-  return all.geometry();
 }

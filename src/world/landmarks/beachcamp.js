@@ -8,14 +8,15 @@ import { clamp, damp, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { BEACH, SEA } from '../layout.js';
 import { PartsBuilder, createSmoke } from '../build.js';
+import { figure, handsOf, kneesUp, legsOut, lookFrom, measuresOf, sitting } from '../people.js';
 import { terrainHeight } from '../terrain.js';
 import { bakeModel } from '../../vehicles/modelledtraveller.js';
 import { camperVan } from '../../vehicles/traffic.js';
 import { addCampfire } from './camp.js';
+import { createCrowd, waving } from './crowd.js';
 import { framer } from './frame.js';
 import { addCornerBoards, addDoor, addWindow, gabledHouse, wallsOf } from './house.js';
-import { createRig, pose } from './rig.js';
-import { JOINTS, LIMBS, personGeometries } from './rockcamp.js';
+import { pose } from './rig.js';
 import { cord, deckBoards, lappedBoards, softSkin, sweep } from './timber.js';
 
 const { finds } = BEACH;
@@ -28,32 +29,37 @@ const TEAL = '#5c9a96';
 const OCHRE = '#d3a94e';
 
 /**
- * Adds a person who keeps still to `parts`, `size` tall for a grown-up's 1, their hips `hip` metres
- * over (x, y, z), facing `ry`: `turns` says how each limb is turned from hanging straight down.
+ * Adds a person who keeps still to `parts`: dressed as `look` says (see lookFrom in ../people.js),
+ * in `pose`, on the ground at (x, y, z) and facing `ry`. With `lying` they are on their back,
+ * their head away from where they faced.
  */
-function sitter(parts, looks, { x, y, z, ry, hip = 0.84, size = 1, lie = 0 }, turns = {}) {
-  const person = personGeometries(looks);
-  const place = pose({ x, y: y + (hip - 0.84) * size, z, ry, sx: size, sy: size, sz: size });
-  // Lying back, they turn about the hips.
-  const back = pose({ y: 0.84, rx: lie }).multiply(pose({ y: -0.84 }));
-  for (const limb of LIMBS) {
-    const [jx, jointY, jz] = JOINTS[limb];
-    // Sitting back, the head settles between the shoulders.
-    const jy = jointY - (limb === 'head' ? 0.1 : 0);
-    const matrix = place
-      .clone()
-      .multiply(back)
-      .multiply(pose({ x: jx, y: jy, z: jz, ...turns[limb] }));
-    const part = person[limb].index ? person[limb].toNonIndexed() : person[limb].clone();
-    for (const name of Object.keys(part.attributes)) {
-      if (!['position', 'normal', 'color'].includes(name)) part.deleteAttribute(name);
-    }
-    parts.parts.push(part.applyMatrix4(matrix));
+function still(parts, look, pose, { x, y, z, ry, lying = false }) {
+  const dressed = lookFrom(look);
+  const made = figure(dressed, pose, { grounded: false });
+  if (!made) return;
+  const at = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
+  if (lying) {
+    // Turned back about the hips, which are left just over the towel.
+    const hip = measuresOf(dressed.build).hip;
+    at.multiply(new THREE.Matrix4().makeTranslation(0, 0.13, 0))
+      .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2))
+      .multiply(new THREE.Matrix4().makeTranslation(0, -hip, 0));
   }
+  parts.add(made.geometry(), null, at);
 }
 
-const SITTING = { legL: { rx: -1.5 }, legR: { rx: -1.35 }, armL: { rx: -0.8 }, armR: { rx: -0.7 } };
-const LYING = { armL: { rz: -0.5 }, armR: { rz: 0.5 }, legL: { rz: -0.06 }, legR: { rz: 0.08 } };
+/** Lying on the back in the sun, the arms a little out, one knee up. */
+const LYING = {
+  head: { rx: 0.05, ry: 0.3 },
+  'arm.l': { rz: 0.45 },
+  'arm.r': { rz: -0.32 },
+  'forearm.l': { rx: -0.2 },
+  'forearm.r': { rx: -0.15 },
+  'leg.l': { rz: 0.07 },
+  'leg.r': { rx: -0.75, rz: -0.08 },
+  'shin.r': { rx: 1.35 },
+  'foot.r': { rx: 0.2 },
+};
 
 /** Cloth in a sheet of `across` by `down` little squares: `at(u, v)` gives the point of each corner, u and v from 0 to 1, and `color(u, v)` its colour. Seen from both sides. */
 function cloth(across, down, at, color) {
@@ -609,32 +615,85 @@ export function* beachCampSlices(group, obstacles) {
       const p = framer(spot).local(lx, lz);
       return { ...p, y: terrainHeight(p.x, p.z) + height };
     };
-    // One reads with a book on the knees, one lies in the sun, and two sit looking out to sea.
-    const reader = { ...on(first, -0.55, -0.3, 0.05), ry: first.rotation, hip: 0.12 };
-    sitter(parts, { jacket: OCHRE, trousers: '#46607a', hat: CREAM }, reader, {
-      ...SITTING,
-      head: { rx: 0.35 },
-      armL: { rx: -1.05 },
-      armR: { rx: -1.05 },
-    });
+    // One reads with a book before her knees, one lies in the sun, and two sit looking out to sea.
+    // On the beach they are in shirtsleeves and shorts, and barefoot: their shoes are their skin's colour.
+    const reader = {
+      build: 'woman',
+      jacket: OCHRE,
+      shirt: true,
+      sleeves: 'short',
+      trousers: '#46607a',
+      shorts: true,
+      hat: CREAM,
+      skin: '#e0ad84',
+      shoes: '#e0ad84',
+    };
+    const reading = { ...on(first, -0.55, -0.3, 0.05), ry: first.rotation };
+    still(parts, reader, kneesUp, reading);
     yield 'parasols';
-    const book = framer(first).at(-0.55, 0.52, 0.3, { rx: 0.5 });
-    parts.box(0.62, 0.03, 0.28, '#7d4f3d', book);
-    const sleeper = { ...on(second, 0.55, -0.05, 0.05), ry: second.rotation, hip: 0.16, lie: -1.5 };
-    sitter(parts, { jacket: '#c9d5d2', trousers: RED, hat: OCHRE }, sleeper, LYING);
+    // The book is open in her hands.
+    const hands = handsOf(lookFrom(reader), kneesUp, { grounded: false });
+    if (hands) {
+      const held = new THREE.Vector3()
+        .setFromMatrixPosition(hands.l)
+        .add(new THREE.Vector3().setFromMatrixPosition(hands.r))
+        .multiplyScalar(0.5);
+      const book = framer({ ...reading, rotation: reading.ry }, reading.y).at(held.x, held.y + 0.02, held.z + 0.03, {
+        rx: 0.9,
+      });
+      parts.box(0.34, 0.03, 0.24, '#7d4f3d', book);
+    }
+    still(
+      parts,
+      {
+        jacket: '#c9d5d2',
+        shirt: true,
+        sleeves: 'short',
+        trousers: RED,
+        shorts: true,
+        headgear: 'none',
+        hairstyle: 'short',
+        skin: '#cc976c',
+        shoes: '#cc976c',
+      },
+      LYING,
+      { ...on(second, 0.55, -0.05, 0.05), ry: second.rotation, lying: true },
+    );
     yield 'parasols';
     const [one, other] = [on(third, -0.5, -0.2, 0.05), on(third, 0.55, -0.25, 0.05)];
-    sitter(
+    still(
       parts,
-      { jacket: TEAL, trousers: '#5a4a3a', hat: '#6e5a48' },
-      { ...one, ry: third.rotation, hip: 0.12 },
-      SITTING,
+      {
+        jacket: TEAL,
+        shirt: true,
+        sleeves: 'short',
+        trousers: '#5a4a3a',
+        shorts: true,
+        hat: '#6e5a48',
+        beard: true,
+        skin: '#b57f58',
+        shoes: '#b57f58',
+      },
+      legsOut(-0.15),
+      { ...one, ry: third.rotation },
     );
-    sitter(
+    still(
       parts,
-      { jacket: '#d9b8a4', trousers: '#4f5f52', hat: RED },
-      { ...other, ry: third.rotation, hip: 0.12 },
-      { ...SITTING, head: { ry: 0.4 }, armR: { rx: 0.5 } },
+      {
+        build: 'woman',
+        jacket: '#d9b8a4',
+        shirt: true,
+        sleeves: 'short',
+        trousers: '#4f5f52',
+        shorts: true,
+        headgear: 'none',
+        hairstyle: 'long',
+        hair: '#a4542e',
+        skin: '#f0c8a2',
+        shoes: '#f0c8a2',
+      },
+      legsOut(0.4),
+      { ...other, ry: third.rotation },
     );
   }
   yield 'parasols';
@@ -648,21 +707,15 @@ export function* beachCampSlices(group, obstacles) {
   const fire = yield* addCampfire(group, parts, fireSpot.x, fireSpot.z);
   // The two at the fire sit on the logs it has beside it, facing the flames.
   for (const [angle, looks] of [
-    [Math.PI * 0.8, { jacket: '#7a5f8a', trousers: '#3f4a55', hat: OCHRE }],
-    [Math.PI * 1.35, { jacket: '#a8573f', trousers: '#51604a', hat: '#4d7288' }],
+    [
+      Math.PI * 0.8,
+      { build: 'woman', jacket: '#7a5f8a', trousers: '#3f4a55', hat: OCHRE, headgear: 'beanie', hairstyle: 'long' },
+    ],
+    [Math.PI * 1.35, { jacket: '#a8573f', trousers: '#51604a', hat: '#4d7288', headgear: 'beanie', beard: true }],
   ]) {
     const [x, z] = [fireSpot.x + Math.cos(angle) * 3.35, fireSpot.z + Math.sin(angle) * 3.35];
     const facing = Math.atan2(fireSpot.x - x, fireSpot.z - z);
-    sitter(
-      parts,
-      looks,
-      { x, y: terrainHeight(x, z), z, ry: facing, hip: 0.66 },
-      {
-        ...SITTING,
-        legL: { rx: -1.15 },
-        legR: { rx: -1.3 },
-      },
-    );
+    still(parts, looks, sitting(0.55), { x, y: terrainHeight(x, z), z, ry: facing });
   }
   obstacles.push({ x: fireSpot.x, z: fireSpot.z, radius: 1.5 });
   for (const [angle, half] of [
@@ -681,8 +734,35 @@ export function* beachCampSlices(group, obstacles) {
   yield 'camper';
 
   // --- Those who move: the child digging, the lifeguard watching the sea, and the flag over the hut. ---
-  const child = personGeometries({ jacket: '#e08a5a', trousers: TEAL, hat: '#f0dca0' });
-  const guard = personGeometries({ jacket: RED, trousers: OCHRE, hat: '#f1e8cf' });
+  const crowd = () =>
+    createCrowd(
+      [
+        // The child, barefoot in a sun hat; and the lifeguard in the red and yellow of the flag.
+        lookFrom({
+          build: 'youngster',
+          jacket: '#e08a5a',
+          shirt: true,
+          sleeves: 'short',
+          trousers: TEAL,
+          shorts: true,
+          hat: '#f0dca0',
+          skin: '#cc976c',
+          shoes: '#cc976c',
+        }),
+        lookFrom({
+          jacket: RED,
+          shirt: true,
+          sleeves: 'short',
+          trousers: OCHRE,
+          shorts: true,
+          hat: '#f1e8cf',
+          headgear: 'cap',
+          skin: '#b57f58',
+          shoes: '#b57f58',
+        }),
+      ],
+      { others: [spade, flag], receiveShadow: true, reach: { ...middle, radius: 62 } },
+    );
   const spade = new PartsBuilder()
     .box(0.05, 0.75, 0.05, PLANK, { y: -0.3 })
     .box(0.2, 0.26, 0.04, RED, { y: -0.75 })
@@ -699,16 +779,14 @@ export function* beachCampSlices(group, obstacles) {
     )
     .geometry();
   const middle = { x: (finds.castle.x + finds.hut.x) / 2, y: SEA.level + 4, z: (finds.castle.z + finds.hut.z) / 2 };
-  // Those who move are lit by their faces, which turn with them; what stands still is a mesh of its own, lit by normals.
-  const rig = createRig([...LIMBS.map(limb => child[limb]), ...LIMBS.map(limb => guard[limb]), spade, flag], {
-    receiveShadow: true,
-    reach: { ...middle, radius: 62 },
-  });
-  group.add(rig.mesh);
+  // Those who move are one mesh, whose parts turn; what stands still is a mesh of its own.
+  const folk = crowd();
+  const { rig } = folk;
+  group.add(folk.mesh);
   yield 'folk';
   group.add(parts.mesh());
   yield 'folk';
-  const [CHILD, GUARD, SPADE, FLAG] = [0, 6, 12, 13];
+  const [CHILD, GUARD, SPADE, FLAG] = [0, 1, folk.first, folk.first + 1];
   const { local: aroundCastle } = framer(finds.castle);
   const digging = aroundCastle(0.6, 2.35);
   const digFacing = Math.atan2(finds.castle.x - digging.x, finds.castle.z - digging.z);
@@ -717,16 +795,11 @@ export function* beachCampSlices(group, obstacles) {
   const mast = hutAt(-2, deck + 3.1, -1.9);
   const childAt = new THREE.Matrix4();
   const guardAt = new THREE.Matrix4();
+  const spadeAt = new THREE.Matrix4();
+  const [left, right] = [new THREE.Vector3(), new THREE.Vector3()];
   let time = 0;
   /** How far each has turned to look at the car, and has a hand up: 0 to 1. */
   let greeting = 0;
-
-  function stand(first, place, turns) {
-    LIMBS.forEach((limb, k) => {
-      const [x, y, z] = JOINTS[limb];
-      rig.set(first + k, pose({ x, y, z, ...turns[limb] }), place);
-    });
-  }
 
   function moveFolk(dt, player) {
     const near = player ? Math.hypot(player.x - finds.castle.x, player.z - finds.castle.z) : Infinity;
@@ -735,41 +808,72 @@ export function* beachCampSlices(group, obstacles) {
     const toCar = player ? Math.atan2(player.x - digging.x, player.z - digging.z) : digFacing;
     const turn = Math.atan2(Math.sin(toCar - digFacing), Math.cos(toCar - digFacing)) * greeting;
     const dig = (0.5 + 0.5 * Math.sin(time * 2.1)) * (1 - greeting) * smoothstep(Math.sin(time * 0.21), -0.5, -0.1);
-    const size = 0.62;
-    pose({ x: digging.x, y: digY, z: digging.z, ry: digFacing + turn, sx: size, sy: size, sz: size }, childAt);
-    const wave = greeting * (2.5 + 0.35 * Math.sin(time * 7));
+    pose({ x: digging.x, y: digY, z: digging.z, ry: digFacing + turn }, childAt);
     const stoop = 0.55 * dig;
-    const shoulder = [0.36, 1.5 - 0.14 * dig, 0.45 * stoop];
-    stand(CHILD, childAt, {
-      torso: { rx: stoop },
-      head: { rx: 0.3 * (1 - greeting) + stoop * 0.4, y: 1.58 - 0.12 * dig, z: 0.6 * stoop },
-      armL: { rx: -0.5 - 0.7 * dig, z: 0.45 * stoop, y: 1.5 - 0.14 * dig },
-      armR: { rx: -0.6 - 0.6 * dig - wave, y: shoulder[1], z: shoulder[2] },
-      legL: { rx: -0.12 },
-      legR: { rx: 0.14 },
-    });
-    rig.set(
-      SPADE,
-      pose({
-        x: 0.2 * (1 - greeting) + 0.42 * greeting,
-        y: 0.86 - 0.1 * dig,
-        z: 0.55 * (1 - greeting) + 0.05,
-        rx: 0.4 * dig,
-      }),
+    folk.put(
+      CHILD,
       childAt,
+      () => {
+        // Both hands on the spade, pushing it down into the sand as the back bends; then one hand up to wave.
+        const reach = -0.5 - 0.3 * dig;
+        const hail = waving(greeting, time);
+        return {
+          torso: { rx: stoop + 0.12 * (1 - greeting) },
+          head: { rx: 0.2 * (1 - greeting) - stoop * 0.3 },
+          legL: { rx: -0.3 - 0.2 * dig, rz: -0.08 },
+          legR: { rx: 0.14, rz: 0.08 },
+          shinL: { rx: 0.3 + 0.3 * dig },
+          shinR: { rx: 0.1 + 0.25 * dig },
+          armL: { rx: reach, rz: 0.14 },
+          foreL: { rx: -0.55 - 0.25 * dig, rz: 0.22 },
+          armR: greeting > 0.02 ? hail.armR : { rx: reach, rz: -0.14 },
+          foreR: greeting > 0.02 ? hail.foreR : { rx: -0.55 - 0.25 * dig, rz: -0.22 },
+        };
+      },
+      player,
     );
-    // The lifeguard leans on the rail and looks slowly from one end of the bay to the other.
+    if (folk.people[CHILD].shown === 'near') {
+      // The spade's handle is in both hands, and stays in the one when the other goes up.
+      left.fromArray(folk.people[CHILD].hands.foreL).applyMatrix4(folk.limb(CHILD, 'foreL'));
+      right.fromArray(folk.people[CHILD].hands.foreR).applyMatrix4(folk.limb(CHILD, 'foreR'));
+      left.lerp(right, 0.5 * (1 - Math.min(1, greeting * 3)));
+      rig.set(
+        SPADE,
+        pose(
+          {
+            x: left.x,
+            y: left.y + 0.04,
+            z: left.z,
+            ry: digFacing + turn,
+            rx: 0.25 + 0.3 * dig,
+            sx: 0.62,
+            sy: 0.62,
+            sz: 0.62,
+          },
+          spadeAt,
+        ),
+      );
+    } else rig.hide(SPADE);
+    // The lifeguard leans on the rail and looks slowly from one end of the bay to the other, a hand up against the glare now and then.
     pose({ x: post.x, y: post.y, z: post.z, ry: finds.hut.rotation }, guardAt);
     const look = 0.95 * Math.sin(time * 0.16);
     const shade = smoothstep(Math.sin(time * 0.11 + 2), 0.55, 0.8);
-    stand(GUARD, guardAt, {
-      torso: { rx: 0.1, ry: look * 0.25 },
-      head: { ry: look },
-      armL: { rx: -0.75 },
-      armR: { rx: -0.75 - 1.5 * shade, rz: 0.5 * shade },
-      legL: {},
-      legR: { rx: 0.1 },
-    });
+    folk.put(
+      GUARD,
+      guardAt,
+      () => ({
+        torso: { rx: 0.12, ry: look * 0.25 },
+        head: { ry: look * 0.75, rx: -0.08 },
+        armL: { rx: -0.5, rz: -0.06 },
+        foreL: { rx: -0.8, rz: 0.1 },
+        armR: { rx: -0.5 - 0.8 * shade, rz: 0.06 + 0.44 * shade },
+        foreR: { rx: -0.8 - 0.95 * shade, rz: -0.1 - 0.45 * shade },
+        legL: { rz: -0.06 },
+        legR: { rx: -0.14, rz: 0.06 },
+        shinR: { rx: 0.22 },
+      }),
+      player,
+    );
     rig.set(
       FLAG,
       pose({
@@ -782,7 +886,7 @@ export function* beachCampSlices(group, obstacles) {
     );
   }
   moveFolk(0, null);
-  rig.settle();
+  folk.settle();
   yield 'folk';
 
   const from = new THREE.Vector3(fireSpot.x, terrainHeight(fireSpot.x, fireSpot.z) + 1.6, fireSpot.z);
@@ -795,7 +899,7 @@ export function* beachCampSlices(group, obstacles) {
     update(dt, night = 0, player = null) {
       time += clamp(dt, 0, 0.1);
       moveFolk(dt, player);
-      rig.flush();
+      folk.flush();
       fire.update(time, night);
       smoke.update(time);
     },
