@@ -93,9 +93,9 @@ export function* footLookoutSlices(group, obstacles) {
       .box(0.9, 0.9, 0.04, '#d2492f', { rz: Math.PI / 4 })
       .box(0.5, 0.5, 0.045, '#f0c030', { rz: Math.PI / 4 })
       .box(0.05, 0.6, 0.05, '#f1ece0', { y: -0.9 })
-      .box(0.2, 0.08, 0.05, '#2f6fb0', { y: -1.2 })
+      .box(0.2, 0.08, 0.07, '#2f6fb0', { y: -1.2 })
       .box(0.05, 0.6, 0.05, '#f1ece0', { y: -1.55 })
-      .box(0.2, 0.08, 0.05, '#3f8f5a', { y: -1.9 })
+      .box(0.2, 0.08, 0.07, '#3f8f5a', { y: -1.9 })
       .geometry(),
     vertexColorMaterial,
   );
