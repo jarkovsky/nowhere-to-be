@@ -302,14 +302,15 @@ function drivePast(name, metres) {
  * What each route may cost at the most: MB sent to the graphics chip for every 100 m (`sent`) and in
  * the worst frame (`most`), buffers filled again for every 100 m (`refills`), and the calls and the
  * thousands of triangles of the fullest view, and of what goes into the shadow maps in a frame, `shaded`, and in the worst one, `atOnce`. They are what the routes take now and a tenth more:
- * bring them down when something is made cheaper, and think twice before putting one up.
+ * bring them down when something is made cheaper, and think twice before putting one up. The textures with the
+ * joints of what moves are counted among what is sent and among the refills.
  */
 const LIMITS = {
   valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 795, shaded: 46, atOnce: 162 },
-  forest: { sent: 7.9, most: 0.4, refills: 2960, calls: 122, triangles: 620, shaded: 48, atOnce: 169 },
+  forest: { sent: 7.9, most: 0.4, refills: 2995, calls: 122, triangles: 620, shaded: 48, atOnce: 169 },
   gorge: { sent: 21.5, most: 3.5, refills: 4540, calls: 280, triangles: 1280, shaded: 71, atOnce: 185 },
-  newtown: { sent: 40.6, most: 4.3, refills: 9150, calls: 178, triangles: 1010, shaded: 146, atOnce: 340 },
-  winter: { sent: 46, most: 8.7, refills: 5210, calls: 297, triangles: 1230, shaded: 32, atOnce: 149 },
+  newtown: { sent: 18.3, most: 4.3, refills: 7220, calls: 178, triangles: 1010, shaded: 146, atOnce: 340 },
+  winter: { sent: 30.2, most: 8.7, refills: 3940, calls: 297, triangles: 1230, shaded: 32, atOnce: 149 },
 };
 
 test('what is sent and drawn along the way stays within its limits', () => {
