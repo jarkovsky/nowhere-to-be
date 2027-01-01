@@ -230,7 +230,8 @@ it is built. Which those are follows from the code: a model named, in quotes, on
 `src/world/landmarks/` whose names begin with the land's id is that land's own.
 
 The models that only places built once the game is under way ask for (`src/world/later.js`: the
-landmarks far from where the game starts) are not in the first file either, so giving such a
+landmarks far from where the game starts, and a few nearer ones behind its hills, which `BEHIND_HILLS` in
+`src/world/landmarks/index.js` names) are not in the first file either, so giving such a
 place a model does not add to what is fetched before the game can be played. Each comes in a
 pack named after its place, or in `shared` if several such places ask for it
 (`scripts/placepacks.mjs`), and a place is not built until its packs are here: there is nothing

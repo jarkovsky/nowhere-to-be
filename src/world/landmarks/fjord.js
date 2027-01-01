@@ -10,6 +10,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke, flatMaterial, prism } from '../build.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
+import { moved, setDown } from './setdown.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
 
 /**
@@ -97,7 +98,7 @@ function boathouse(parts, obstacles, spot, { model, halfX, halfZ, tall, back, sl
   );
 }
 
-/** What a boat laid up ashore is painted. */
+/** What a boat laid up ashore is painted, unless it is told otherwise. */
 const BOAT_PAINT = '#e7e2d3';
 
 /**
@@ -108,9 +109,9 @@ const KEEL = { aft: 1.9, fore: 1.3, heel: 0.2, sunk: 0.03 };
 
 /**
  * A rowing boat laid up on the grass `lx` to the right and `lz` to the front of a spot, its bow inland and `yaw`
- * off the way the spot's back faces, lying along the ground as it falls there. Its oars are indoors.
+ * off the way the spot's back faces, lying along the ground as it falls there, painted `hull`. Its oars are indoors.
  */
-function laidUp(parts, obstacles, spot, lx, lz, yaw) {
+export function laidUp(parts, obstacles, spot, lx, lz, yaw, hull = BOAT_PAINT) {
   const skiff = building('rowingboat');
   if (!skiff) return;
   const { x, z } = framer(spot).local(lx, lz);
@@ -124,7 +125,7 @@ function laidUp(parts, obstacles, spot, lx, lz, yaw) {
     new THREE.Vector3(1, 1, 1),
   );
   for (const [name, paint] of [
-    ['painted', BOAT_PAINT],
+    ['painted', hull],
     ['trim', null],
   ])
     parts.add(skiff.shape(name), paint, base.clone().multiply(skiff.file.node(name).modelMatrix));
@@ -224,14 +225,15 @@ export function ferryQuay(parts, obstacles, spec = FERRY_QUAY) {
     // The ramp turns about its hinge, from how the model's lies to how this one does.
     const tip = Math.atan2(high - low, to - from) - Math.atan2(MODELLED.high - MODELLED.low, to - from);
     const hinge = at(0, low, from);
+    const hung = made.hinge('ramp');
     const laid = new THREE.Matrix4()
       .compose(
         new THREE.Vector3(hinge.x, hinge.y, hinge.z),
         new THREE.Quaternion().setFromEuler(new THREE.Euler(-tip, rotation, 0, 'YXZ')),
         new THREE.Vector3(1, 1, 1),
       )
-      .multiply(HALF_TURN);
-    parts.add(made.shape('ramp'), null, laid);
+      .multiply(moved(-hung.x, -hung.y, -hung.z));
+    setDown(parts, made, laid, ['ramp']);
     // A row of piles a little out from each side of the ferry: the model's is the right one.
     const row = (spec.halfBeam ?? HULL.halfBeam) + 0.65 - made.hinge('piles').x;
     for (const side of [-1, 1]) {

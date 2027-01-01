@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import add_point, export, start
+from kit.far import far_node, seen_as
 from kit.house import LAMP, PANES, TO_MODEL, House, Opening, Place, chance, rect, toned, window
 from kit.wayside import mound, rock
 from kit.works.base import bake_shade
@@ -89,7 +90,8 @@ for z in (-1.15, 1.15):
 # Snow in its lee, and stones.
 mound(house, (-2.05, 0, -0.3), (0.8, 0.36, 2.0), SNOW, 3, 11)
 mound(house, (-0.5, 0, -2.75), (1.7, 0.42, 0.75), SNOW, 5, 11)
-for k, (x, z, size) in enumerate(((2.1, 2.3, 0.3), (2.4, -0.2, 0.24), (-2.6, 2.2, 0.28), (1.9, -2.4, 0.34), (-1.3, 2.9, 0.18))):
+STONES = ((2.1, 2.3, 0.3), (2.4, -0.2, 0.24), (-2.6, 2.2, 0.28), (1.9, -2.4, 0.34), (-1.3, 2.9, 0.18))
+for k, (x, z, size) in enumerate(STONES):
     rock(house, (x, 0, z), (size, size * 0.7, size * 0.9), STONE[k % 3], k)
 body = house.node('body')
 add_point('smoke', TO_MODEL @ Vector((0.72, 3.95, -0.9)))
@@ -97,11 +99,23 @@ add_point('lamp', TO_MODEL @ Vector((-1.95, 5.45, -1.5)))
 bake_shade([body], reach=0.9, darkest=0.55)
 
 simple = House()
-simple.plate(end, [(-HALF, 0.1), (HALF, 0.1), (HALF, EAVE), (0, RIDGE), (-HALF, EAVE)], -2 * LONG, 0, RED)
+simple.plate(end, [(-HALF, BASE - 0.12), (HALF, BASE - 0.12), (HALF, EAVE), (0, RIDGE), (-HALF, EAVE)], -2 * LONG, 0, RED)
 for side in (-1, 1):
     simple.beam((side * (HALF + 0.32), EAVE - 0.4, 0), (0, RIDGE + 0.06, 0), 2 * LONG + 0.64, 0.08, ROOF, up=(side * (RIDGE - EAVE), HALF, 0), soft=False)
 simple.box((-0.42, 0.42, -0.05), (0.42, 1.98, 0.05), DOOR, end)
-simple.box((-0.31, 1.2, -0.05), (0.31, 1.9, 0.05), PANES[1], back)
-simple.beam((-1.95, 0, -1.5), (-1.95, 5.5, -1.5), 0.09, 0.09, WHITE, up=(0, 0, 1))
-bake_shade([simple.node('far')], reach=0.9, darkest=0.6)
+simple.beam((-1.95, -0.3, -1.5), (-1.95, 5.5, -1.5), 0.09, 0.09, WHITE, up=(0, 0, 1))
+simple.beam((0.72, 2.2, -0.9), (0.72, 3.88, -0.9), 0.16, 0.16, IRON, up=(0, 0, 1))
+# The blocks it stands on and those its cables go down to, the steps, the snow against it, and stones.
+for x in (-1.25, 0, 1.25):
+    for z in (-1.8, 0, 1.8):
+        simple.box((x - 0.16, -0.3, z - 0.16), (x + 0.16, BASE - 0.12, z + 0.16), CONCRETE)
+for z in (-1.15, 1.15):
+    for side in (-1, 1):
+        simple.box((side * 3.0 - 0.26, -0.4, z - 0.26), (side * 3.0 + 0.26, 0.2, z + 0.26), CONCRETE)
+simple.box((-0.6, -0.1, LONG + 0.02), (0.6, 0.2, LONG + 0.5), '#8a7a62')
+mound(simple, (-2.05, 0, -0.3), (0.8, 0.36, 2.0), SNOW, 3, 11, rings=2)
+mound(simple, (-0.5, 0, -2.75), (1.7, 0.42, 0.75), SNOW, 5, 11, rings=2)
+for k, (x, z, size) in enumerate(STONES[:4]):
+    rock(simple, (x, 0, z), (size, size * 0.7, size * 0.9), STONE[k % 3], k)
+seen_as([far_node(simple, 'far')], [body])
 export('prop', __file__)
