@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 /** The files the game can't begin without, and the packs that follow them. */
 const FIRST = /(models|world)[^/]*\.bin/;
 const PACKS = /pack-[^/]*\.bin/;
+const VILLAGE = /pack-village[^/]*\.bin/;
 
 /** `shot(page, name)` may keep a picture of what is on the screen. */
 export async function cutOff({ browser, url, errors, step, shot = () => {} }) {
@@ -69,6 +70,43 @@ export async function cutOff({ browser, url, errors, step, shot = () => {} }) {
     'with it gone after Play, the game goes on without the places and vehicles still to come, and they come when it is back',
   );
   await context.close();
+
+  // The village is tapped on the map the moment the game begins, before its models are here.
+  const slow = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const other = await slow.newPage();
+  other.on('pageerror', error => errors.push(error.message));
+  let letCome;
+  const held = new Promise(resolve => (letCome = resolve));
+  await other.route(VILLAGE, route => held.then(() => route.continue()));
+  await other.goto(url);
+  await other.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 120000 });
+  await other.getByRole('button', { name: 'Play' }).click();
+  const start = await other.evaluate(() => window.__game.getState().car);
+  assert.ok(await other.evaluate(() => window.__game.travel('village')));
+  await other.waitForFunction(
+    () => getComputedStyle(document.querySelector('.travel-veil .waiting-ring')).opacity === '1',
+    null,
+    { timeout: 20000 },
+  );
+  await shot(other, 'waiting');
+  const waiting = await other.evaluate(() => ({
+    covered: document.querySelector('.travel-veil.on') !== null,
+    village: window.__game.debug.landmarks.places.village.group,
+    car: window.__game.getState().car,
+  }));
+  assert.ok(waiting.covered && waiting.village === null, 'the paper stays on while the village is still to come');
+  assert.deepEqual([waiting.car.x, waiting.car.z], [start.x, start.z], 'and the car stays where it was');
+  letCome();
+  await other.waitForFunction(() => !document.querySelector('.travel-veil.on'), null, { timeout: 60000 });
+  const arrived = await other.evaluate(() => ({
+    village: window.__game.debug.landmarks.places.village.group?.visible,
+    car: window.__game.getState().car,
+  }));
+  assert.equal(arrived.village, true, 'the village stands when the paper comes off');
+  assert.ok(Math.hypot(arrived.car.x - start.x, arrived.car.z - start.z) > 100, 'with the car in it');
+  await shot(other, 'arrived');
+  step('a tap on the village right at Play waits behind the ring until the village can be built, and lands in it');
+  await slow.close();
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
