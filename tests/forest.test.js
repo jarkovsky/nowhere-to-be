@@ -108,7 +108,10 @@ function drive(path, { name = 'offroader', bias = 0, zigzag = 0, seconds = 900, 
       const hitch = { x: car.x + Math.sin(car.heading) * behind, z: car.z + Math.cos(car.heading) * behind };
       stepTrailer(trailer, hitch, car.heading, hitched.axle);
       swingClear(trailer, car.heading, solid, car.y, car.handling.climb);
-      for (const along of [2.6, 4.25, 5.9, 7.55]) {
+      // It is set down straight behind the lorry, out over the road the way leaves, among whatever stands beside that:
+      // only once it has come onto the way itself does it count what it touches.
+      const drawnOut = reached > 2 + behind + 9;
+      for (const along of drawnOut ? [2.6, 4.25, 5.9, 7.55] : []) {
         const [x, z] = [trailer.x + Math.sin(trailer.heading) * along, trailer.z + Math.cos(trailer.heading) * along];
         for (const obstacle of solid.near(x, z, 3.5, car.y)) {
           if (obstacle.climb !== undefined && obstacle.climb <= car.handling.climb) continue;
