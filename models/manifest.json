@@ -129,6 +129,23 @@
         { "name": "trim", "parent": null, "triangles": 2700 }
       ]
     },
+    "balconyhouse": {
+      "kind": "prop",
+      "source": "f34205373e1855ff",
+      "file": "0b3339f3075ae829",
+      "blender": "5.2.1",
+      "bytes": 161396,
+      "triangles": 2282,
+      "far": 300,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1502 },
+        { "name": "far", "parent": null, "triangles": 208 },
+        { "name": "far.roof", "parent": null, "triangles": 40 },
+        { "name": "far.walls", "parent": null, "triangles": 52 },
+        { "name": "roof", "parent": null, "triangles": 356 },
+        { "name": "walls", "parent": null, "triangles": 424 }
+      ]
+    },
     "baleloader": {
       "kind": "prop",
       "source": "c88d50cc3f373cc0",
@@ -1165,6 +1182,23 @@
         { "name": "tail.coat", "parent": "tail", "triangles": 84 },
         { "name": "far", "parent": null, "triangles": 6 },
         { "name": "far.coat", "parent": null, "triangles": 142 }
+      ]
+    },
+    "dormerhouse": {
+      "kind": "prop",
+      "source": "d876dbb157b7c5a8",
+      "file": "71ec90928cbcb214",
+      "blender": "5.2.1",
+      "bytes": 130628,
+      "triangles": 1678,
+      "far": 240,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1046 },
+        { "name": "far", "parent": null, "triangles": 156 },
+        { "name": "far.roof", "parent": null, "triangles": 24 },
+        { "name": "far.walls", "parent": null, "triangles": 60 },
+        { "name": "roof", "parent": null, "triangles": 364 },
+        { "name": "walls", "parent": null, "triangles": 268 }
       ]
     },
     "duck": {
@@ -4197,6 +4231,23 @@
         { "name": "body", "parent": null, "triangles": 1008 },
         { "name": "far", "parent": null, "triangles": 300 },
         { "name": "roof", "parent": null, "triangles": 836 }
+      ]
+    },
+    "shophouse": {
+      "kind": "prop",
+      "source": "d343a5093356fca8",
+      "file": "4866ee6ef12000e4",
+      "blender": "5.2.1",
+      "bytes": 144140,
+      "triangles": 2006,
+      "far": 148,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 1326 },
+        { "name": "far", "parent": null, "triangles": 96 },
+        { "name": "far.roof", "parent": null, "triangles": 40 },
+        { "name": "far.walls", "parent": null, "triangles": 12 },
+        { "name": "roof", "parent": null, "triangles": 384 },
+        { "name": "walls", "parent": null, "triangles": 296 }
       ]
     },
     "shorty": {
