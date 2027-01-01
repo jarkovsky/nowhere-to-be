@@ -676,6 +676,8 @@ export function createFarLands(
     },
     /** Whether all the ground a camera put at (x, z) would need is there. */
     there: (x, z) => lands.every(one => one.awake || farFrom(one.land, x, z) >= THERE),
+    /** When something last came of any land's pack (see landpacks.js). */
+    heard: () => packs.heard?.() ?? 0,
     /** What tells the refused pack of a land near (x, z) from the one the page was built with, or null (see landpacks.js). */
     refused(x, z) {
       const near = lands.find(({ land }) => farFrom(land, x, z) < THERE && packs.refused?.(land)?.other);
