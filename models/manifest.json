@@ -1903,7 +1903,7 @@
     },
     "firetower": {
       "kind": "landmark",
-      "source": "e12442c64fcf3995",
+      "source": "9c5f797f0b1d2f68",
       "file": "0c010564d18b4788",
       "blender": "5.2.1",
       "bytes": 137952,
@@ -3346,7 +3346,7 @@
     },
     "lathtower": {
       "kind": "landmark",
-      "source": "ddb9137f689ddca3",
+      "source": "1236df251700d3ef",
       "file": "19a1554c712f2fa9",
       "blender": "5.2.1",
       "bytes": 96044,
@@ -3426,7 +3426,7 @@
     },
     "liftstation": {
       "kind": "landmark",
-      "source": "1f2b25f1a97cb54c",
+      "source": "6f1d47ecaece9342",
       "file": "5acfecb67b79d899",
       "blender": "5.2.1",
       "bytes": 90056,
@@ -3545,7 +3545,7 @@
     },
     "loghotel": {
       "kind": "landmark",
-      "source": "ca22ba07fa165a39",
+      "source": "6689f50ed5b03a85",
       "file": "f0b31d6a9c4c4553",
       "blender": "5.2.1",
       "bytes": 356596,
@@ -3892,7 +3892,7 @@
     },
     "mountainhut": {
       "kind": "landmark",
-      "source": "f7f4fcf73c48da7a",
+      "source": "0611e19543711f5e",
       "file": "1543bdb8aaae6c91",
       "blender": "5.2.1",
       "bytes": 357596,
@@ -4437,7 +4437,7 @@
     },
     "pillbox": {
       "kind": "prop",
-      "source": "c5bacf5cfd0050ef",
+      "source": "2d1237b8986c8780",
       "file": "8b3e7964c93563eb",
       "blender": "5.2.1",
       "bytes": 75740,
@@ -5084,7 +5084,7 @@
     },
     "rockrefuge": {
       "kind": "landmark",
-      "source": "e99e8813a4c10a79",
+      "source": "1da39308b76249a2",
       "file": "bd9751d8b4faa206",
       "blender": "5.2.1",
       "bytes": 119764,
@@ -5157,7 +5157,7 @@
     },
     "rotunda": {
       "kind": "landmark",
-      "source": "b98b4d59dcc421e8",
+      "source": "8a657bac57067323",
       "file": "ee3e185821372762",
       "blender": "5.2.1",
       "bytes": 116984,
@@ -5539,10 +5539,10 @@
     },
     "snowcat": {
       "kind": "landmark",
-      "source": "062a2754f8ca5631",
-      "file": "c17de3d746bbcac1",
+      "source": "3998bacaa6e1f601",
+      "file": "b0ce9c6a467b1c1b",
       "blender": "5.2.1",
-      "bytes": 168148,
+      "bytes": 168292,
       "triangles": 2780,
       "far": 350,
       "nodes": [
@@ -5790,10 +5790,10 @@
     },
     "summitchapel": {
       "kind": "landmark",
-      "source": "980e58d7935ec2dd",
-      "file": "85bccd6368e6668c",
+      "source": "f7d099bf3033586f",
+      "file": "b3f9e63464388dd1",
       "blender": "5.2.1",
-      "bytes": 254460,
+      "bytes": 254676,
       "triangles": 3514,
       "far": 688,
       "nodes": [
@@ -6074,7 +6074,7 @@
     },
     "towerflag": {
       "kind": "prop",
-      "source": "c02851d1e0f5974c",
+      "source": "0908a3bd62a3142c",
       "file": "ebc99bdd8e648d9a",
       "blender": "5.2.1",
       "bytes": 5688,
@@ -6521,7 +6521,7 @@
     },
     "waymark": {
       "kind": "prop",
-      "source": "52a9f3965ea02bcb",
+      "source": "a48f3b56d9cc5b20",
       "file": "19cb33ddc3465a9a",
       "blender": "5.2.1",
       "bytes": 27516,
@@ -6534,7 +6534,7 @@
     },
     "wayshrine": {
       "kind": "prop",
-      "source": "ae8cb4a8ce6dd470",
+      "source": "3af5bbe6aaab67d3",
       "file": "299ba40189b34747",
       "blender": "5.2.1",
       "bytes": 142348,
@@ -6547,7 +6547,7 @@
     },
     "weatherhut": {
       "kind": "landmark",
-      "source": "fb6a7106fcc14318",
+      "source": "57b567cf0ca8afae",
       "file": "fa64d772083fd035",
       "blender": "5.2.1",
       "bytes": 142036,

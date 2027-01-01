@@ -33,7 +33,7 @@ from kit.peaks.courses import bedded, coursed, courses  # noqa: E402
 from kit.peaks.far import take_after  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-STONES = ['#d3b692', '#cbac88', '#dabf9c', '#c6a582', '#d0b18a', '#c9aa8c']
+STONES = ['#e6cba6', '#dfc29b', '#ecd4b0', '#dbbc94', '#e4c69c', '#ddc09f']
 DRESSED, CAP, BEAM = '#e0cfae', '#b5a587', '#3a2f28'
 SLATES, SHEET, IRON = ['#54565b', '#5d5f64', '#4c4e53'], '#6c6d70', '#33312f'
 OAK, SNOW = '#6b4327', '#eef3f8'
@@ -194,7 +194,7 @@ for degrees, out, v in ((80, FLAT, 2.95), (-80, FLAT, 2.95), (180, -APSE_Z + APS
 far = plain.node('far')
 
 bake_shade([body], reach=0.9, darkest=0.6)
-bedded(body, laid, bed=0.68, end=0.8)
+bedded(body, laid, bed=0.76, end=0.88)
 bake_shade([far], reach=1.0, darkest=0.65)
 take_after(far, [body], finest=1.4, within=18)
 export('landmark', __file__)
