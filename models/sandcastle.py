@@ -101,7 +101,7 @@ castle.pipe([(-0.03, 0.75, -0.03), (-0.03, 1.2, -0.03)], 0.009, WOOD, sides=5)
 castle.loft([[Vector((x, y, z)) for x, y, z in ((-0.03 + t * 0.24, 1.19 - 0.07 * t, -0.033 + w), (-0.03 + t * 0.24, 1.19 - 0.07 * t, -0.027 + w), (-0.03 + t * 0.24, 1.04 + 0.06 * t, -0.027 + w), (-0.03 + t * 0.24, 1.04 + 0.06 * t, -0.033 + w))] for t, w in ((0, 0), (0.5, 0.018), (1, -0.008))], RED)
 # The towers out of the bucket, at the corners of the bank.
 for k, (x, z) in enumerate(((-0.75, 0.66), (0.78, 0.62), (0.74, -0.66), (-0.78, -0.62))):
-    castle.lathe((x, 0, z), [(0.17, -0.08), (0.135, 0.19, DRY), (0.115, 0.2), (0.11, 0.185), (0, 0.18)], toned(SAND, 0.96 + 0.04 * (k % 2)), sides=10, crease=45, phase=k)
+    castle.lathe((x, 0, z), [(0.17, -0.08), (0.135, 0.19, DRY), (0.115, 0.2), (0.11, 0.185), (0, 0.18)], toned(SAND, 0.96 + 0.04 * (k % 2)), sides=8, crease=45, phase=k)
     for i in range(5):
         a = 2 * math.pi * (i + 0.2 * k) / 5
         castle.box((x + math.sin(a) * 0.105 - 0.024, 0.17, z + math.cos(a) * 0.105 - 0.024), (x + math.sin(a) * 0.105 + 0.024, 0.235, z + math.cos(a) * 0.105 + 0.024), DRY)
@@ -122,8 +122,12 @@ castle.loft([[foot + lean * t + across * (u * w) + lean.cross(across) * d for u,
 near = [castle.node('castle')]
 bake_shade(near, reach=0.4, darkest=0.55)
 
-# From far off: the two steps, the turrets as cones, the towers, the bucket.
-castle.lathe((0, 0, 0), [(1.2, -0.1), (1.0, 0.075), (0, 0.06)], SAND, sides=10)
+# From far off: the bank, the two steps, the turrets as cones, the towers, the bucket.
+rows = []
+for k in range(10):
+    d = Vector((math.sin(math.radians(36 * k)), 0, math.cos(math.radians(36 * k)) * 0.95))
+    rows.append([d * r + Vector((0, y, 0)) for r, y in ((0.79, -0.1), (1.0, 0.08), (1.22, -0.1))])
+castle.solid([([one[i], one[(i + 1) % 3], two[(i + 1) % 3], two[i]], SAND) for one, two in zip(rows, rows[1:] + rows[:1]) for i in range(3)], 70)
 block(castle, 0, 0, -0.05, 0.44, (0.64, 0.47), (0.43, 0.3), 1, SAND)
 block(castle, -0.03, -0.03, 0.42, 0.8, (0.33, 0.23), (0.235, 0.16), 1, SAND)
 for x in (-0.2, 0.14):

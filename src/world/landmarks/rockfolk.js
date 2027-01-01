@@ -1,13 +1,15 @@
 // People on the rock: three climbers on one tower of the town beside a side lane (one near the top,
 // one below on the rope, one at the foot holding it, well clear of the track), who move a little: the
 // climber gains a metre and rests. And a rope bridge of planks between two tower tops high over the
-// street. The people are blocky, as the game's are, with bevelled edges.
+// street. The people are the modelled ones (see ../people.js), in helmets, each with a small sack.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
 import { ROCKTOWN } from '../layout.js';
 import { LANES, ROCK_PIECES, STREET, TOWER_HEIGHT, TOWER_RADIUS, ropeBridgeTowers } from '../rockplan.js';
 import { PartsBuilder } from '../build.js';
+import { POSES, otherWay } from '../people.js';
+import { handsOfPerson, inPlace, person } from './footfolk.js';
 import { terrainHeight } from '../terrain.js';
 import { building } from './homes.js';
 import { faceOf } from './rocktowers.js';
@@ -21,25 +23,8 @@ const ROPE = '#d6c397';
 const towerTop = piece => terrainHeight(piece.x, piece.z) + TOWER_HEIGHT[piece.shape] * piece.sy;
 const towerRadius = piece => TOWER_RADIUS[piece.shape] * piece.sxz;
 
-/** A person, blocky, standing on y = 0 facing +z: `up` raises both arms to the rock, `hold` puts them forward on the rope. */
-function figure({ jacket, helmet, trousers = '#38465a', pose = 'stand' }) {
-  const parts = new PartsBuilder({ bevel: 0.05 });
-  const skin = '#dcae86';
-  const bend = pose === 'climb' ? 0.35 : 0;
-  for (const side of [-1, 1]) {
-    parts.box(0.22, 0.8, 0.26, trousers, { x: side * 0.14, y: 0.42, z: bend * side * 0.4 });
-  }
-  parts.box(0.56, 0.7, 0.32, jacket, { y: 1.18 });
-  parts.box(0.3, 0.3, 0.3, skin, { y: 1.7 });
-  parts.box(0.36, 0.15, 0.36, helmet, { y: 1.88 });
-  parts.box(0.4, 0.5, 0.16, '#7d5a3c', { y: 1.25, z: -0.24 });
-  for (const side of [-1, 1]) {
-    if (pose === 'climb') parts.box(0.16, 0.66, 0.16, jacket, { x: side * 0.38, y: 1.7, z: 0.1, rx: -0.2 });
-    else if (pose === 'hold') parts.box(0.16, 0.6, 0.16, jacket, { x: side * 0.3, y: 1.3, z: 0.3, rx: -1.2 });
-    else parts.box(0.16, 0.62, 0.16, jacket, { x: side * 0.37, y: 1.15 });
-  }
-  return parts.mesh();
-}
+/** What every one of them wears on the rock: a helmet, a harness's belt and a small sack for the day. */
+const ROPED = { role: 'climber', belt: true, rucksack: '#7d5a3c' };
 
 export const buildRockFolk = group => runToEnd(rockFolkSlices(group));
 
@@ -80,8 +65,8 @@ export function* rockFolkSlices(group) {
     const wallAt = (y, out) => new THREE.Vector3(piece.x + foot.dx * out, y, piece.z + foot.dz * out);
     /** How far out a climber hangs with their feet at `y`: clear of whatever stands out furthest before their body. */
     const hang = y => Math.max(...[0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1].map(up => face(y + up))) + 0.24;
-    const climber = (jacket, helmet, fraction, pose, rise, phase) => {
-      const mesh = figure({ jacket, helmet, pose });
+    const climber = (call, fraction, rise, phase) => {
+      const mesh = person({ ...ROPED, ...call }).mesh();
       const y = ground + height * fraction;
       // The way up follows the face, a step in the rock at a time.
       const way = [0, 0.25, 0.5, 0.75, 1].map(t => wallAt(y + rise * t, hang(y + rise * t)));
@@ -91,15 +76,34 @@ export function* rockFolkSlices(group) {
       climbers.push({ mesh, way, phase });
     };
     yield 'rockfolk';
-    climber('#d2492f', '#f0c030', 0.84, 'climb', 1, 0);
-    climber('#2f6fb0', '#e8e4d8', 0.46, 'climb', 1, 7);
-    const holder = figure({ jacket: '#3f8f5a', helmet: '#d2492f', pose: 'hold' });
-    holder.position.set(foot.x, terrainHeight(foot.x, foot.z), foot.z);
-    holder.rotation.y = yaw + Math.PI;
+    climber({ jacket: '#d2492f', hat: '#f0c030', trousers: '#4a4f45', pose: POSES.climb }, 0.84, 1, 0);
+    climber(
+      {
+        jacket: '#2f6fb0',
+        hat: '#e8e4d8',
+        build: 'woman',
+        shorts: true,
+        trousers: '#33373d',
+        pose: otherWay(POSES.climb),
+      },
+      0.46,
+      1,
+      7,
+    );
+    // The one at the foot wears a jacket: standing still is cold work.
+    const holding = { ...ROPED, jacket: '#3f8f5a', hat: '#d2492f', shirt: false, sleeves: 'long', beard: true };
+    const stood = { x: foot.x, y: terrainHeight(foot.x, foot.z), z: foot.z, ry: yaw + Math.PI };
+    const holder = person({ ...holding, pose: POSES.belay }).mesh();
+    holder.position.set(stood.x, stood.y, stood.z);
+    holder.rotation.y = stood.ry;
     group.add(holder);
     // The rope: from a bolt near the top down to the hands of the one at the foot, over whatever stands out of the face on its way.
     const rope = new PartsBuilder();
-    const hands = { out: towerRadius(piece) + 0.95, y: terrainHeight(foot.x, foot.z) + 1.25 };
+    const hand = handsOfPerson({ ...holding, pose: POSES.belay }).l;
+    const held = hand.y
+      ? inPlace(hand, stood)
+      : { x: foot.x - foot.dx * 0.15, y: stood.y + 1.25, z: foot.z - foot.dz * 0.15 };
+    const hands = { out: (held.x - piece.x) * foot.dx + (held.z - piece.z) * foot.dz, y: held.y };
     const over = [];
     for (let y = chosen.top - height * 0.06; y > hands.y; y -= 0.4) over.push({ out: face(y) + 0.06, y });
     const line = [over[0]];
@@ -113,7 +117,8 @@ export function* rockFolkSlices(group) {
       line.push(p);
     }
     for (let k = 1; k < line.length; k++) {
-      rope.beam(wallAt(line[k - 1].y, line[k - 1].out), wallAt(line[k].y, line[k].out), 0.05, ROPE);
+      const to = line[k] === hands ? new THREE.Vector3(held.x, held.y, held.z) : wallAt(line[k].y, line[k].out);
+      rope.beam(wallAt(line[k - 1].y, line[k - 1].out), to, 0.05, ROPE);
     }
     group.add(rope.mesh());
   }

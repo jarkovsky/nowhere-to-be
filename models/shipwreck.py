@@ -70,7 +70,7 @@ def timber(path, wide, high, salt, sides=7, green=0.55, jag=0.16, across=(1, 0, 
             if y < 0.16:
                 tone = WET
             elif chance(i, k, salt, 5) < green + 0.35 * out.y and y < max(0.5, top * 0.86):
-                tone = MOSS if out.y > 0.05 and not plain else WEED
+                tone = MOSS if out.y > 0.05 else WEED
             faces.append((quad, tone))
     tip = sum(rings[-1], Vector()) / sides
     if plain:
@@ -100,7 +100,7 @@ def frames(far=False):
             foot, tip = Vector((x - out * DEEP, -DEEP, z - slant * DEEP)), Vector((x + out * high, high, z + slant * high))
             thick = 0.26 + 0.08 * chance(salt, 4)
             if far:
-                timber([foot, tip], [thick, thick * 0.5], [thick * 1.1, thick * 0.55], salt, sides=4, plain=True)
+                timber([foot, foot.lerp(tip, 0.5 if high > 0.6 else 0.62), tip], [thick, thick * 0.97, thick * 0.45], [thick * 1.1, thick, thick * 0.55], salt, sides=4, plain=True)
             else:
                 mid = foot.lerp(tip, 0.72) + Vector((0.05 * (chance(salt, 5) - 0.5), 0, 0.07 * (chance(salt, 6) - 0.5)))
                 timber([foot, foot.lerp(tip, 0.5 if high > 0.6 else 0.62), mid.lerp(tip, 0.2), tip], [thick, thick * 0.97, thick * 0.8, thick * 0.36], [thick * 1.1, thick, thick * 0.86, thick * 0.5], salt, sides=6, jag=0.1 + 0.08 * high)
@@ -114,8 +114,8 @@ def stem_at(t, fore=0.0, aside=0.0):
 
 def stem(far=False):
     if far:
-        timber([stem_at(-0.7), stem_at(3.5)], [0.6, 0.42], [0.95, 0.46], 1, sides=4, plain=True, green=0.7)
-        timber([stem_at(-0.6, -0.42), stem_at(1.3, -0.4)], [0.42, 0.3], [0.5, 0.3], 2, sides=4, plain=True)
+        for fore, reach, wide, high, salt in ((0.0, 3.7, 0.5, 0.52, 1), (0.34, 3.0, 0.42, 0.38, 2), (-0.4, 2.3, 0.54, 0.48, 3), (-0.76, 1.1, 0.44, 0.44, 4)):
+            timber([stem_at(t, fore) for t in (-0.7, reach * 0.12, reach)], [wide * 1.35, wide * 1.3, wide * 0.9], [high * 1.1, high * 1.06, high * 0.85], salt, sides=4, plain=True, green=0.72)
         return
     for fore, aside, reach, wide, high, salt in ((0.0, 0.02, 3.72, 0.5, 0.5, 1), (0.34, -0.03, 3.0, 0.42, 0.36, 2), (-0.4, 0.0, 2.3, 0.54, 0.46, 3), (-0.76, 0.03, 1.1, 0.44, 0.42, 4)):
         steps = [-0.7] + [reach * t for t in (0.12, 0.34, 0.56, 0.78, 1)]

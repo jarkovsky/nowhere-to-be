@@ -81,7 +81,7 @@ import { buildFrozenLake } from '../world/landmarks/frozenlake.js';
 import { buildWayside } from '../world/landmarks/wayside.js';
 import { buildAlpineWild } from '../world/landmarks/alpinewild.js';
 import { buildForestCanal } from '../world/landmarks/forestcanal.js';
-import { buildForestSites } from '../world/landmarks/forestsites.js';
+import { buildForestSites, buildForestTower } from '../world/landmarks/forestsites.js';
 import { buildGorgeCastle } from '../world/landmarks/gorgecastle.js';
 import { buildGorgeDam } from '../world/landmarks/gorgedam.js';
 import { buildGorgeSites } from '../world/landmarks/gorgesites.js';
@@ -115,6 +115,7 @@ import { buildFootFlock } from '../world/landmarks/footflock.js';
 import { buildHarbour } from '../world/landmarks/harbour.js';
 import { buildIsland } from '../world/landmarks/island.js';
 import { buildIslandTown } from '../world/landmarks/islandtown.js';
+import { buildPortTown } from '../world/landmarks/porttown.js';
 import { FARMS, FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
 import { drivingHeight, waterLevel } from '../world/terrain.js';
 
@@ -235,6 +236,7 @@ export const LANDMARKS = {
   mtnway: buildWayside,
   mtnwild: buildAlpineWild,
   forestsites: buildForestSites,
+  foresttower: buildForestTower,
   gorgecastle: buildGorgeCastle,
   gorgedam: buildGorgeDam,
   gorgesites: buildGorgeSites,
@@ -280,6 +282,7 @@ export const LANDMARKS = {
   ),
   // The harbour and the island off the east coast.
   harbour: buildHarbour,
+  porttown: buildPortTown,
   island: buildIsland,
   islandtown: buildIslandTown,
   // The signs all over the world. Two of them hang on the tunnel's portal and the hut, which say where.

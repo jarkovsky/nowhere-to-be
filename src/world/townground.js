@@ -248,37 +248,69 @@ export function newtownPlants() {
 }
 
 /**
- * The kinds of the houses up the slope from the harbour, in the order of HARBOUR.town.houses, and where the door of each kind is
- * across its front, with its gate and the flags of its path before it.
+ * The kinds of the port town's houses, as their models have them (see landmarks/porthouses.js): half a house's width and
+ * depth, how tall it is, how far to the right of its middle the way in is, and how far before its middle the flags of its
+ * path begin.
  */
-export const PORT_KINDS = [
-  'captain',
-  'boarded',
-  'stepped',
-  'villa',
-  'cottage',
-  'stepped',
-  'boarded',
-  'captain',
-  'boarded',
-  'cottage',
-  'captain',
-  'cottage',
-  'boarded',
+export const PORT_KINDS = {
+  wharf: { halfX: 4.2, halfZ: 4.3, tall: 11.9, door: -1.13 },
+  arch: { halfX: 3.4, halfZ: 4.1, tall: 11.2, door: 0.05 },
+  // Its steps come down along the wall: the path is to their foot.
+  lane: { halfX: 3.3, halfZ: 3.3, tall: 9, door: 0.5, step: 3.5 },
+  long: { halfX: 3.7, halfZ: 2.8, tall: 5.55, door: -1.7, step: 3.7 },
+};
+/**
+ * The houses up the slope, one for each spot of HARBOUR.town.houses in their order, each made to stand alone: which kind it
+ * is, whether it is built the other way round, what its garden has round it, and what its people keep there.
+ */
+export const PORT_HOUSES = [
+  { kind: 'lane', round: 'pickets', yard: 'logs' },
+  { kind: 'long', mirrored: true, round: 'pickets', yard: 'line' },
+  { kind: 'lane', mirrored: true, round: 'hedge', yard: 'pots' },
+  { kind: 'long', round: 'pickets', yard: 'boat' },
+  { kind: 'long', round: 'pickets', yard: 'line' },
+  { kind: 'lane', round: 'hedge', yard: 'boat' },
+  { kind: 'long', mirrored: true, round: 'pickets', yard: 'bench' },
+  { kind: 'lane', round: 'pickets', yard: 'boat' },
+  { kind: 'long', round: 'hedge', yard: 'line' },
+  { kind: 'lane', mirrored: true, round: 'pickets', yard: 'pots' },
+  { kind: 'lane', round: 'hedge', yard: 'line' },
+  { kind: 'long', mirrored: true, round: 'pickets', yard: 'boat' },
+  { kind: 'lane', mirrored: true, round: 'pickets', yard: 'logs' },
 ];
-export const PORT_DOORS = { captain: 0, stepped: -2.05, boarded: -1.75, cottage: 0, villa: 0 };
-/** A garden there: how far it goes to either side of the house, behind it and before it (its front is +Z). */
-export const PORT_PLOT = { half: 4.8, back: -4.4, front: 6.6 };
+/** A garden there: how far it goes to either side of the house, behind it and before it (its front is +Z). Each side is so many lengths of fence. */
+export const PORT_PLOT = { half: 4.8, back: -4.25, front: 6.55 };
 
-/** Every garden of the harbour's town, and the green round its church and its office: each with its `gate`, its size, and how it is turned. */
+/** The merchants' houses in their row (see HARBOUR.town.row), from its left end as one stands before it. The next begins a hand's breadth from where one ends. */
+export const PORT_ROW = (() => {
+  const { x, z, rotation } = HARBOUR.town.row;
+  const standing = [
+    { kind: 'wharf' },
+    { kind: 'arch' },
+    { kind: 'wharf', mirrored: true },
+    { kind: 'wharf' },
+    { kind: 'arch', mirrored: true },
+    { kind: 'wharf', mirrored: true },
+  ];
+  const BETWEEN = 0.21;
+  const wide = standing.map(({ kind }) => 2 * PORT_KINDS[kind].halfX);
+  let at = -(wide.reduce((sum, w) => sum + w, 0) + BETWEEN * (wide.length - 1)) / 2;
+  return standing.map((house, k) => {
+    const along = at + wide[k] / 2;
+    at += wide[k] + BETWEEN;
+    return { ...house, spot: { x: x + Math.cos(rotation) * along, z: z - Math.sin(rotation) * along, rotation } };
+  });
+})();
+
+/** Every lawn there, round its houses, its church and its office: where the path leaves it (`gate`), how far it goes to either side, behind and before, and how it is turned. */
 export const PORT_GARDENS = [
-  ...HARBOUR.town.houses.map((spot, k) => ({
-    spot,
-    gate: PORT_DOORS[PORT_KINDS[k % PORT_KINDS.length]],
-    ...PORT_PLOT,
-  })),
-  { spot: HARBOUR.town.church, gate: 0, half: 6, back: -9, front: 10, doorstep: 8.6, path: 18.5 },
-  { spot: HARBOUR.town.office, gate: 0, half: 7, back: -5.5, front: 4.5, doorstep: 4.8, path: 9 },
+  ...HARBOUR.town.houses.map((spot, k) => {
+    const { kind, mirrored } = PORT_HOUSES[k];
+    const { door, step } = PORT_KINDS[kind];
+    return { spot, gate: mirrored ? -door : door, ...PORT_PLOT, doorstep: step };
+  }),
+  { spot: HARBOUR.town.church, gate: 0, half: 7, back: -9, front: 10, doorstep: 8, path: 18.5 },
+  { spot: HARBOUR.town.office, gate: -1.35, half: 8, back: -5.5, front: 5, doorstep: 5, path: 9 },
 ].map(garden => ({ ...garden, cos: Math.cos(garden.spot.rotation), sin: Math.sin(garden.spot.rotation) }));
 
 /** The nearest garden's frame at (x, z): `visit(garden, lx, lz)` for each one near enough to matter. */
@@ -303,7 +335,7 @@ export function portLawn(x, z) {
 /** How far the grass is cleared from the houses up the slope, their beds and their paths, from 0 to 1. */
 export function clearedInPort(x, z) {
   let cleared = 0;
-  eachGarden(x, z, ({ gate, back, half, doorstep = 4.7, path = 12.5 }, lx, lz) => {
+  eachGarden(x, z, ({ gate, back, half, doorstep, path = 12.5 }, lx, lz) => {
     if (Math.abs(lx) < half - 1.5 && lz > back + 0.5 && lz < doorstep) cleared = 1;
     if (Math.abs(lx - gate) < 0.75 && lz > 0 && lz < path) cleared = 1;
   });

@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { segmentDistance } from '../../core/math.js';
 import { bakeModel } from '../../vehicles/modelledtraveller.js';
 import { NEWTOWN } from '../layout.js';
-import { PartsBuilder } from '../build.js';
 
 /** Fresh white render, a warmer white, pale grey render, and the dark grey of window frames and flat roofs' edges. */
 export const RENDER = '#eeebe2';
@@ -143,27 +142,6 @@ export function roomy(x, z, radius, solids) {
     if (gap >= 1 && gap <= 5.6) return false;
   }
   return true;
-}
-
-/**
- * A person facing +Z standing on y = 0, as the footfolk are, in everyday clothes: no hat, hair
- * instead, and without the right arm (`arms: 'left'`) for one of its own, as person's.
- */
-export function resident({ jacket, trousers = '#3d4654', hair = '#5a4332', s = 1, arms = 'both' }) {
-  const parts = new PartsBuilder({ bevel: 0.05 });
-  for (const side of [-1, 1]) parts.box(0.22, 0.8, 0.26, trousers, { x: side * 0.14, y: 0.4 });
-  parts.box(0.56, 0.7, 0.32, jacket, { y: 1.15 });
-  parts.box(0.3, 0.3, 0.3, '#dcae86', { y: 1.67 });
-  parts.box(0.34, 0.12, 0.34, hair, { y: 1.86 });
-  parts.box(0.34, 0.2, 0.08, hair, { y: 1.75, z: -0.14 });
-  for (const side of arms === 'left' ? [-1] : [-1, 1]) parts.box(0.16, 0.66, 0.16, jacket, { x: side * 0.37, y: 1.12 });
-  if (s !== 1) {
-    const geometry = parts.geometry().scale(s, s, s);
-    const scaled = new PartsBuilder();
-    scaled.parts.push(geometry);
-    return scaled;
-  }
-  return parts;
 }
 
 /**

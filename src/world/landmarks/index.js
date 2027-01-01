@@ -19,7 +19,7 @@ import { quarrySlices } from './quarry.js';
 import { buildScrapyard } from './scrapyard.js';
 import { footFarmSlices } from './footfarm.js';
 import { forestCanalSlices } from './forestcanal.js';
-import { forestSitesSlices } from './forestsites.js';
+import { forestSitesSlices, forestTowerSlices } from './forestsites.js';
 import { arcticWildSlices } from './arcticwild.js';
 import { glacierSlices, iceHarbourSlices, iceShoreSlices } from './frozensea.js';
 import { gorgeCastleSlices } from './gorgecastle.js';
@@ -267,6 +267,8 @@ export const BEHIND_HILLS = new Set([
   'farm-horses',
   'farm-goats',
   'farmsteadyard',
+  'forestcanal',
+  'forestsites',
 ]);
 
 /**
@@ -638,9 +640,11 @@ function* landmarkSlices(
   const mtnLake = own('mtnlake', frozenLakeSlices, 0, 700);
   const mtnWay = own('mtnway', waysideSlices, 0, 700);
   const mtnWild = own('mtnwild', alpineWildSlices, 0, 900);
-  // The forest's canal, with its logs, and its sites: the lodge, the tower, the meadow and the rest.
+  // The forest's canal, with its logs, and its sites: the lodge, the meadow and the rest; and the tower over its trees,
+  // which is by itself, as it alone is seen from where the game starts.
   const forestCanal = own('forestcanal', forestCanalSlices, 0, 700);
   const forestSites = own('forestsites', forestSitesSlices, 20, 900);
+  own('foresttower', forestTowerSlices, 0, 1400);
   // The gorge's dam with its power station, the castle on its crag, and its landings, the beavers'
   // lodge, the lookout, the jetty and the boats on the water.
   const gorgeDam = own('gorgedam', gorgeDamSlices, 0, 900);
@@ -873,7 +877,7 @@ function* landmarkSlices(
       if (due(near.beckfalls)) beckFalls.update(time);
       if (due(near.rockfalls)) rockFalls.update(time);
       if (due(near.rockfolk)) rockFolk.update(time);
-      if (due(near.rockcamp)) rockCamp.update(owed, night, fed);
+      if (due(near.rockcamp)) rockCamp.update(owed, night, fed, player);
       if (due(near.rockbeach)) rockBeach.update(owed);
       if (due(near.sandpit)) sandPit.update(owed, night);
       if (due(near.quarry)) quarry.update(owed, night, player);
@@ -905,7 +909,7 @@ function* landmarkSlices(
         night,
         drawn: near.foottrain.near && (!player || footTrain.distanceTo(player) < 450),
       });
-      if (due(near.footstation)) footStation.update(owed, night, footTrain);
+      if (due(near.footstation)) footStation.update(owed, night, footTrain, player);
       footCrossings.forEach((footCrossing, k) => {
         if (near[`footcrossing-${k}`].near) footCrossing.update(dt, footTrain.crossingClosed(k), cover);
       });
@@ -930,7 +934,7 @@ function* landmarkSlices(
       if (due(near.krystofPad)) helipads[1].update(time, night);
       if (due(near.airfield)) airfield.update(time, night, player);
       if (due(near.fjord)) fjord.update(owed);
-      if (due(near.lofoten)) lofoten.update(owed);
+      if (due(near.lofoten)) lofoten.update(owed, night);
       for (const [k, { id }] of FARMS.entries()) if (due(near[`farm-${id}`])) farms[k].update(time);
       if (due(near.village)) village.update(owed, player);
       if (due(near.foothouses)) footHouses.update(time, night);
@@ -939,12 +943,12 @@ function* landmarkSlices(
       if (due(near.footchateau)) footChateau.update(owed, night, player);
       if (due(near.desert)) desert.update(owed, night, player);
       if (due(near.forestcanal)) forestCanal.update(owed);
-      if (due(near.forestsites)) forestSites.update(time, night);
+      if (due(near.forestsites)) forestSites.update(time, night, owed, player);
       if (due(near.gorgesites)) gorgeSites.update(time);
       if (due(near.newtownstreets)) newtownStreets.update?.(night);
       if (due(near.newtownhouses)) newtownHouses.update?.(time, night, player);
       if (due(near.newtownsites)) newtownSites.update?.(owed, night);
-      if (due(near.newtownstation)) newtownStation.update?.(owed, night);
+      if (due(near.newtownstation)) newtownStation.update?.(owed, night, player);
       if (due(near.beachshore)) beachShore.update?.(owed);
       if (due(near.beachlight)) beachLight.update?.(owed, night);
       if (due(near.beachcamp)) beachCamp.update?.(owed, night, player);
@@ -963,9 +967,9 @@ function* landmarkSlices(
       if (due(near.arcticwild)) arcticWild.update?.(time, owed, player);
       if (due(near.mtnhut)) mtnHut.update(owed, night, player);
       if (due(near.mtnrefuge)) mtnRefuge.update(owed, night);
-      if (due(near.mtnlift)) mtnLift.update(owed, night);
+      if (due(near.mtnlift)) mtnLift.update(owed, night, player);
       if (due(near.mtnsummit)) mtnSummit.update(owed, night);
-      if (due(near.mtnclimb)) mtnClimb.update(owed);
+      if (due(near.mtnclimb)) mtnClimb.update(owed, player);
       if (due(near.mtnlake)) mtnLake.update(owed, player);
       if (due(near.mtnway)) mtnWay.update(owed, night);
       if (due(near.mtnwild)) mtnWild.update(owed, player);

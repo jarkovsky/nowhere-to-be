@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { clamp, createRandom, lerp, smoothstep, valueNoise } from '../../core/math.js';
 import { bothSides, localFrame, prism, smoothColorMaterial } from '../build.js';
 import { model } from '../models.js';
+import { figure, lookFrom } from '../people.js';
 import { reflectSky } from '../reflection.js';
 import { terrainHeight } from '../terrain.js';
 import { LAGOON, SPRING, SWAMP, WATER } from '../swamp.js';
@@ -708,6 +709,37 @@ const HULL = [
   [2.78, 0.76, 0.42, 0.9, 0.56],
 ];
 
+/** How high the airboat's footrest is, and how high over it the hips of whoever sits on the high seat. */
+const REST = 0.855;
+const HIGH_SEAT = 0.66;
+/** The airboat's driver, as lookFrom in ../people.js takes them. */
+const AT_THE_LEVER = {
+  jacket: '#c9b98f',
+  shirt: true,
+  sleeves: 'short',
+  trousers: '#56606c',
+  skin: '#b98a66',
+  hat: '#d9c284',
+  headgear: 'straw',
+  shoes: '#4a3a2c',
+};
+/** Sitting up there: the knees out over the rest, the right hand out on the rudder's lever and the left on the knee. */
+const STEERING = measures => ({
+  seated: true,
+  body: { y: HIGH_SEAT - measures.hip, rx: 0.06 },
+  head: { rx: -0.02 },
+  'leg.l': { rx: -1.07, rz: 0.1 },
+  'leg.r': { rx: -1.07, rz: -0.1 },
+  'shin.l': { rx: 0.67 },
+  'shin.r': { rx: 0.67 },
+  'foot.l': { rx: 0.4, rz: -0.1 },
+  'foot.r': { rx: 0.4, rz: 0.1 },
+  'arm.l': { rx: -0.5 },
+  'forearm.l': { rx: -0.1, rz: -0.14 },
+  'arm.r': { rx: -1.25, rz: -0.35 },
+  'forearm.r': { rx: -0.6 },
+});
+
 /** An airboat, facing +X with the water at its origin: a flat punt of a hull with a raked bow, a high seat on a frame of pipe, and an engine with a big caged propeller behind it. Made a slice at a time (see core/slices.js). */
 export function* airboatSlices(driver) {
   const random = createRandom(7511);
@@ -1140,7 +1172,7 @@ export function* airboatSlices(driver) {
     [0, 0.4, 1],
     cloth,
   );
-  // The rudder lever by the driver's left hand; an ice box, a line and a pole up forward.
+  // The rudder lever by the driver's hand; an ice box, a line and a pole up forward.
   t.line(
     [
       [0.08, 1.0, 0.4],
@@ -1165,80 +1197,11 @@ export function* airboatSlices(driver) {
     4,
   );
   if (driver) {
-    // Someone in a straw hat, one hand on the lever and one on the knee.
-    const [SHIRT, TROUSERS, SKIN, STRAW] = ['#c9b98f', '#56606c', '#b98a66', '#d9c284'];
-    t.egg([-0.4, 1.62, 0], [0.17, 0.2, 0.2], TROUSERS, { detail: 1 });
-    t.line(
-      [
-        [-0.42, 1.55, 0, 0.17],
-        [-0.44, 1.82, 0, 0.185],
-        [-0.42, 2.02, 0, 0.15],
-        [-0.41, 2.1, 0, 0.07],
-      ],
-      0.18,
-      SHIRT,
-      8,
-    );
-    for (const sz of [-1, 1]) {
-      t.line(
-        [
-          [-0.36, 1.52, sz * 0.11, 0.095],
-          [0.08, 1.53, sz * 0.14, 0.078],
-          [0.12, 1.1, sz * 0.15, 0.052],
-          [0.13, 0.92, sz * 0.15, 0.05],
-        ],
-        0.08,
-        TROUSERS,
-        6,
-      );
-      t.egg([0.2, 0.9, sz * 0.15], [0.14, 0.055, 0.06], '#4a3a2c', { detail: 1 });
-    }
-    t.box(0.34, 0.05, 0.7, { x: 0.2, y: 0.83, z: 0 }, ALLOY);
-    t.line(
-      [
-        [-0.42, 1.96, 0.17, 0.07],
-        [-0.3, 1.72, 0.3, 0.055],
-        [0.02, 1.86, 0.38, 0.042],
-      ],
-      0.05,
-      SHIRT,
-      6,
-    );
-    t.egg([0.09, 1.9, 0.39], [0.055, 0.05, 0.045], SKIN, { detail: 1 });
-    t.line(
-      [
-        [-0.42, 1.96, -0.17, 0.07],
-        [-0.36, 1.7, -0.27, 0.055],
-        [-0.04, 1.63, -0.2, 0.042],
-      ],
-      0.05,
-      SHIRT,
-      6,
-    );
-    t.egg([0.02, 1.62, -0.19], [0.055, 0.04, 0.045], SKIN, { detail: 1 });
-    t.egg([-0.38, 2.23, 0], [0.105, 0.135, 0.1], SKIN, { detail: 1 });
-    t.egg([-0.28, 2.21, 0], [0.03, 0.03, 0.022], SKIN, { detail: 0 });
-    t.line(
-      [
-        [-0.38, 2.3, 0, 0.3],
-        [-0.385, 2.315, 0, 0.31],
-        [-0.39, 2.35, 0, 0.135],
-        [-0.4, 2.45, 0, 0.115],
-        [-0.4, 2.47, 0, 0.05],
-      ],
-      0.1,
-      STRAW,
-      10,
-    );
-    t.line(
-      [
-        [-0.388, 2.345, 0, 0.143],
-        [-0.392, 2.38, 0, 0.137],
-      ],
-      0.14,
-      '#7a4a38',
-      10,
-    );
+    // Someone in a straw hat on the high seat, feet on the rest, one hand on the lever and one on the knee.
+    t.box(0.34, 0.05, 0.7, { x: 0.2, y: REST - 0.025, z: 0 }, ALLOY);
+    const made = figure(lookFrom(AT_THE_LEVER), STEERING, { grounded: false });
+    // The boat's bow is at +X, and a person faces +Z.
+    if (made) t.take(made.geometry(), new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-0.42, REST, 0));
   }
   yield 'airboat';
   return yield* t.geometrySlices();

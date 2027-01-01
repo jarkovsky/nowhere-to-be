@@ -12,7 +12,8 @@ import { terrainHeight, waterLevel } from '../terrain.js';
 import { createPath } from '../path.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
 import { framer } from './frame.js';
-import { person, place } from './footfolk.js';
+import { POSES } from '../people.js';
+import { handsOfPerson, inPlace, person, place } from './footfolk.js';
 import { BARK, COPING, CUT, GRANITE, SHINGLE, TIMBER, WEATHERED, logBetween, logGeometry } from './forestkit.js';
 
 const { canal, pool } = FOREST;
@@ -462,26 +463,28 @@ function raftsman(group, obstacles) {
   const toward = Math.atan2(pool.x - spot.x, pool.z + 4 - spot.z);
   const y = pool.level + WALL.top;
   const body = new PartsBuilder({ bevel: 0.05 });
-  place(body, person({ jacket: '#4f5b3e', trousers: '#3b3a36', hat: '#5a4a38', arms: 'left' }).geometry(), {
-    x: spot.x,
-    y,
-    z: spot.z,
-    ry: toward,
-  });
+  const man = {
+    jacket: '#4f5b3e',
+    shirt: true,
+    sleeves: 'short',
+    waistcoat: '#6a5a44',
+    trousers: '#3b3a36',
+    boots: '#2e2a26',
+    hat: '#5a4a38',
+    pose: POSES.pole,
+  };
+  const stood = { x: spot.x, y, z: spot.z, ry: toward };
+  place(body, person(man), stood);
   group.add(body.mesh());
   obstacles.push({ x: spot.x, z: spot.z, radius: 0.45 });
-  // The pole, from his right hand down into the water, on a pivot at the hand.
+  // The pole, through his hands and down into the water, on a pivot at the lower hand.
   const pivot = new THREE.Group();
-  const hand = {
-    x: spot.x + Math.cos(toward) * 0.37 + Math.sin(toward) * 0.25,
-    z: spot.z - Math.sin(toward) * 0.37 + Math.cos(toward) * 0.25,
-  };
-  pivot.position.set(hand.x, y + 1.15, hand.z);
+  const hand = inPlace(handsOfPerson(man).l, stood);
+  pivot.position.set(hand.x, hand.y, hand.z);
   pivot.rotation.y = toward;
   const pole = new PartsBuilder({ bevel: 0.01 })
     .box(0.06, 0.06, 5.2, '#a08257', { z: 2.1 })
     .box(0.1, 0.1, 0.24, '#55524c', { z: 4.7 })
-    .box(0.17, 0.17, 0.66, '#4f5b3e', { y: -0.05, z: 0.05 })
     .mesh();
   pole.rotation.x = 0.36;
   pivot.add(pole);

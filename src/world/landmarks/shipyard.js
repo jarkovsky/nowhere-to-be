@@ -7,14 +7,15 @@
 // quay beside the slipway up and over to the ship and back; and the yard's workshops with their
 // big doors.
 import * as THREE from 'three';
-import { createRandom, smoothstep } from '../../core/math.js';
+import { smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
 import { CRANE, inFrame } from './port.js';
 import { shadowOnly } from './harbourkit.js';
-import { clearOfRoads, hall } from './porthalls.js';
+import { yardHall } from './quayhalls.js';
+import { layYardGoods } from './quaystores.js';
 import { buildingShipShapes, cribShape, dockedShipShapes, linesOf, stagingShape } from './yardships.js';
 
 const STEEL = '#5b6266';
@@ -236,21 +237,22 @@ export function* shipyardSlices(group, obstacles) {
   yield 'building';
   portalFrame(solid, lit, obstacles);
   yield 'portal';
-  const doors = ['east', 'east', 'north'];
-  const random = createRandom(3391);
-  for (const [k, spot] of HARBOUR.workshops.entries()) {
-    yield* hall(parts, obstacles, {
-      ...clearOfRoads(spot),
-      eave: k === 1 ? 9 : 13,
-      door: doors[k],
-      wall: ['#8f9ca1', '#b9b6a8', '#8f9ca1'][k],
-      roof: ['#59646a', '#6b7276', '#59646a'][k],
+  // The workshops: the plate shop of two spans, and the fitting shop and the stores, each with its gates to the yard.
+  const shops = new PartsBuilder();
+  for (const [k, spot] of HARBOUR.workshops.entries())
+    yield* yardHall(shops, obstacles, spot, {
+      spans: k ? 1 : 2,
+      turned: k === 2,
       doors: ['#b7852f', '#4c6a7c', '#3f6688'][k],
-      casts,
-      random,
+      gates: [
+        [1, 2, 4],
+        [1, 2],
+        [2, 4],
+      ][k],
     });
-    yield 'workshops';
-  }
+  layYardGoods(shops, obstacles);
+  group.add(yield* shops.meshSlices());
+  yield 'workshops';
   group.add(yield* parts.meshSlices({ castShadow: false }));
   yield 'meshes';
   group.add(shadowOnly(yield* casts.geometrySlices()));

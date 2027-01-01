@@ -27,6 +27,9 @@ const named = name => {
   return found;
 };
 
+/** The corners of the creatures called `name`, where they are now. */
+const standing = name => named(name).children.at(-1).userData.asItStands();
+
 test('the ways of the rainforest are gentle, dry but for the ford, and clear, and its fence holds', () => {
   // But where the middle track fords the river, and where the loop is on its bridge, which are looked at below.
   const over = [bridge.from - 9, bridge.to + 1];
@@ -162,12 +165,19 @@ test('nothing hangs low over the ways: the rope bridge and the lianas are well o
   for (const name of ['rope-bridge', 'sloth', 'monkeys', 'jaguar', 'toucans']) {
     const place = named(name);
     place.updateMatrixWorld(true);
+    // Creatures are looked at as they stand.
+    const there = place.children.map(mesh => {
+      if (!mesh.userData.asItStands) return mesh;
+      const copy = new THREE.Mesh(mesh.userData.asItStands(), mesh.material);
+      copy.matrixWorld.copy(mesh.matrixWorld);
+      return copy;
+    });
     for (const way of [road, loop]) {
       for (const p of way.path.samples) {
         if (Math.hypot(p.x - place.position.x, p.z - place.position.z) > 30) continue;
         const ground = terrainHeight(p.x, p.z);
         ray.set(new THREE.Vector3(p.x, ground + 0.5, p.z), new THREE.Vector3(0, 1, 0));
-        for (const { distance } of ray.intersectObject(place, true))
+        for (const { distance } of ray.intersectObjects(there))
           assert.ok(distance > 8, `${name} hangs ${distance.toFixed(1)} m over ${way.id}`);
       }
     }
@@ -185,7 +195,7 @@ test('the court of the ruins can be driven into, about in, and out of by its gat
 
 test('those who live there move, and keep to their own place', () => {
   const cast = ['toucans', 'macaws', 'sloth', 'monkeys', 'jaguar', 'tapirs', 'frogs'];
-  const corners = name => named(name).children.at(-1).geometry.attributes.position.array.slice();
+  const corners = name => standing(name).attributes.position.array;
   const before = cast.map(corners);
   for (const [k, name] of cast.entries()) {
     const { position } = named(name);
@@ -205,8 +215,8 @@ test('those who live there move, and keep to their own place', () => {
       assert.ok(Math.hypot(after[i], after[i + 1], after[i + 2]) < reach + 0.5, `${name} have wandered off`);
   }
   // The tapirs stay on the bank, out of the water, and off the track.
-  const { position, children } = named('tapirs');
-  const spots = children.at(-1).geometry.attributes.position.array;
+  const { position } = named('tapirs');
+  const spots = standing('tapirs').attributes.position.array;
   for (let i = 0; i < spots.length; i += 90) {
     const [x, z] = [position.x + spots[i], position.z + spots[i + 2]];
     assert.ok(middle.path.nearest(x, z).distance > 6, 'a tapir stands on the track');

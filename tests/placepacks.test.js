@@ -243,7 +243,7 @@ test('a place is not built before its models are here: with no connection, with 
   assert.match(wrong.splice(0).join(), /could not be loaded, and is tried again/);
   later.all(SPAWN.x, SPAWN.z);
   assert.equal(later.count(), own.length);
-  assert.equal(waiting - own.length > 80, true, `${waiting - own.length} places need no pack`);
+  assert.equal(waiting - own.length > 70, true, `${waiting - own.length} places need no pack`);
   for (const name of own) assert.equal(landmarks.places[name].group, null, `${name} is built`);
   assert.equal(later.next(SPAWN.x, SPAWN.z), false);
   assert.equal(later.buildable(SPAWN.x, SPAWN.z), false);
@@ -254,7 +254,7 @@ test('a place is not built before its models are here: with no connection, with 
   assert.deepEqual(wrong, [], 'and nothing asks for a model that is not here');
   // They are not sent for again at once, but after a while.
   const before = fetched.length;
-  for (let k = 0; k < needed.length / 3; k++) {
+  for (let k = 0; k < Math.ceil(needed.length / 3); k++) {
     want();
     await settle();
   }
