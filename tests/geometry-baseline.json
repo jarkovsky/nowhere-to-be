@@ -1135,6 +1135,13 @@
     "flicker at 1616.8, 52.9, 608.4": "found when the checks first reached this place: not looked at yet",
     "flicker at 1616.8, 53.9, 617.1": "found when the checks first reached this place: not looked at yet"
   },
+  "landmark.islandtown": {
+    "gap-under at 1547.5, 51.1, 451.2": "The rowing boat laid up by the house lies on its keel and the turn of one bilge: the planking of its other side is clear of the grass.",
+    "one-sided at 1629.0, 53.4, 380.1": "The gable over the end wall of the fish factory's hall, a typed one as the harbour's are: its one face looks out, and its back is inside the closed hall under the roof, where nobody sees it.",
+    "one-sided at 1629.0, 53.4, 371.9": "The gable over the end wall of the fish factory's hall, a typed one as the harbour's are: its one face looks out, and its back is inside the closed hall under the roof, where nobody sees it.",
+    "one-sided at 1655.0, 53.4, 380.1": "The gable over the end wall of the fish factory's hall, a typed one as the harbour's are: its one face looks out, and its back is inside the closed hall under the roof, where nobody sees it.",
+    "one-sided at 1655.0, 53.4, 371.9": "The gable over the end wall of the fish factory's hall, a typed one as the harbour's are: its one face looks out, and its back is inside the closed hall under the roof, where nobody sees it."
+  },
   "landmark.signs": {
     "floating at -616.4, 67.4, -377.6": "found when the checks first reached this place: not looked at yet",
     "floating at -598.9, 67.4, -374.4": "found when the checks first reached this place: not looked at yet",

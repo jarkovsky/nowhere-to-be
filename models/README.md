@@ -29,6 +29,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `kit/village/`     | What the plastered houses of a village share: walls and a roof the game colours, each house in its own.                |
 | `kit/farmyard/`    | What the timber outbuildings of a farm share: log walls on a stone footing, boarded ends, grey shingles.               |
 | `kit/town/`        | What the houses round a small town's square share: hoods, mouldings, shop fronts, gables on the eaves, hipped roofs.   |
+| `kit/iron/`        | What the houses clad in corrugated iron share: the folds up their walls, roofs of sheets, white casings and corners.   |
 | `kit/peaks/`       | What the hills' buildings add: stone in courses, sheet roofs, snow, log walls; `far.py` tones a far shape after it.    |
 | `kit/coast/`       | What the fjord's and the Lofoten shore's add to it: shingles that turn corners, lapped and upright boards, crosses.    |
 | `kit/north/`       | What the northern animals share: the lynx's head, sitting or walking, and the swans, grown and young.                  |

@@ -2544,6 +2544,19 @@
         { "name": "tyre.e", "parent": null, "triangles": 144 }
       ]
     },
+    "gardenbush": {
+      "kind": "prop",
+      "source": "51f027eb79ff1da1",
+      "file": "61ac09316b5d16f0",
+      "blender": "5.2.1",
+      "bytes": 40712,
+      "triangles": 404,
+      "far": 0,
+      "nodes": [
+        { "name": "bush", "parent": null, "triangles": 264 },
+        { "name": "pot", "parent": null, "triangles": 140 }
+      ]
+    },
     "giraffe": {
       "kind": "beast",
       "source": "51731bc20a2381b4",
@@ -3281,6 +3294,23 @@
         { "name": "wheel.spare", "parent": null, "triangles": 632 }
       ]
     },
+    "ironhouse": {
+      "kind": "prop",
+      "source": "703ab50937341887",
+      "file": "5dde1c05f27429dc",
+      "blender": "5.2.1",
+      "bytes": 143324,
+      "triangles": 2964,
+      "far": 148,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 60 },
+        { "name": "far.roof", "parent": null, "triangles": 48 },
+        { "name": "far.walls", "parent": null, "triangles": 40 },
+        { "name": "house", "parent": null, "triangles": 1580 },
+        { "name": "roof", "parent": null, "triangles": 688 },
+        { "name": "walls", "parent": null, "triangles": 696 }
+      ]
+    },
     "ironlight": {
       "kind": "prop",
       "source": "0016b18a27006e7f",
@@ -3292,6 +3322,23 @@
       "nodes": [
         { "name": "far", "parent": null, "triangles": 326 },
         { "name": "light", "parent": null, "triangles": 1626 }
+      ]
+    },
+    "ironwing": {
+      "kind": "prop",
+      "source": "1e29a30dcc459bbe",
+      "file": "7de8bf70795328b2",
+      "blender": "5.2.1",
+      "bytes": 141088,
+      "triangles": 2836,
+      "far": 188,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 60 },
+        { "name": "far.roof", "parent": null, "triangles": 72 },
+        { "name": "far.walls", "parent": null, "triangles": 56 },
+        { "name": "house", "parent": null, "triangles": 1288 },
+        { "name": "roof", "parent": null, "triangles": 780 },
+        { "name": "walls", "parent": null, "triangles": 768 }
       ]
     },
     "islandferry": {
@@ -6122,6 +6169,20 @@
       "triangles": 568,
       "far": 0,
       "nodes": [{ "name": "body", "parent": null, "triangles": 568 }]
+    },
+    "streetlamp": {
+      "kind": "prop",
+      "source": "81b36aed6a399cb3",
+      "file": "6e9c4320637db6c7",
+      "blender": "5.2.1",
+      "bytes": 30336,
+      "triangles": 388,
+      "far": 98,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 98 },
+        { "name": "lamp", "parent": null, "triangles": 0 },
+        { "name": "post", "parent": null, "triangles": 388 }
+      ]
     },
     "summitchapel": {
       "kind": "landmark",

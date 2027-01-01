@@ -596,6 +596,7 @@ export const PLACES = [
   { id: 'harbour.ferry', name: 'Ferry quay', landmark: 'harbour', x: HARBOUR.ferry.x, z: HARBOUR.ferry.z, radius: 30 },
   { id: 'island', name: 'Island', landmark: 'island', x: ISLAND.x, z: ISLAND.z, radius: 300 },
   { id: 'island.quay', name: 'Island quay', landmark: 'island', x: ISLAND.quay.x - 20, z: ISLAND.quay.z, radius: 60 },
+  { id: 'island.town', name: 'Island town', landmark: 'islandtown', ...ISLAND.townStreet.at(40), radius: 75 },
   {
     id: 'island.skerry',
     name: 'Skerry and stacks',
