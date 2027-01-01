@@ -319,14 +319,15 @@ function drivePast(name, metres) {
  * thousands of triangles of the fullest view, and of what goes into the shadow maps in a frame, `shaded`, and in the worst one,
  * `atOnce`. `most` is a town seen for the first time by someone who was put down before it: one who drives there has had it
  * sent ahead, a little in each frame (see ahead.test.js). They are what the routes take now and a tenth more:
- * bring them down when something is made cheaper, and think twice before putting one up.
+ * bring them down when something is made cheaper, and think twice before putting one up. The textures with the
+ * joints of what moves are counted among what is sent and among the refills.
  */
 const LIMITS = {
-  valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 795, shaded: 46, atOnce: 162 },
-  forest: { sent: 7.9, most: 0.4, refills: 2960, calls: 122, triangles: 620, shaded: 48, atOnce: 169 },
-  gorge: { sent: 21.5, most: 3.5, refills: 4540, calls: 280, triangles: 1280, shaded: 71, atOnce: 185 },
-  newtown: { sent: 40.6, most: 5.5, refills: 9150, calls: 178, triangles: 1010, shaded: 146, atOnce: 340 },
-  winter: { sent: 46, most: 18, refills: 5210, calls: 297, triangles: 1230, shaded: 34, atOnce: 149 },
+  valley: { sent: 23.4, most: 4.2, refills: 3700, calls: 240, triangles: 825, shaded: 46, atOnce: 162 },
+  forest: { sent: 8.3, most: 0.4, refills: 3260, calls: 122, triangles: 620, shaded: 48, atOnce: 169 },
+  gorge: { sent: 20.3, most: 2.5, refills: 4540, calls: 280, triangles: 1280, shaded: 71, atOnce: 185 },
+  newtown: { sent: 17.3, most: 4.4, refills: 7230, calls: 178, triangles: 1000, shaded: 146, atOnce: 350 },
+  winter: { sent: 24.1, most: 18.6, refills: 3940, calls: 297, triangles: 1230, shaded: 35.6, atOnce: 161 },
 };
 
 test('what is sent and drawn along the way stays within its limits', () => {
