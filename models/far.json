@@ -16,6 +16,7 @@
   "haybarn": { "apart": 2.431, "outline": 1.695 },
   "hipcottage": { "apart": 4.103, "outline": 0.885 },
   "hoodoos": { "apart": 0.436, "outline": 0.218 },
+  "ironlight": { "apart": 0.28, "outline": 0.28 },
   "lampbar": { "apart": 0.141, "outline": 0.141 },
   "landingstage": { "apart": 0.886, "outline": 0.886 },
   "lathtower": { "apart": 3.098, "outline": 0.443 },
@@ -51,5 +52,6 @@
   "trollsign": { "apart": 0.146, "outline": 0.146 },
   "turfhouse": { "apart": 0.309, "outline": 0.247 },
   "waymark": { "apart": 0.176, "outline": 0.154 },
-  "wayshrine": { "apart": 0.801, "outline": 0.276 }
+  "wayshrine": { "apart": 0.801, "outline": 0.276 },
+  "whitechurch": { "apart": 0.354, "outline": 0.118 }
 }

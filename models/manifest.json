@@ -2569,6 +2569,20 @@
         { "name": "far", "parent": null, "triangles": 832 }
       ]
     },
+    "hjell": {
+      "kind": "prop",
+      "source": "05dd22c896f73660",
+      "file": "a4c68919eff0a848",
+      "blender": "5.2.1",
+      "bytes": 35096,
+      "triangles": 596,
+      "far": 92,
+      "nodes": [
+        { "name": "bay", "parent": null, "triangles": 512 },
+        { "name": "end", "parent": null, "triangles": 84 },
+        { "name": "far.bay", "parent": null, "triangles": 92 }
+      ]
+    },
     "hoodoos": {
       "kind": "prop",
       "source": "69396f6fe644ef63",
@@ -2791,6 +2805,19 @@
         { "name": "plate", "parent": null, "triangles": 100 },
         { "name": "radar", "parent": null, "triangles": 44 },
         { "name": "trim", "parent": null, "triangles": 3080 }
+      ]
+    },
+    "ironlight": {
+      "kind": "prop",
+      "source": "a17c8cece5c1a232",
+      "file": "4e5b475c45dcb6de",
+      "blender": "5.2.1",
+      "bytes": 95316,
+      "triangles": 1626,
+      "far": 326,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 326 },
+        { "name": "light", "parent": null, "triangles": 1626 }
       ]
     },
     "islandferry": {
@@ -5803,6 +5830,19 @@
         { "name": "body", "parent": null, "triangles": 96 },
         { "name": "wing.l", "parent": "body", "triangles": 32 },
         { "name": "wing.r", "parent": "body", "triangles": 32 }
+      ]
+    },
+    "whitechurch": {
+      "kind": "landmark",
+      "source": "a088a8687b3d0ff4",
+      "file": "d0b177622abea0bd",
+      "blender": "5.2.1",
+      "bytes": 269664,
+      "triangles": 5172,
+      "far": 546,
+      "nodes": [
+        { "name": "church", "parent": null, "triangles": 5172 },
+        { "name": "far", "parent": null, "triangles": 546 }
       ]
     },
     "whitestork": {

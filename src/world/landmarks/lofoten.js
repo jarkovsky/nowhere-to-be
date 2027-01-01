@@ -15,36 +15,15 @@ import { FISHING_BOAT, fishingBoat } from '../ships.js';
 import { snowOver } from '../snow.js';
 import { ferryQuay, stand } from './fjord.js';
 import { building } from './homes.js';
-import {
-  Faces,
-  WINDOWS,
-  addBattens,
-  addCornerBoards,
-  addDoor,
-  addFooting,
-  addGableRoof,
-  addWallLamp,
-  addWindow,
-  atticGeometry,
-  blockGeometry,
-  drumGeometry,
-  gabledHouse,
-  litAtNight,
-  toned,
-  wallsOf,
-} from './house.js';
+import { WINDOWS, addDoor, addWindow, drumGeometry, litAtNight } from './house.js';
 import { framer } from './frame.js';
 
 const WHITE = '#f1ede2';
 const GLASS = '#3f5559';
 const PLANK = '#8a6a49';
 const PILE = '#5d4a39';
-const TAR = '#403b38';
 const STONE = '#8e8f86';
 const FISH = '#eadfc6';
-
-/** How the slates are laid on the roofs: in few courses, for what shows of them under the snow. */
-const LAID = { courses: 4, pieces: 2, ridgeTiles: 4, gutter: '#a9a69c', tones: ['#848a95', '#8d939e', '#7b818c'] };
 
 /** A stockfish hung up by its tail, the point it hangs from at the origin and a metre long: split flat, narrow at the tail. */
 const STOCKFISH = new THREE.BoxGeometry(1, 1, 1).translate(0, -0.5, 0);
@@ -56,15 +35,6 @@ STOCKFISH.attributes.position.array.forEach((v, i, all) => {
 function hang(parts, place, long, shade) {
   parts.add(STOCKFISH, shade ? FISH : '#d8cbae', { ...place, sx: 0.15, sy: long, sz: 0.05 });
 }
-
-/** The gap in the battens for a window or a door `width` by `height` with its middle at (`along`, `y`) on the wall `side`. */
-const gapFor = (side, along, y, { width, height }) => [
-  side,
-  along - width / 2 - 0.14,
-  along + width / 2 + 0.14,
-  y - height / 2 - 0.16,
-  y + height / 2 + 0.14,
-];
 
 /**
  * The two cabins, each traced from one that stands (see models/<its name>.py), in the cabin's own frame: x to the
@@ -132,178 +102,17 @@ const house = (parts, obstacles, spot, mirrored) =>
   });
 
 /**
- * A spire on a square tower, its foot at the origin: slates that flare out over the tower at `reach` from its middle, turn into eight
- * sides, and run up to a point `height` above.
+ * The white wooden church (see models/whitechurch.py): its tower and its door to the quay, its chancel to the
+ * mountains. Each part of it that is another width is solid by itself, and so are the steps up to the door.
  */
-function spireGeometry(reach, height) {
-  const faces = new Faces();
-  // Each ring is a square with its corners cut off by `cut` of its side: hardly at all at the foot, to a regular eight sides above.
-  const ring = (half, cut, y) => {
-    const inner = half * (1 - cut);
-    return [
-      [-inner, y, half],
-      [inner, y, half],
-      [half, y, inner],
-      [half, y, -inner],
-      [inner, y, -half],
-      [-inner, y, -half],
-      [-half, y, -inner],
-      [-half, y, inner],
-    ];
-  };
-  const rings = [
-    [reach, 0.03, 0],
-    [reach - 0.05, 0.03, 0.14],
-    [reach * 0.74, 0.3, 0.62],
-    [reach * 0.55, 0.586, 1.35],
-    [reach * 0.3, 0.586, height * 0.6],
-    [0.05, 0.586, height],
-  ].map(args => ring(...args));
-  for (let k = 0; k + 1 < rings.length; k++)
-    for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8;
-      const [a, b] = [rings[k], rings[k + 1]];
-      faces.face([a[i], a[j], b[j], b[i]], [a[i][0] + a[j][0], 0.3, a[i][2] + a[j][2]], i % 2 ? TAR : toned(TAR, 1.18));
-    }
-  faces.face(rings[0], [0, -1, 0], toned(TAR, 0.7)).face(rings.at(-1), [0, 1, 0], TAR);
-  return faces.geometry();
-}
-
-/** A white wooden church with a dark roof, a tower over its door with a spire, and a porch before it. */
-function* church(parts, obstacles, spot) {
-  const frame = framer(spot);
-  const { at, local, ground } = frame;
-  const { rotation } = spot;
-  const [width, depth, eave, ridge] = [6.4, 8.2, 4.4, 8];
-  // The nave, which ends inside the tower.
-  const nave = { z: -0.9, width, depth };
-  const drop = ground(0, 0) - Math.min(ground(-3.5, -5.5), ground(3.5, 5.5), ground(-3.5, 5.5), ground(3.5, -5.5));
-  addFooting(parts, frame, { ...nave, height: 0.35, out: 0.25, sink: 0.35 + drop, color: STONE });
-  gabledHouse(parts, frame, {
-    ...nave,
-    base: 0.3,
-    eave,
-    ridge,
-    overhang: 0.4,
-    walls: WHITE,
-    roof: TAR,
-    trim: WHITE,
-    tiles: { ...LAID, courses: 6, pieces: 3 },
-  });
-  const on = wallsOf(frame, nave);
-  const batten = toned(WHITE, 0.88);
-  const tall = {
-    width: 0.8,
-    height: 1.75,
-    style: { ...WINDOWS.town, frame: '#e4dfd0', border: 0.13, sill: WHITE },
-    lit: true,
-  };
-  const rows = [-2.9, -0.7, 1.5];
-  // The battens on the front wall lie behind the tower.
-  addBattens(parts, on, {
-    width,
-    depth,
-    base: 0.4,
-    eave,
-    ridge,
-    color: batten,
-    pitch: 0.5,
-    gaps: [
-      ...rows.flatMap(along => [gapFor('right', -along, 2.75, tall), gapFor('left', along, 2.75, tall)]),
-      gapFor('back', 0, 5.2, { width: 0.8, height: 0.8 }),
-      ['front', -1.75, 1.75, 0, 9],
-    ],
-  });
-  addCornerBoards(parts, frame, { ...nave, base: 0.36, top: eave, color: '#ddd8c9', size: 0.24 });
-  for (const along of rows) {
-    addWindow(parts, on.right(-along, 2.75), tall);
-    yield 'lofoten';
-    addWindow(parts, on.left(along, 2.75), tall);
-    // A little gabled board over each.
-    for (const [side, way] of [
-      ['right', -1],
-      ['left', 1],
-    ])
-      for (const slant of [-1, 1])
-        parts.box(0.66, 0.09, 0.14, WHITE, { ...on[side](way * along + slant * 0.27, 3.9), rz: -slant * 0.45 });
-  }
-  addWindow(parts, on.back(0, 5.2), { ...tall, width: 0.8, height: 0.8, style: { ...tall.style, bars: [1, 1] } });
-
-  // The tower stands over the end with the door, a little narrower in its upper part, with a cornice under each.
-  const tower = { z: 3.8, width: 3.4, depth: 3.4 };
-  const [low, high] = [7.1, 10.2];
-  const upper = { z: tower.z, width: 3, depth: 3 };
-  parts.add(blockGeometry(tower.width, tower.depth, -0.2 - drop, low, { under: 0.8 }), WHITE, at(0, 0, tower.z));
-  parts.add(
-    blockGeometry(upper.width, upper.depth, low, high, { ground: false, under: 0.8 }),
-    WHITE,
-    at(0, 0, tower.z),
-  );
-  parts.box(3.75, 0.2, 3.75, '#ddd8c9', at(0, low + 0.04, tower.z));
-  parts.box(3.4, 0.24, 3.4, '#ddd8c9', at(0, high - 0.1, tower.z));
-  const faces = wallsOf(frame, tower);
-  const above = wallsOf(frame, upper);
-  addCornerBoards(parts, frame, { ...tower, base: 0, top: low - 0.05, color: '#ddd8c9', size: 0.24 });
-  addCornerBoards(parts, frame, { ...upper, base: low + 0.13, top: high - 0.2, color: '#ddd8c9', size: 0.22 });
-  const lines = (sides, half, from, to, open) => {
-    for (const side of sides)
-      for (let u = -half; u <= half + 0.01; u += 0.5)
-        if (Math.abs(u) > open) {
-          const place = side(u, (from + to) / 2);
-          parts.box(0.07, to - from, 0.06, batten, place);
-        }
-  };
-  lines([faces.front], 1.25, 3.9, low - 0.06, 0.6);
-  lines([faces.left, faces.right], 1.25, 0.4, low - 0.06, -1);
-  lines([above.front, above.back, above.left, above.right], 1, low + 0.14, high - 0.22, 0.6);
-  addWindow(parts, faces.front(0, 5.3), { ...tall, height: 1.3 });
-  // The openings of the bells, with louvres in them.
-  for (const side of ['front', 'back', 'left', 'right']) {
-    const open = above[side];
-    parts.box(1.1, 1.6, 0.1, '#ddd8c9', open(0, 8.65));
-    parts.box(0.82, 1.32, 0.12, '#39454a', open(0, 8.65));
-    for (let k = 0; k < 4; k++) parts.box(0.8, 0.05, 0.2, '#8b9190', { ...open(0, 8.17 + k * 0.32), rx: 0.6 });
-  }
-  parts.add(spireGeometry(1.95, 6.2), null, at(0, high, tower.z));
-  const tip = high + 6.1;
-  parts.add(new THREE.OctahedronGeometry(0.16), '#c9a94e', at(0, tip + 0.1, tower.z));
-  parts.box(0.09, 1.3, 0.09, '#c9a94e', at(0, tip + 0.75, tower.z));
-  parts.box(0.6, 0.09, 0.09, '#c9a94e', at(0, tip + 0.98, tower.z));
-
-  // The porch: a small gabled room before the tower with the doors in it, up two steps.
-  const front = tower.z + tower.depth / 2;
-  const porch = { z: front + 0.55, width: 2.5, depth: 1.3 };
-  parts.add(blockGeometry(porch.width, porch.depth, -0.2 - drop, 2.9), WHITE, at(0, 0, porch.z));
-  gabledPorch(parts, at(0, 0, porch.z), porch);
-  const doors = wallsOf(frame, porch);
-  addCornerBoards(parts, frame, { ...porch, base: 0.1, top: 2.85, color: '#ddd8c9', size: 0.2 });
-  addDoor(parts, doors.front(0, 0.3), {
-    width: 1.4,
-    height: 2.2,
-    color: '#7d2a20',
-    frame: '#e4dfd0',
-    step: STONE,
-    rise: 0.3,
-  });
-  parts.box(0.04, 2.15, 0.05, '#5c1f18', doors.front(0, 1.4));
-  for (const side of [-1, 1]) addWallLamp(parts, doors.front(side * 1.02, 2.35));
-  obstacles.push({ ...local(0, nave.z), halfX: 3.6, halfZ: depth / 2 + 0.4, rotation, radius: 0 });
-  obstacles.push({ ...local(0, 5), halfX: 1.9, halfZ: 1.95, rotation, radius: 0 });
-}
-
-/** The attic and the roof of the church's porch, `width` by `depth` round `place`. */
-function gabledPorch(parts, place, { width, depth }) {
-  parts.add(atticGeometry(width, depth, 2.88, 4.1), WHITE, place);
-  addGableRoof(parts, place, {
-    width,
-    depth,
-    eave: 2.88,
-    ridge: 4.1,
-    overhang: 0.22,
-    thickness: 0.12,
-    roof: TAR,
-    trim: WHITE,
-  });
+function church(parts, obstacles, spot) {
+  const { at, local, rotation } = framer(spot);
+  building('whitechurch')?.add(parts, at(0, 0, 0));
+  const solid = (z, halfX, halfZ, tall) =>
+    obstacles.push({ ...local(0, z), halfX, halfZ, rotation, radius: 0, ...(tall && { tall }) });
+  solid(1.4, 4.15, 5.9, 6);
+  solid(-6.4, 3.1, 2.1, 5);
+  solid(7.9, 1.05, 0.7);
 }
 
 /**
@@ -498,7 +307,7 @@ export function* lofotenSlices(scene, obstacles) {
     yield 'houses';
   }
   yield 'lofoten';
-  yield* church(parts, obstacles, LOFOTEN.church);
+  church(parts, obstacles, LOFOTEN.church);
   yield 'lofoten';
   for (const spot of LOFOTEN.racks) {
     rack(parts, obstacles, spot);
