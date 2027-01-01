@@ -621,10 +621,13 @@ test("a model's shapes outlive whatever draws them", () => {
     ['normal', 0.005],
     ['color', 1e-5],
   ]) {
-    const short = block.geometry.attributes[name];
+    const { attributes, index } = block.geometry;
+    const short = attributes[name];
     assert.ok(short.data.array.byteLength <= before[name].array.byteLength * 0.7, name);
-    for (let i = 0; i < short.count; i++) {
-      for (const at of ['getX', 'getY', 'getZ']) assert.ok(Math.abs(short[at](i) - before[name][at](i)) < off, name);
+    // Corners that are the same are kept once.
+    for (let i = 0; i < index.count; i++) {
+      const k = index.getX(i);
+      for (const at of ['getX', 'getY', 'getZ']) assert.ok(Math.abs(short[at](k) - before[name][at](i)) < off, name);
     }
   }
   // And a builder can still be given the shape afterwards.

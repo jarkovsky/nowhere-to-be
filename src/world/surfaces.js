@@ -337,6 +337,8 @@ export function createSurfaces(scene, sound, { cropAt = () => false, groundAt = 
   const MUD_SPREAD = 0.2;
   const muds = SURFACES.filter(p => p.id === 'mud').map((patch, i) => {
     const { geometry, wet } = mudGeometry(patch, i * 5, 1 + MUD_SPREAD);
+    // Its corners move as it gets wetter (see letGoOfShades in build.js).
+    geometry.userData.moves = true;
     const mud = new THREE.Mesh(geometry, mudMaterial);
     mud.receiveShadow = true;
     scene.add(mud);

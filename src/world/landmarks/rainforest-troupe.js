@@ -1,29 +1,15 @@
 // Creatures that are made of pieces turning on each other, a place's worth of them in one mesh and one draw
-// call: as createPosedMesh does for trains, but with normals that turn with the pieces, for the round shapes of
-// models made in Blender, and with no more sent to the graphics card in a frame than has moved.
+// call, for the round shapes of models made in Blender. All that is sent when they move is where each piece
+// is (see ../joints.js).
 import * as THREE from 'three';
 import { smoothColorMaterial } from '../build.js';
 import { gathered } from '../corners.js';
+import { createJoints } from '../joints.js';
 import { model } from '../models.js';
-import { moveVertices } from '../posed.js';
 
 const world = new THREE.Matrix4();
 const turned = new THREE.Quaternion();
 const point = new THREE.Vector3();
-
-/** Turns the normals `from` to `to` of `base` by the matrix whose elements are `m`, into `out`: near enough for pieces stretched a little. */
-function turnNormals(base, out, from, to, m) {
-  for (let k = from * 3; k < to * 3; k += 3) {
-    const [x, y, z] = [base[k], base[k + 1], base[k + 2]];
-    const nx = m[0] * x + m[4] * y + m[8] * z;
-    const ny = m[1] * x + m[5] * y + m[9] * z;
-    const nz = m[2] * x + m[6] * y + m[10] * z;
-    const long = Math.hypot(nx, ny, nz) || 1;
-    out[k] = nx / long;
-    out[k + 1] = ny / long;
-    out[k + 2] = nz / long;
-  }
-}
 
 /** What of `geometry` a creature is drawn with, each corner kept once, however many triangles meet in it. */
 function drawnOf(geometry) {
@@ -41,8 +27,16 @@ function drawnOf(geometry) {
 export function createTroupe(group, middle) {
   group.position.set(middle.x, middle.y, middle.z);
   const pieces = [];
-  let [position, normal] = [];
-  let [base, facing] = [];
+  let joints = null;
+  /** Puts every piece where it has been told to be, those it hangs on first. */
+  function turn() {
+    for (const piece of pieces) {
+      world.compose(piece.at, turned.setFromEuler(piece.turn), piece.size);
+      if (piece.parent) piece.world.multiplyMatrices(piece.parent.world, world);
+      else piece.world.copy(world);
+      if (piece.joint >= 0) joints.put(piece.joint, piece.world);
+    }
+  }
   return {
     add(parent, at, geometry = null) {
       const piece = {
@@ -51,10 +45,8 @@ export function createTroupe(group, middle) {
         turn: new THREE.Euler(0, 0, 0, 'YXZ'),
         size: new THREE.Vector3(1, 1, 1),
         world: new THREE.Matrix4(),
-        held: new Float64Array(16),
         geometry: geometry && !geometry.index ? drawnOf(geometry) : geometry,
-        first: 0,
-        last: 0,
+        joint: -1,
       };
       pieces.push(piece);
       return piece;
@@ -63,54 +55,33 @@ export function createTroupe(group, middle) {
       shapes.clear();
       let [corners, index] = [0, []];
       const drawn = pieces.filter(piece => piece.geometry);
-      for (const piece of drawn) {
-        piece.first = corners;
-        for (const k of piece.geometry.index.array) index.push(k + corners);
-        corners += piece.geometry.attributes.position.count;
-        piece.last = corners;
-      }
-      const all = name => {
-        const values = new Float32Array(corners * 3);
-        for (const piece of drawn) values.set(piece.geometry.attributes[name].array, piece.first * 3);
-        return values;
-      };
-      [base, facing] = [all('position'), all('normal')];
+      const firsts = drawn.map(({ geometry }) => {
+        const first = corners;
+        for (const k of geometry.index.array) index.push(k + first);
+        corners += geometry.attributes.position.count;
+        return first;
+      });
       const geometry = new THREE.BufferGeometry();
-      position = new THREE.BufferAttribute(base.slice(), 3).setUsage(THREE.DynamicDrawUsage);
-      normal = new THREE.BufferAttribute(facing.slice(), 3).setUsage(THREE.DynamicDrawUsage);
-      geometry.setAttribute('position', position);
-      geometry.setAttribute('normal', normal);
-      geometry.setAttribute('color', new THREE.BufferAttribute(all('color'), 3));
+      for (const name of ['position', 'normal', 'color']) {
+        const values = new Float32Array(corners * 3);
+        drawn.forEach((piece, k) => values.set(piece.geometry.attributes[name].array, firsts[k] * 3));
+        geometry.setAttribute(name, new THREE.BufferAttribute(values, 3));
+      }
+      const joint = new Float32Array(corners);
+      drawn.forEach((piece, k) => joint.fill((piece.joint = k), firsts[k]));
+      geometry.setAttribute('joint', new THREE.BufferAttribute(joint, 1));
       geometry.setIndex(index);
       geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach);
       for (const piece of drawn) piece.geometry = null;
-      const mesh = new THREE.Mesh(geometry, smoothColorMaterial);
+      joints = createJoints(geometry, drawn.length, smoothColorMaterial, turn);
+      const { mesh } = joints;
       mesh.castShadow = true;
       this.pose();
       group.add(mesh);
       return mesh;
     },
-    pose() {
-      let [from, to] = [Infinity, -1];
-      for (const piece of pieces) {
-        world.compose(piece.at, turned.setFromEuler(piece.turn), piece.size);
-        if (piece.parent) piece.world.multiplyMatrices(piece.parent.world, world);
-        else piece.world.copy(world);
-        const { elements } = piece.world;
-        if (piece.last === piece.first || elements.every((value, k) => value === piece.held[k])) continue;
-        piece.held.set(elements);
-        moveVertices(base, position.array, piece.first, piece.last, elements);
-        turnNormals(facing, normal.array, piece.first, piece.last, elements);
-        from = Math.min(from, piece.first);
-        to = Math.max(to, piece.last);
-      }
-      if (to < 0) return;
-      for (const attribute of [position, normal]) {
-        attribute.clearUpdateRanges();
-        attribute.addUpdateRange(from * 3, (to - from) * 3);
-        attribute.needsUpdate = true;
-      }
-    },
+    // A place may put its creatures where they are before the mesh is made.
+    pose: () => joints?.flush(),
   };
 }
 

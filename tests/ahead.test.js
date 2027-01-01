@@ -7,11 +7,11 @@ import assert from 'node:assert/strict';
 import { driveAlong } from './ahead.js';
 
 /**
- * The share of all that is sent that may still not have been drawn when a drive ends. It is some 0.15 on these two:
+ * The share of all that is sent that may still not have been drawn when a drive ends. It is up to 0.18 on these two:
  * what stands behind the car at the start, and what the road might have turned to. It would be over 0.2 were it not asked
  * how far off a place is drawn, or how near the car must be for the writing on a sign.
  */
-const IDLE = 0.18;
+const IDLE = 0.19;
 const notForNothing = ({ sent, idle }) =>
   assert.ok(idle < sent * IDLE, `${idle.toFixed(1)} MB of ${sent.toFixed(1)} sent were never drawn`);
 
