@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start
 from kit.far import far_node, seen_as
-from kit.house import PANES, House, Place
+from kit.house import DARK, PANES, House, Place
 from kit.lakeland import along_sheer, hull
 from kit.works.base import bake_shade
 from mathutils import Vector
@@ -52,10 +52,10 @@ def level(z0, z1, aft, fore, y0, y1, cut=0.12):
 
 house.loft([level(-0.34, 1.52, 0.77, 0.5, 0.72, 0.84), level(-0.34, 1.3, 0.7, 0.45, 1.27, 1.16), level(-0.3, 1.18, 0.6, 0.36, 1.33, 1.21)], WHITE, 25)
 house.loft([[Vector((x * s, y + 0.035 * (0.45 - z), z)) for x, z in ((-0.33, 0.02), (0.33, 0.02), (0.28, 0.72), (-0.28, 0.72))] for s, y in ((1.0, 1.25), (0.97, 1.36), (0.88, 1.385))], DECK)
-# The doorway into it from the well, and the windows.
+# The doorway into it from the well, and the windows. One on each side lights up: two so close run into one glare.
 house.box((-0.26, 0.34, -0.37), (0.26, 1.2, -0.3), '#3a4247')
 for side in (-1, 1):
-    for z, glass in ((0.02, PANES[1]), (0.86, PANES[3])):
+    for z, glass in ((0.02, PANES[1]), (0.86, DARK)):
         t = (z + 0.34) / 1.7
         low, high = (0.77 - 0.24 * t), (0.7 - 0.22 * t)
         up = Vector((side * (high - low), 0.42, 0)).normalized()
