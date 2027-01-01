@@ -410,20 +410,13 @@ test('the swatch reads as it was made: its nodes, their places, its colours and 
  */
 const ROUGH_FAR = [
   'boatshed',
-  'cablebridge',
   'cottageyard',
-  'emergencyhut',
   'ferryquay',
   'hipcottage',
   'landingstage',
   'logcottage',
   'ringwall',
   'roundtower',
-  'silverplane',
-  'stonewall',
-  'trolls/one',
-  'turfhut',
-  'winchpost',
 ];
 
 test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks: the whole of it, or each piece of a kit', async () => {

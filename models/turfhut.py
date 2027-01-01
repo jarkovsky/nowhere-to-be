@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
 
 from kit import add_point, export, start
+from kit.far import far_node, seen_as
 from kit.house import PANES, TO_MODEL, House, Opening, Place, chance, rect, toned, window
 from kit.wayside import rock
 from kit.works.base import bake_shade
@@ -147,10 +148,11 @@ for k in range(7):
     tuft((PORCH_X - 0.15, 2.3 + 0.7 * (1 - abs(k - 3) / 3), PORCH_Z + (k - 3) * 0.29), (0.8, 0.5, (k - 3) * 0.12), 0.24, TURF[k % 5])
 
 # Stones along the foot of the walls.
-for k, (x, z, size) in enumerate((
+STONES = (
     (-3.35, 3.1, 0.42), (-3.5, 2.2, 0.34), (-3.52, 1.1, 0.4), (-3.55, -0.2, 0.36), (-3.5, -1.5, 0.42), (3.4, 3.0, 0.4), (3.52, 2.0, 0.36), (3.5, 1.1, 0.3),
     (3.6, -2.95, 0.42), (3.2, -3.7, 0.36), (-2.5, 3.55, 0.36), (2.55, 3.6, 0.34), (4.1, 0.85, 0.34), (4.2, -2.6, 0.36),
-)):
+)
+for k, (x, z, size) in enumerate(STONES):
     rock(house, (x, 0.05, z), (size, size * 0.7, size * 0.9), LAVA[k % 3], k, sides=6)
 
 # The chimney.
@@ -161,17 +163,19 @@ add_point('smoke', TO_MODEL @ Vector((0, 5.62, -1.1)))
 add_point('door', TO_MODEL @ Vector((PORCH_X + 1.0, 0, PORCH_Z)))
 bake_shade([body], reach=1.1, darkest=0.55)
 
-# From far away: the mound and the porch in fewer pieces, the two red gables and the light in the windows.
+# From far away: the mound and the porch in fewer pieces, the two red gables, the door and the stones.
 simple = House()
-turf(simple, [[ring[i] for i in (0, 2, 4, 7, 10, 12, 14)] for ring in (hill[0], hill[3], hill[7], hill[9], hill[10])], 1.7)
-turf(simple, [[ring[i] for i in (0, 2, 5, 8, 10)] for ring in (arm[0], arm[3])], 4.3)
-for place, half, eave, ridge, edge in ((front, HALF, EAVE, RIDGE, 0.3), (side, PORCH_HALF, PORCH_EAVE, PORCH_RIDGE, 0.2)):
-    simple.plate(place, [(-half, 0), (half, 0), (half, eave), (0, ridge), (-half, eave)], -0.2, 0.0, RED)
+turf(simple, [[ring[i] for i in (0, 1, 2, 4, 7, 10, 12, 13, 14)] for ring in (hill[0], hill[3], hill[7], hill[9], hill[10])], 1.7)
+turf(simple, [[ring[i] for i in (0, 1, 2, 5, 8, 9, 10)] for ring in (arm[0], arm[3])], 4.3)
+leaf = Opening(rect(-0.44, 0.14, 0.44, 1.92), [(0, 0, DOOR)], DOOR)
+for place, half, eave, ridge, edge, holes in ((front, HALF, EAVE, RIDGE, 0.3, []), (side, PORCH_HALF, PORCH_EAVE, PORCH_RIDGE, 0.2, [leaf])):
+    simple.slab_wall(place, [(0.0, -half, half), (eave, -half, half), (ridge, 0, 0)], holes, RED, 0.2)
     for s in (-1, 1):
         simple.beam(place(s * (half + edge), eave - edge, 0.05 + 0.02 * s), place(0, ridge, 0.05 + 0.02 * s), edge, edge, WHITE, up=place(s * (ridge - eave), half, 0) - place(0, 0, 0))
-simple.box((-0.6, 1.0, -0.05), (0.6, 2.26, 0.04), WHITE, front)
-simple.box((-0.44, 1.12, -0.05), (0.44, 2.14, 0.06), PANES[0], front)
-simple.box((-0.42, 0.1, -0.05), (0.42, 1.92, 0.03), DOOR, side)
 simple.box((-0.28, 3.6, -1.38), (0.28, 5.6, -0.82), RED)
-bake_shade([simple.node('far')], reach=1.1, darkest=0.55)
-export('prop', __file__)
+simple.box((-HALF - 0.05, -0.1, FRONT - 0.3), (HALF + 0.05, 0.26, FRONT + 0.07), LAVA[1])
+simple.box((-0.6, -0.1, 0.0), (0.6, 0.12, 0.62), LAVA[1], side)
+for k, (x, z, size) in enumerate(STONES):
+    simple.lathe((x, 0.05, z), [(size, -0.42 * size), (size * 0.75, 0.58 * size)], LAVA[k % 3], 5, phase=k)
+seen_as([far_node(simple, 'far')], [body])
+export('landmark', __file__)

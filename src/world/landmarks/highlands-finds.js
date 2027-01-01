@@ -61,14 +61,12 @@ function setDown(group, parts, [lx, lz], { ry = 0, y = null, far = null, apart =
 function forget(name) {
   for (const { shape } of model(name).nodes.values()) if (shape) shape.base = null;
 }
-/** A whole building model, and its plain shape. */
+/** A whole building model, which brings its own far shape with it. */
 function whole(name, from) {
   const near = new PartsBuilder();
   from.add(near);
-  const plain = new PartsBuilder();
-  from.add(plain, {}, ['far']);
   forget(name);
-  return { near, plain };
+  return near;
 }
 /** The shape `name` of a building model and its plain one, about their own origins, for a scatter. */
 function nearAndFar(from, name) {
@@ -169,8 +167,8 @@ export function buildCairns(group, obstacles) {
 export function buildShelter(group, obstacles) {
   const shelter = building('emergencyhut');
   if (!shelter) return {};
-  const { near, plain } = whole('emergencyhut', shelter);
-  const hut = setDown(group, near, [97, 373], { ry: facing(-0.86, -0.5), far: plain, sunk: 0.1 });
+  const near = whole('emergencyhut', shelter);
+  const hut = setDown(group, near, [97, 373], { ry: facing(-0.86, -0.5), sunk: 0.1 });
   obstacles.push(round(hut, -0.9, 0, 2.3), round(hut, 0.9, 0, 2.3), round(hut, 0, 2.6, 0.8));
   const smoke = createSmoke(group, hut.at(...turned(shelter, 'smoke')), { count: 5, rise: 6, size: 0.4 });
   const lamp = hut.at(...turned(shelter, 'lamp'));
@@ -221,7 +219,7 @@ export function plantWinchPosts({ land, scatter, obstacles }) {
   const items = land.anchors.map(({ x, z }, k) => ({
     matrix: new THREE.Matrix4().makeRotationY(k * 1.9).setPosition(x, terrainHeight(x, z), z),
   }));
-  scatter.add({ ...nearAndFar(post, 'post'), near: 60, range: 320, shadows: true, items });
+  scatter.add({ ...nearAndFar(post, 'post'), near: 175, range: 320, shadows: true, items });
   obstacles.push(...land.anchors.map(anchor => ({ ...anchor, radius: 0.62 })));
 }
 
@@ -249,8 +247,8 @@ export function buildTrolls(group, obstacles) {
 export function buildPlane(group, obstacles) {
   const plane = building('silverplane');
   if (!plane) return {};
-  const { near, plain } = whole('silverplane', plane);
-  const lies = setDown(group, near, [-70, 130], { ry: facing(0.82, 0.57), far: plain, apart: 170 });
+  const near = whole('silverplane', plane);
+  const lies = setDown(group, near, [-70, 130], { ry: facing(0.82, 0.57) });
   for (let k = 0; k < 7; k++) obstacles.push(round(lies, 0, 6.4 - k * 2.1, 1.35));
   for (const side of [-1, 1])
     for (const [x, z] of [
@@ -289,7 +287,7 @@ export function buildFootbridge(group, obstacles) {
   far.castShadow = false;
   hung.position.set(still.x, y, still.z);
   hung.rotation.y = ry;
-  const lod = new THREE.LOD().addLevel(span, 0).addLevel(far, 120);
+  const lod = new THREE.LOD().addLevel(span, 0).addLevel(far, 290);
   const hinge = bridge.hinge('span');
   span.position.copy(hinge);
   hung.add(lod);
@@ -322,9 +320,9 @@ export function foldPieces(obstacles) {
 export function* buildTurfhut(group, obstacles) {
   const home = building('turfhut');
   if (!home) return {};
-  const { near, plain } = whole('turfhut', home);
+  const near = whole('turfhut', home);
   // Its door is at its side, and looks to the track.
-  const hut = setDown(group, near, [-331, 118], { ry: facing(0.1, 1), far: plain, apart: 160, sunk: 0.15 });
+  const hut = setDown(group, near, [-331, 118], { ry: facing(0.1, 1), sunk: 0.15 });
   obstacles.push(round(hut, -1.8, 0.2, 2.6), round(hut, 1.9, 0.2, 2.6), round(hut, 0, 0, 2.8));
   yield 'hut';
   const pool = place([-319.5, 124]);
@@ -458,9 +456,9 @@ export function buildTruck(group, obstacles) {
 export function buildHighHut(group) {
   const shelter = building('emergencyhut');
   if (!shelter) return;
-  const { near, plain } = whole('emergencyhut', shelter);
+  const near = whole('emergencyhut', shelter);
   // Its gable looks down over the plain.
-  const hut = setDown(group, near, [-440, 251], { ry: facing(0.93, -0.36), far: plain, apart: 150, sunk: 0.1 });
+  const hut = setDown(group, near, [-440, 251], { ry: facing(0.93, -0.36), sunk: 0.1 });
   const pane = hut.at(0, 2.65, 2.2);
   group.add(glowPoints([{ at: pane.toArray(), size: 11, facing: [0.93, 0, -0.36] }], LAMPS));
 }

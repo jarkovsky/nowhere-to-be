@@ -117,7 +117,7 @@ export function* layWalls(scatter, items) {
   const range = 420;
   const ends = items.filter(item => item.shape === END).map(item => ({ ...item, shape: 0 }));
   for (const [names, far, some] of [
-    [PIECES, shape('far'), items.filter(item => item.shape !== END)],
+    [PIECES, shape('far.one'), items.filter(item => item.shape !== END)],
     [['end'], shape('far.end'), ends],
   ]) {
     // What casts the shadow lies a little inside the stones, so that it throws none on them.
