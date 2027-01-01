@@ -1297,16 +1297,16 @@ function buildFarmstead(scene, parts, obstacles) {
   const frame = framer(FARMSTEAD);
   const { rotation } = frame;
 
-  // The log cottage of the lakeland's hamlet (models/logcottage.py), with its bench and the firewood behind it.
+  // The log cottage of the lakeland's hamlet (models/logcottage.py), with its steps, its bench and the firewood behind it.
   const cottage = within(frame, -5.6, -2.4);
   const home = building('logcottage');
-  home?.add(parts, cottage.at(0, 0, 0), ['body', 'roof', 'door', 'shutters', 'steps', 'bench'], false, {
+  home?.add(parts, cottage.at(0, 0, 0), ['body', 'roof', 'door', 'shutters'], false, {
     roof: '#6b625a',
     door: '#4f5e52',
     shutters: '#4f5e52',
   });
   // What is built on to it is a model of its own, made in the cottage's frame.
-  building('cottageyard')?.add(parts, cottage.at(0, 0, 0), ['woodpile'], false, {});
+  building('cottageyard')?.add(parts, cottage.at(0, 0, 0), ['steps', 'bench', 'woodpile'], false, {});
   if (home) {
     for (const [x, z, halfX, halfZ] of [
       [0, 0, 5.45, 3.7],
