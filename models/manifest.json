@@ -1890,7 +1890,7 @@
     },
     "firetower": {
       "kind": "landmark",
-      "source": "3f671a9433e4ad86",
+      "source": "e12442c64fcf3995",
       "file": "0c010564d18b4788",
       "blender": "5.2.1",
       "bytes": 137952,
@@ -3333,10 +3333,10 @@
     },
     "lathtower": {
       "kind": "landmark",
-      "source": "55b9d8391e397e54",
-      "file": "4ab0207c025b6677",
+      "source": "ddb9137f689ddca3",
+      "file": "19a1554c712f2fa9",
       "blender": "5.2.1",
-      "bytes": 96116,
+      "bytes": 96044,
       "triangles": 2700,
       "far": 64,
       "nodes": [
@@ -3382,6 +3382,50 @@
         { "name": "tail", "parent": "body", "triangles": 0 },
         { "name": "tail.tip", "parent": "tail", "triangles": 0 },
         { "name": "far", "parent": null, "triangles": 608 }
+      ]
+    },
+    "liftchair": {
+      "kind": "prop",
+      "source": "7368bd142d4f7f8d",
+      "file": "9f4223ad17023f62",
+      "blender": "5.2.1",
+      "bytes": 32156,
+      "triangles": 632,
+      "far": 0,
+      "nodes": [
+        { "name": "chair", "parent": null, "triangles": 176 },
+        { "name": "wheel", "parent": null, "triangles": 456 }
+      ]
+    },
+    "liftpylon": {
+      "kind": "landmark",
+      "source": "b7fd27e909244949",
+      "file": "1ee56653b45f4a95",
+      "blender": "5.2.1",
+      "bytes": 40652,
+      "triangles": 740,
+      "far": 196,
+      "nodes": [
+        { "name": "far.pylon", "parent": null, "triangles": 196 },
+        { "name": "foot", "parent": null, "triangles": 48 },
+        { "name": "pylon", "parent": null, "triangles": 692 }
+      ]
+    },
+    "liftstation": {
+      "kind": "landmark",
+      "source": "1f2b25f1a97cb54c",
+      "file": "5acfecb67b79d899",
+      "blender": "5.2.1",
+      "bytes": 90056,
+      "triangles": 1390,
+      "far": 282,
+      "nodes": [
+        { "name": "deck", "parent": null, "triangles": 296 },
+        { "name": "far.shed", "parent": null, "triangles": 68 },
+        { "name": "far.station", "parent": null, "triangles": 214 },
+        { "name": "ramp", "parent": null, "triangles": 66 },
+        { "name": "shed", "parent": null, "triangles": 312 },
+        { "name": "station", "parent": null, "triangles": 716 }
       ]
     },
     "lighthouse": {
@@ -3484,6 +3528,19 @@
         { "name": "shutters", "parent": null, "triangles": 112 },
         { "name": "smoke", "parent": null, "triangles": 0 },
         { "name": "steps", "parent": null, "triangles": 24 }
+      ]
+    },
+    "loghotel": {
+      "kind": "landmark",
+      "source": "ca22ba07fa165a39",
+      "file": "f0b31d6a9c4c4553",
+      "blender": "5.2.1",
+      "bytes": 356596,
+      "triangles": 6958,
+      "far": 570,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 570 },
+        { "name": "loghotel", "parent": null, "triangles": 6958 }
       ]
     },
     "logpile": {
@@ -3822,7 +3879,7 @@
     },
     "mountainhut": {
       "kind": "landmark",
-      "source": "21c186ed02dad3bf",
+      "source": "f7f4fcf73c48da7a",
       "file": "1543bdb8aaae6c91",
       "blender": "5.2.1",
       "bytes": 357596,
@@ -4354,7 +4411,7 @@
     },
     "pillbox": {
       "kind": "prop",
-      "source": "3a4f32b4767cde3f",
+      "source": "c5bacf5cfd0050ef",
       "file": "8b3e7964c93563eb",
       "blender": "5.2.1",
       "bytes": 75740,
@@ -4999,6 +5056,19 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "rockrefuge": {
+      "kind": "landmark",
+      "source": "e99e8813a4c10a79",
+      "file": "bd9751d8b4faa206",
+      "blender": "5.2.1",
+      "bytes": 119764,
+      "triangles": 2240,
+      "far": 276,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 276 },
+        { "name": "rockrefuge", "parent": null, "triangles": 2240 }
+      ]
+    },
     "roller": {
       "kind": "machine",
       "source": "da69c299a221775c",
@@ -5061,7 +5131,7 @@
     },
     "rotunda": {
       "kind": "landmark",
-      "source": "9652ef3c7fb0457d",
+      "source": "b98b4d59dcc421e8",
       "file": "ee3e185821372762",
       "blender": "5.2.1",
       "bytes": 116984,
@@ -5679,6 +5749,19 @@
       "far": 0,
       "nodes": [{ "name": "body", "parent": null, "triangles": 568 }]
     },
+    "summitchapel": {
+      "kind": "landmark",
+      "source": "af5be0c10705c966",
+      "file": "e31b3f320691742f",
+      "blender": "5.2.1",
+      "bytes": 156652,
+      "triangles": 2402,
+      "far": 488,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 488 },
+        { "name": "summitchapel", "parent": null, "triangles": 2402 }
+      ]
+    },
     "sunkenpickup": {
       "kind": "prop",
       "source": "8bb9236ec0b7cd94",
@@ -5952,7 +6035,7 @@
     },
     "towerflag": {
       "kind": "prop",
-      "source": "55b76f484db4be1a",
+      "source": "c02851d1e0f5974c",
       "file": "ebc99bdd8e648d9a",
       "blender": "5.2.1",
       "bytes": 5688,
@@ -6399,7 +6482,7 @@
     },
     "waymark": {
       "kind": "prop",
-      "source": "fc73363aae6ae0a4",
+      "source": "52a9f3965ea02bcb",
       "file": "19cb33ddc3465a9a",
       "blender": "5.2.1",
       "bytes": 27516,
@@ -6412,7 +6495,7 @@
     },
     "wayshrine": {
       "kind": "prop",
-      "source": "04828a44cc184b3b",
+      "source": "ae8cb4a8ce6dd470",
       "file": "299ba40189b34747",
       "blender": "5.2.1",
       "bytes": 142348,
@@ -6421,6 +6504,21 @@
       "nodes": [
         { "name": "body", "parent": null, "triangles": 1786 },
         { "name": "far", "parent": null, "triangles": 252 }
+      ]
+    },
+    "weatherhut": {
+      "kind": "landmark",
+      "source": "fb6a7106fcc14318",
+      "file": "fa64d772083fd035",
+      "blender": "5.2.1",
+      "bytes": 142036,
+      "triangles": 2190,
+      "far": 440,
+      "nodes": [
+        { "name": "cups", "parent": null, "triangles": 152 },
+        { "name": "far.hut", "parent": null, "triangles": 440 },
+        { "name": "hut", "parent": null, "triangles": 1974 },
+        { "name": "vane", "parent": null, "triangles": 64 }
       ]
     },
     "weaverbird": {

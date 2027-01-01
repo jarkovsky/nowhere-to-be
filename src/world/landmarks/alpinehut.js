@@ -1,62 +1,30 @@
 // The mountain hotel at the end of the road (HOTEL in alpine.js) and the small refuge out on the
-// plateau (REFUGE). The hotel is an old one: a ground floor of stone, two storeys of dark logs
-// above it, crossed at the corners, and a steep roof under a thick quilt of snow, with dormers in
-// it, icicles along its eaves and smoke from its two chimneys. Its rows of small windows are lit
-// at dusk. A balcony runs along the first floor, skis and sledges lean by the door under its porch,
-// and the hut's dog lies on the step, lifting its head when a car comes near. The terrace at its
-// west end is snowed in round its tables; against its east end the snowcat stands with the supply
-// sledge hitched behind. The refuge is a small stone and timber hut with a bench and a woodpile.
+// plateau (REFUGE). The hotel is an old one, modelled on the hostel on Hala Ornak in the Western
+// Tatras (models/loghotel.py): a steep gabled house of fieldstone with a long wing of logs, deep in
+// snow, its windows lit at dusk and smoke from its two chimneys. Skis lean by its door, and the
+// hut's dog lies on the step, lifting its head when a car comes near. The terrace at its west end
+// has its tables swept clear; against its east end the snowcat stands with the supply sledge hitched
+// behind. The refuge is one room of stone under a hipped roof, with a porch, a bench and a woodpile,
+// modelled on the Rainer hut in the High Tatras (models/rockrefuge.py).
 import * as THREE from 'three';
 import { damp, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, bevelledBox, gableEnds, gableRoof } from '../build.js';
-import { createGlowMaterial, createSmokes, GLASS, TRIM } from './footkit.js';
+import { createGlowMaterial, createSmokes, GLASS } from './footkit.js';
 import { createRig, pose } from './rig.js';
 import { HOTEL, REFUGE } from '../alpine.js';
+import { building } from './homes.js';
 import { roofOverBox } from '../roofs.js';
 
-const STONE = '#8e8980';
-const STONE_DARK = '#76716a';
-const QUOIN = '#aaa498';
 const LOGS = ['#5a4131', '#4e3829'];
-const BEAM = '#3d2c22';
 const ROOF = '#45372f';
 const SNOW = '#eef4fb';
-const ICE = '#d5e6f2';
-const SHUTTER = '#94493a';
 const IRON = '#3a3a3c';
 
 /** A box with its edges rounded off by `cut`, as snow lies: soft, whatever the builder's own bevel. */
 export function soft(parts, width, height, depth, color, transform, cut = 0.15) {
   parts.add(bevelledBox(width, height, depth, Math.min(cut, Math.min(width, height, depth) / 3)), color, transform);
-}
-
-/**
- * A small window in a wall facing along `ry` (0 its +Z), its middle at `p` on the wall's face: glass
- * that glows at dusk if it is `lit`, a pale frame, a sill and, if given, a pair of shutters.
- */
-function pane(parts, glow, p, ry, { width = 0.8, height = 1.05, lit = true, shutters = SHUTTER, frame = TRIM } = {}) {
-  const [sin, cos] = [Math.sin(ry), Math.cos(ry)];
-  const at = (side, out, up = 0) => ({ x: p.x + cos * side + sin * out, y: p.y + up, z: p.z - sin * side + cos * out });
-  (lit ? glow : parts).box(width, height, 0.04, lit ? '#ffffff' : GLASS, { ...at(0, 0.03), ry });
-  parts.box(width + 0.2, height + 0.2, 0.03, frame, { ...at(0, 0.005), ry });
-  parts.box(0.04, height, 0.02, frame, { ...at(0, 0.06), ry });
-  parts.box(width + 0.34, 0.09, 0.18, frame, { ...at(0, 0.08, -height / 2 - 0.12), ry });
-  if (shutters) {
-    for (const side of [-1, 1])
-      parts.box(0.36, height + 0.08, 0.05, shutters, { ...at(side * (width / 2 + 0.3), 0.03), ry });
-  }
-}
-
-/** A lantern on a bracket out from a wall facing along `ry`, its glass glowing at dusk. */
-function lantern(parts, glow, p, ry) {
-  const [sin, cos] = [Math.sin(ry), Math.cos(ry)];
-  const out = d => ({ x: p.x + sin * d, y: p.y, z: p.z + cos * d });
-  parts.box(0.06, 0.06, 0.32, IRON, { ...out(0.16), y: p.y + 0.28, ry });
-  parts.box(0.26, 0.05, 0.26, IRON, { ...out(0.34), y: p.y + 0.2, ry });
-  parts.box(0.22, 0.04, 0.22, IRON, { ...out(0.34), y: p.y - 0.2, ry });
-  glow.box(0.18, 0.34, 0.18, '#ffffff', { ...out(0.34), ry });
 }
 
 /**
@@ -96,31 +64,10 @@ export function snowyRoof(parts, { length, depth, eave, ridge, overhang, x = 0, 
   return { tip, slope, reach, snowTop: tip + snow };
 }
 
-/** Icicles along an eave from `from` to `to` (world points at the lip's underside), longer and shorter. */
-export function icicles(parts, from, to, count, seed) {
-  for (let i = 0; i < count; i++) {
-    const t = (i + 0.5) / count;
-    const length = 0.25 + 0.6 * Math.abs(Math.sin(seed + i * 2.7));
-    parts.add(new THREE.ConeGeometry(0.06, length, 4), ICE, {
-      x: from.x + (to.x - from.x) * t,
-      y: from.y + (to.y - from.y) * t - length / 2 + 0.05,
-      z: from.z + (to.z - from.z) * t,
-      rx: Math.PI,
-    });
-  }
-}
-
 // --- The hotel ------------------------------------------------------------------------------------
 
-/** The hotel's storeys, in its own frame: stone to `stone`, logs on up to `eave`, the ridge at `ridge`. */
+/** The storeys of a log house: stone to `stone`, logs on up to `eave`, the ridge at `ridge`, a log every `course`. */
 export const STOREY = { stone: 3.6, eave: 9.4, ridge: 15.1, course: 0.322 };
-
-/** The windows along a wall: across it at `along`, at `heights`; the door's places are left out. */
-const ROWS = {
-  front: { stone: [-9.6, -6.6, -3.6, 3.6, 6.6, 9.6], logs: [-9, -6, -3, 0, 3, 6, 9] },
-  back: { stone: [-8, -4, 4, 8], logs: [-9, -6, -3, 0, 3, 6, 9] },
-  end: { stone: [2.6], logs: [-2.4, 2.4] },
-};
 
 /**
  * One course of logs round a box `length` by `depth`, its middle at height `y`: every other course
@@ -138,283 +85,6 @@ export function logCourse(parts, length, depth, y, k, logs = LOGS) {
       else parts.box(0.3, STOREY.course - 0.004, 0.24, color, { x: sx * (hx + 0.15), y, z: sz * (hz - 0.12) });
     }
   }
-}
-
-// Built in slices (see core/slices.js), a few of its parts at a time.
-function* buildHotelBody(parts, glow) {
-  const { length: L, depth: D } = HOTEL;
-  const { stone, eave, ridge, course } = STOREY;
-  const [hx, hz] = [L / 2, D / 2];
-  // The stone ground floor on its plinth, its corners laid with paler blocks.
-  parts.box(L, stone + 1.4, D, STONE, { y: (stone - 1.4) / 2 });
-  parts.box(L + 0.3, 1.9, D + 0.3, STONE_DARK, { y: -0.5 });
-  for (const [cx, cz] of [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ]) {
-    for (let k = 0; k * 0.42 + 0.45 < stone; k++) {
-      const [long, short] = k % 2 ? [0.42, 0.7] : [0.7, 0.42];
-      parts.box(long, 0.38, 0.06, QUOIN, { x: cx * (hx - long / 2 + 0.01), y: 0.66 + k * 0.42, z: cz * (hz + 0.02) });
-      parts.box(0.06, 0.38, short, QUOIN, { x: cx * (hx + 0.02), y: 0.66 + k * 0.42, z: cz * (hz - short / 2 + 0.01) });
-    }
-  }
-  // A few stones standing proud of the wall, as old walls have.
-  const proud = [
-    [-10.6, 1.3],
-    [-7.9, 2.9],
-    [-5.1, 0.9],
-    [-1.9, 3.2],
-    [2.2, 0.9],
-    [5.1, 2.8],
-    [8.1, 1.1],
-    [10.4, 2.6],
-  ];
-  for (const [i, [px, py]] of proud.entries()) {
-    for (const side of [-1, 1])
-      parts.box(0.5 + (i % 3) * 0.1, 0.3, 0.05, i % 2 ? QUOIN : STONE_DARK, {
-        x: px * side,
-        y: py,
-        z: side * (hz + 0.02),
-      });
-  }
-  yield 'stone';
-  // The logs, course on course, every other one standing out a little further, and at the corners
-  // the ends of the logs of one wall and then the other, crossing.
-  const beamTop = stone + 0.24;
-  parts.box(L + 0.36, 0.26, D + 0.36, BEAM, { y: stone + 0.11 });
-  for (let k = 0; beamTop + (k + 1) * course <= eave + 0.01; k++) {
-    const y = beamTop + (k + 0.5) * course;
-    logCourse(parts, L, D, y, k);
-  }
-  // The band where the second floor meets the first.
-  parts.box(L + 0.3, 0.16, D + 0.3, BEAM, { y: 6.55 });
-
-  yield 'logs';
-  // The windows. On the logs, each is set on the outer of the two faces.
-  const logFace = 0.1;
-  const lit = (n, k) => (n * 7 + k * 3) % 9 !== 4;
-  for (const [ry, sideways, across] of [
-    [0, false, hz],
-    [Math.PI, false, hz],
-    [Math.PI / 2, true, hx],
-    [-Math.PI / 2, true, hx],
-  ]) {
-    const rows = sideways ? ROWS.end : ry === 0 ? ROWS.front : ROWS.back;
-    const [sin, cos] = [Math.sin(ry), Math.cos(ry)];
-    const at = (side, out, y) => ({ x: cos * side + sin * out, y, z: -sin * side + cos * out });
-    rows.stone.forEach((side, k) => {
-      // The west end opens on the terrace: its window is at the back, behind it.
-      pane(parts, glow, at(side, across, 2.0), ry, { lit: lit(k, 1), shutters: null, frame: QUOIN, height: 1.0 });
-    });
-    for (const [n, y] of [5.15, 8.0].entries()) {
-      rows.logs.forEach((side, k) => pane(parts, glow, at(side, across + logFace, y), ry, { lit: lit(k, n + 2) }));
-    }
-    if (sideways) {
-      // Up in the gable, and a small one under its peak.
-      pane(parts, glow, at(0, across + 0.02, 11.0), ry, { lit: true });
-      pane(parts, glow, at(0, across + 0.02, 13.0), ry, { width: 0.5, height: 0.6, shutters: null, lit: ry > 0 });
-      // The lanterns at the corners.
-      for (const side of [-1, 1]) lantern(parts, glow, at(side * 4.2, across + logFace, 4.6), ry);
-    }
-    yield 'windows';
-  }
-
-  // The front door, under a porch on two posts, up a stone step.
-  const door = hz;
-  parts.box(1.5, 2.1, 0.1, BEAM, { y: 1.35, z: door + 0.02 });
-  parts.box(1.9, 0.3, 0.14, QUOIN, { y: 2.85, z: door + 0.04 });
-  for (const side of [-1, 1]) parts.box(0.26, 2.7, 0.14, QUOIN, { x: side * 0.88, y: 1.5, z: door + 0.04 });
-  glow.box(1.2, 0.26, 0.04, '#ffffff', { y: 2.55, z: door + 0.09 });
-  parts.box(3.8, 0.3, 1.75, STONE_DARK, { y: 0.15, z: door + 0.875 });
-  for (const side of [-1, 1]) {
-    parts.box(0.22, 2.62, 0.22, BEAM, { x: side * 1.8, y: 1.61, z: door + 1.55 });
-    lantern(parts, glow, { x: side * 1.15, y: 2.1, z: door + 0.04 }, 0);
-  }
-  snowyRoof(parts, {
-    length: 2.2,
-    depth: 3.9,
-    eave: 2.85,
-    ridge: 3.55,
-    overhang: 0.25,
-    z: door + 1.0,
-    ry: Math.PI / 2,
-    snow: 0.3,
-  });
-
-  // The west door, onto the terrace.
-  parts.box(0.1, 2.2, 1.3, BEAM, { x: hx + 0.02, y: 1.82, z: 2.0 });
-  for (const side of [-1, 1]) parts.box(0.14, 2.4, 0.24, QUOIN, { x: hx + 0.04, y: 1.82, z: 2.0 + side * 0.76 });
-  parts.box(0.14, 0.26, 1.76, QUOIN, { x: hx + 0.04, y: 3.05, z: 2.0 });
-
-  // The balcony along the first floor, either side of the porch, its rail capped with snow.
-  const floor = beamTop + 0.12;
-  for (const side of [-1, 1]) {
-    const [from, to] = [2.3 * side, 8.6 * side];
-    const [x0, x1] = [Math.min(from, to), Math.max(from, to)];
-    const mid = (x0 + x1) / 2;
-    const span = x1 - x0;
-    const front = hz + logFace + 1.1;
-    parts.box(span, 0.16, 1.15, BEAM, { x: mid, y: floor, z: hz + logFace + 0.55 });
-    soft(parts, span - 0.1, 0.12, 0.9, SNOW, { x: mid, y: floor + 0.12, z: hz + logFace + 0.6 }, 0.05);
-    for (let bx = x0 + 0.05; bx <= x1 - 0.04; bx += 0.35) {
-      parts.box(0.09, 0.9, 0.05, LOGS[0], { x: bx, y: floor + 0.53, z: front });
-    }
-    for (const end of [x0, x1]) {
-      for (let bz = hz + logFace + 0.35; bz < front; bz += 0.35)
-        parts.box(0.05, 0.9, 0.09, LOGS[0], { x: end, y: floor + 0.53, z: bz });
-      parts.box(0.1, 0.1, 1.1, BEAM, { x: end, y: floor + 1.02, z: hz + logFace + 0.55 });
-    }
-    parts.box(span + 0.1, 0.1, 0.12, BEAM, { x: mid, y: floor + 1.02, z: front });
-    soft(parts, span + 0.08, 0.12, 0.18, SNOW, { x: mid, y: floor + 1.12, z: front }, 0.05);
-    for (let bx = x0 + 0.3; bx < x1; bx += 2.1) {
-      parts.beam({ x: bx, y: floor - 0.85, z: hz + logFace }, { x: bx, y: floor - 0.08, z: front - 0.1 }, 0.14, BEAM);
-    }
-  }
-
-  yield 'balcony';
-  // The roof, with three dormers in each slope and two chimneys through its ridge.
-  const roof = snowyRoof(parts, { length: L, depth: D, eave, ridge, overhang: 1.0, snow: 0.5 });
-  const rise = (ridge - eave) / hz;
-  for (const side of [-1, 1]) {
-    for (const dx of [-6.2, 0, 6.2]) {
-      const face = side * 3.3;
-      const [low, high] = [eave + (hz - 3.3) * rise - 0.6, eave + (hz - 3.3) * rise + 2.0];
-      parts.box(1.8, high - low, 2.3, LOGS[0], { x: dx, y: (low + high) / 2, z: side * 2.15 });
-      yield 'balcony';
-      pane(parts, glow, { x: dx, y: high - 0.7, z: face }, side > 0 ? 0 : Math.PI, {
-        width: 0.7,
-        height: 0.8,
-        shutters: null,
-        lit: (dx + side) % 4 !== 1,
-      });
-      snowyRoof(parts, {
-        length: 2.2,
-        depth: 1.8,
-        eave: high,
-        ridge: high + 0.75,
-        overhang: 0.2,
-        x: dx,
-        z: side * 2.2,
-        ry: Math.PI / 2,
-        snow: 0.28,
-      });
-    }
-  }
-  for (const [cx, top] of [
-    [-4.4, 17.0],
-    [5.9, 16.7],
-  ]) {
-    parts.box(1.0, top - 12.5, 1.0, STONE, { x: cx, y: (top + 12.5) / 2, z: 0.3 });
-    parts.box(1.25, 0.14, 1.25, STONE_DARK, { x: cx, y: top + 0.07, z: 0.3 });
-    for (const [ox, oz] of [
-      [-0.42, -0.42],
-      [0.42, -0.42],
-      [-0.42, 0.42],
-      [0.42, 0.42],
-    ])
-      parts.box(0.18, 0.3, 0.18, STONE_DARK, { x: cx + ox, y: top + 0.29, z: 0.3 + oz });
-    parts.box(1.2, 0.12, 1.2, STONE_DARK, { x: cx, y: top + 0.5, z: 0.3 });
-    soft(parts, 1.15, 0.22, 1.15, SNOW, { x: cx, y: top + 0.66, z: 0.3 }, 0.08);
-  }
-  // Icicles along both eaves, under the snow's lip.
-  for (const side of [-1, 1]) {
-    const y = roof.tip - 0.08;
-    const z = side * (hz + roof.reach - 0.2);
-    icicles(parts, { x: -hx - 0.6, y, z }, { x: hx + 0.6, y, z }, 26, side * 1.7);
-  }
-  return {
-    chimneys: [
-      { x: -4.4, y: 17.75, z: 0.3 },
-      { x: 5.9, y: 17.45, z: 0.3 },
-    ],
-  };
-}
-
-/** The skis and sledges leaning by the door, either side of the porch. */
-function buildGear(parts) {
-  const wall = HOTEL.depth / 2;
-  const skis = ['#c4402f', '#2f6aa8', '#e0b23a', '#3f8a5a', '#c4402f', '#7a4aa0'];
-  skis.forEach((color, i) => {
-    const x = 2.05 + i * 0.2;
-    for (const k of [0, 1]) {
-      const lean = 0.2 + (i % 2) * 0.05;
-      parts.box(0.07, 1.75, 0.025, color, {
-        x: x + k * 0.08,
-        y: 0.86,
-        z: wall + 0.42 - Math.sin(lean) * 0.86,
-        rx: -lean,
-      });
-    }
-  });
-  // Two sledges stood on end against the wall, wooden slats on red runners.
-  for (const [i, x] of [-2.25, -2.95].entries()) {
-    const lean = 0.18 + i * 0.05;
-    const tilt = { rx: -lean };
-    const z = d => wall + 0.36 - Math.sin(lean) * d;
-    for (const side of [-1, 1])
-      parts.box(0.05, 1.05, 0.05, '#a8382c', { x: x + side * 0.2, y: 0.52, z: z(0.52), ...tilt });
-    for (let k = 0; k < 4; k++)
-      parts.box(0.46, 0.08, 0.025, '#b48a5a', { x, y: 0.3 + k * 0.2, z: z(0.3 + k * 0.2) + 0.04, ...tilt });
-  }
-  // A shovel and a broom by the porch posts.
-  parts.box(0.05, 1.3, 0.05, '#8a6540', { x: 1.85, y: 0.95, z: wall + 1.55, rx: 0.1 });
-  parts.box(0.3, 0.38, 0.04, IRON, { x: 1.85, y: 0.5, z: wall + 1.6, rx: 0.1 });
-}
-
-/** The terrace at the west end: a stone platform snowed in round its tables and benches, and a rail. */
-function buildTerrace(parts) {
-  const { x0, x1, z0, z1, height } = HOTEL.terrace;
-  const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-  const [w, d] = [x1 - x0, z1 - z0];
-  parts.box(w, height + 1.2, d, STONE_DARK, { x: mx, y: (height - 1.2) / 2, z: mz });
-  soft(parts, w + 0.1, 0.32, d + 0.1, SNOW, { x: mx, y: height + 0.12, z: mz }, 0.14);
-  const top = height + 0.28;
-  // The rail round its three open sides.
-  const rail = [
-    [x0 + 0.15, z1 - 0.1, x1 - 0.1, z1 - 0.1],
-    [x1 - 0.1, z1 - 0.1, x1 - 0.1, z0 + 0.1],
-    [x1 - 0.1, z0 + 0.1, x0 + 0.15, z0 + 0.1],
-  ];
-  for (const [ax, az, bx, bz] of rail) {
-    const length = Math.hypot(bx - ax, bz - az);
-    const n = Math.round(length / 1.4);
-    for (let k = 0; k <= n; k++) {
-      const [px, pz] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
-      parts.box(0.14, 0.95, 0.14, LOGS[0], { x: px, y: top + 0.42, z: pz });
-      soft(parts, 0.2, 0.12, 0.2, SNOW, { x: px, y: top + 0.93, z: pz }, 0.05);
-    }
-    parts.beam({ x: ax, y: top + 0.82, z: az }, { x: bx, y: top + 0.82, z: bz }, 0.1, LOGS[1]);
-    soft(
-      parts,
-      0.16,
-      0.1,
-      length,
-      SNOW,
-      { x: (ax + bx) / 2, y: top + 0.91, z: (az + bz) / 2, ry: Math.atan2(bx - ax, bz - az) },
-      0.04,
-    );
-  }
-  // Tables, their tops heaped with snow, and benches drifted up to the seat.
-  for (const [tx, tz, turn] of [
-    [13.6, 3.8, 0],
-    [17.0, 3.6, 0.1],
-    [15.6, 0.7, -0.05],
-  ]) {
-    parts.box(0.12, 0.7, 0.12, LOGS[1], { x: tx, y: top + 0.3, z: tz });
-    parts.box(1.1, 0.07, 0.8, LOGS[0], { x: tx, y: top + 0.68, z: tz, ry: turn });
-    soft(parts, 1.0, 0.2, 0.72, SNOW, { x: tx, y: top + 0.8, z: tz, ry: turn }, 0.08);
-    for (const side of [-1, 1]) {
-      const [sx, sz] = [tx + Math.sin(turn) * side * 0.75, tz + Math.cos(turn) * side * 0.75];
-      parts.box(1.1, 0.06, 0.3, LOGS[0], { x: sx, y: top + 0.4, z: sz, ry: turn });
-      soft(parts, 1.0, 0.14, 0.28, SNOW, { x: sx, y: top + 0.48, z: sz, ry: turn }, 0.06);
-      soft(parts, 1.2, 0.45, 0.5, SNOW, { x: sx, y: top + 0.16, z: sz, ry: turn }, 0.12);
-    }
-  }
-  // A sunshade, furled for the winter, in the middle table.
-  parts.box(0.06, 1.7, 0.06, '#d8d0c0', { x: 13.6, y: top + 1.2, z: 3.8 });
-  parts.add(new THREE.ConeGeometry(0.16, 1.1, 6), '#b8473a', { x: 13.6, y: top + 1.7, z: 3.8, rx: Math.PI });
 }
 
 /** The snowcat against the east end, facing out over the yard, and the supply sledge hitched behind it. */
@@ -490,40 +160,59 @@ function dogGeometries() {
   return [body, head];
 }
 
+/** Where its front door is along it, and how high the step before it and the snow on its terrace lie. */
+const DOOR = 9.5;
+const STEP = 0.16;
+const DECK = 0.95;
+/** The tops of its chimneys, where the smoke comes out: [x, y, z] in its own frame. */
+const CHIMNEYS = [
+  [3.3, 14.1, -2.9],
+  [-4.6, 11, -0.7],
+];
+/** The tables on its terrace: [x, z, turned]. */
+const TABLES = [
+  [14.9, 3.7, 0.06],
+  [17.2, 3.6, -0.08],
+  [15.9, 0.7, 0.03],
+];
+
 /** The hotel at the end of the road. */
 export const buildAlpineHut = (group, obstacles) => runToEnd(alpineHutSlices(group, obstacles));
 
 /** Builds the hotel as buildAlpineHut does, yielding between its parts so it can be built a slice at a time (see core/slices.js). */
 export function* alpineHutSlices(group, obstacles) {
   const y0 = terrainHeight(HOTEL.x, HOTEL.z);
+  const at = (lx, ly, lz) => ({ ...HOTEL.at(lx, lz), y: y0 + ly, ry: HOTEL.rotation });
+  const house = new PartsBuilder();
+  building('loghotel')?.add(house, at(0, 0, 0));
+  yield 'body';
+  const table = building('picnictable');
+  for (const [lx, lz, turned] of TABLES) {
+    table?.add(house, { ...at(lx, DECK, lz), ry: HOTEL.rotation + turned }, ['table']);
+  }
+  const mesh = house.mesh();
+  mesh.name = 'mountain-hotel';
+  group.add(mesh);
+  yield 'gear';
   const parts = new PartsBuilder({ bevel: 0.04 });
   const glow = new PartsBuilder();
-  const { chimneys } = yield* buildHotelBody(parts, glow);
-  yield 'body';
-  buildGear(parts);
-  buildTerrace(parts);
   buildSnowcat(parts, glow);
-  yield 'gear';
-  const place = mesh => {
-    mesh.position.set(HOTEL.x, y0, HOTEL.z);
-    mesh.rotation.y = HOTEL.rotation;
-    mesh.name = 'mountain-hotel';
-    group.add(mesh);
-    return mesh;
-  };
-  place(parts.mesh());
-  yield 'gear';
   const lit = createGlowMaterial();
-  place(glow.mesh({ material: lit, castShadow: false }));
+  for (const cat of [parts.mesh(), glow.mesh({ material: lit, castShadow: false })]) {
+    cat.position.set(HOTEL.x, y0, HOTEL.z);
+    cat.rotation.y = HOTEL.rotation;
+    cat.name = 'mountain-hotel-snowcat';
+    group.add(cat);
+  }
   const smoke = createSmokes(
     group,
-    chimneys.map(c => ({ ...HOTEL.at(c.x, c.z), y: y0 + c.y })),
+    CHIMNEYS.map(([lx, ly, lz]) => at(lx, ly, lz)),
     { puffs: 6, rate: 0.07, rise: 10, size: 0.55 },
   );
 
   // The dog, in a rig of its own: asleep, and its head lifted to look when a car comes within 14 m.
   const dogAt = HOTEL.at(HOTEL.dog.lx, HOTEL.dog.lz);
-  const dogY = y0 + 0.3;
+  const dogY = y0 + STEP;
   const facing = HOTEL.rotation - 0.25;
   const rig = createRig(dogGeometries(), { reach: { x: dogAt.x, y: dogY + 0.5, z: dogAt.z, radius: 2 } });
   rig.mesh.name = 'mountain-hotel-dog';
@@ -560,27 +249,27 @@ export function* alpineHutSlices(group, obstacles) {
   });
   const { x0, x1, z0, z1 } = HOTEL.terrace;
   obstacles.push(
-    box(-hx - 0.3, hx + 0.3, -hz - 0.3, hz + 0.3),
-    // The porch, with the skis and sledges either side of it.
-    box(-3.4, 3.4, hz + 0.3, hz + 1.8),
+    // The stone house, with the bench, the skis and the step before it.
+    box(-0.9, hx + 0.3, -hz - 0.3, hz + 1.55),
+    // The wing of logs, set back from its front, with the posts its end stands on.
+    box(-hx - 0.35, -0.6, -4.95, 3.9),
     box(x0 + 0.3, x1 + 0.1, z0, z1 + 0.1),
     // The snowcat and its sledge, close against the east end.
     box(-hx - 3.4, -hx - 0.35, HOTEL.sledge.lz - 1.35, HOTEL.snowcat.lz + 2.3),
   );
 
-  // The porch over the front door, which keeps the snow off the step: its eaves along its sides,
-  // its ridge running out from the wall.
+  // The eaves over the front door, which keep the snow off the step: they come down towards their edge.
   const porch = roofOverBox({
-    ...HOTEL.at(0, hz + 1.0),
-    halfX: 2.2,
-    halfZ: 1.35,
+    ...HOTEL.at(DOOR, hz + 0.5),
+    halfX: 1.4,
+    halfZ: 0.5,
     rotation: HOTEL.rotation,
     floor: y0,
-    height: lx => y0 + 2.85 + 0.7 * Math.max(0, 1 - Math.abs(lx) / 1.95),
+    height: (lx, lz) => y0 + 3.5 - lz * 1.3,
   });
 
   return {
-    /** The porch, as a roof that keeps off the snow (see world/roofs.js). */
+    /** The eaves over the door, as a roof that keeps off the snow (see world/roofs.js). */
     shelters: [porch],
     update(dt, night, player) {
       time += dt;
@@ -594,6 +283,9 @@ export function* alpineHutSlices(group, obstacles) {
 
 // --- The refuge -----------------------------------------------------------------------------------
 
+/** The top of its chimney, where the smoke comes out: [x, y, z] in its own frame. */
+const REFUGE_CHIMNEY = [-0.75, 6.45, -0.45];
+
 /** Builds it all at once (see refugeSlices). */
 export const buildRefuge = (group, obstacles) => runToEnd(refugeSlices(group, obstacles));
 
@@ -602,8 +294,7 @@ export const buildRefuge = (group, obstacles) => runToEnd(refugeSlices(group, ob
  * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
  */
 export function* refugeSlices(group, obstacles) {
-  const { width: W, depth: D } = REFUGE;
-  const [hw, hd] = [W / 2, D / 2];
+  const [hw, hd] = [REFUGE.width / 2, REFUGE.depth / 2];
   // Level with the ground under its middle on average, the plinth reaching down to the rest.
   const corners = [
     [-hw, -hd],
@@ -615,89 +306,32 @@ export function* refugeSlices(group, obstacles) {
     return terrainHeight(p.x, p.z);
   });
   const y0 = corners.reduce((sum, h) => sum + h, 0) / corners.length;
-  const parts = new PartsBuilder({ bevel: 0.04 });
-  const glow = new PartsBuilder();
-  const [stone, eave, ridge] = [2.5, 3.5, 6.4];
-  parts.box(W, stone + 2, D, STONE, { y: (stone - 2) / 2 });
-  parts.box(W + 0.24, 2.2, D + 0.24, STONE_DARK, { y: -0.9 });
-  parts.box(W + 0.3, 0.2, D + 0.3, BEAM, { y: stone + 0.1 });
-  for (let k = 0; stone + 0.2 + (k + 1) * STOREY.course <= eave + 0.01; k++) {
-    logCourse(parts, W, D, stone + 0.2 + (k + 0.5) * STOREY.course, k);
-  }
+  const parts = new PartsBuilder();
+  building('rockrefuge')?.add(parts, { x: REFUGE.x, y: y0, z: REFUGE.z, ry: REFUGE.rotation });
   yield 'walls';
-  const roof = snowyRoof(parts, { length: D, depth: W, eave, ridge, overhang: 0.7, snow: 0.45, ry: Math.PI / 2 });
-  yield 'roof';
-  // The door and a window in front, a window at each side, a little one up in the gable.
-  parts.box(1.0, 2.0, 0.1, BEAM, { x: -1.2, y: 1.0, z: hd + 0.02 });
-  for (const side of [-1, 1]) parts.box(0.18, 2.2, 0.12, QUOIN, { x: -1.2 + side * 0.58, y: 1.05, z: hd + 0.04 });
-  parts.box(1.34, 0.2, 0.12, QUOIN, { x: -1.2, y: 2.2, z: hd + 0.04 });
-  pane(parts, glow, { x: 1.4, y: 1.5, z: hd }, 0, { frame: QUOIN });
-  pane(parts, glow, { x: hw, y: 1.5, z: 0.6 }, Math.PI / 2, { frame: QUOIN, lit: false });
-  pane(parts, glow, { x: -hw, y: 1.5, z: -0.4 }, -Math.PI / 2, { frame: QUOIN });
-  pane(parts, glow, { x: 0, y: 4.6, z: hd + 0.005 }, 0, { width: 0.6, height: 0.7, shutters: null });
-  lantern(parts, glow, { x: -0.3, y: 2.0, z: hd }, 0);
-  yield 'front';
-  // The bench beside the door, the woodpile along the west side, skis against the wall.
-  parts.box(1.6, 0.08, 0.4, LOGS[0], { x: 1.4, y: 0.45, z: hd + 0.32 });
-  for (const side of [-1, 1]) parts.box(0.1, 0.45, 0.32, LOGS[1], { x: 1.4 + side * 0.68, y: 0.22, z: hd + 0.32 });
-  soft(parts, 1.5, 0.1, 0.36, SNOW, { x: 1.4, y: 0.53, z: hd + 0.32 }, 0.04);
-  for (let row = 0; row < 4; row++) {
-    for (let k = 0; k < 7; k++) {
-      const z = -hd + 0.45 + k * 0.62 + (row % 2) * 0.2;
-      if (z > hd - 0.3) continue;
-      parts.add(new THREE.CylinderGeometry(0.13, 0.13, 0.55, 6), k % 3 ? '#9a7048' : '#b48a5a', {
-        x: -hw - 0.32,
-        y: 0.15 + row * 0.25,
-        z,
-        rz: Math.PI / 2,
-      });
-    }
-  }
-  soft(parts, 0.7, 0.16, D - 0.5, SNOW, { x: -hw - 0.32, y: 1.12, z: 0 }, 0.07);
-  for (const [i, color] of ['#2f6aa8', '#c4402f'].entries()) {
-    for (const k of [0, 1])
-      parts.box(0.07, 1.7, 0.025, color, { x: 2.75 + i * 0.22 + k * 0.08, y: 0.84, z: hd + 0.2, rx: -0.2 });
-  }
-  yield 'logs';
-  // The chimney at the back of the ridge.
-  const chimneyTop = ridge + 1.3;
-  parts.box(0.7, 3, 0.7, STONE, { x: 1.3, y: chimneyTop - 1.5, z: -0.5 });
-  parts.box(0.86, 0.12, 0.86, STONE_DARK, { x: 1.3, y: chimneyTop + 0.06, z: -0.5 });
-  for (const side of [-1, 1]) {
-    const x = side * (hw + roof.reach - 0.2);
-    icicles(parts, { x, y: roof.tip - 0.08, z: -hd - 0.5 }, { x, y: roof.tip - 0.08, z: hd + 0.5 }, 8, side * 0.4);
-  }
-
-  const place = mesh => {
-    mesh.position.set(REFUGE.x, y0, REFUGE.z);
-    mesh.rotation.y = REFUGE.rotation;
-    mesh.name = 'mountain-refuge';
-    group.add(mesh);
-  };
-  yield 'chimney';
-  place(parts.mesh());
-  const lit = createGlowMaterial();
-  place(glow.mesh({ material: lit, castShadow: false }));
-  const top = REFUGE.at(1.3, -0.5);
-  const smoke = createSmokes(group, [{ ...top, y: y0 + chimneyTop + 0.3 }], {
+  const mesh = parts.mesh();
+  mesh.name = 'mountain-refuge';
+  group.add(mesh);
+  const [lx, ly, lz] = REFUGE_CHIMNEY;
+  const smoke = createSmokes(group, [{ ...REFUGE.at(lx, lz), y: y0 + ly }], {
     puffs: 5,
     rate: 0.08,
     rise: 8,
     size: 0.45,
   });
-  obstacles.push({
-    x: REFUGE.x,
-    z: REFUGE.z,
-    halfX: hw + 0.75,
-    halfZ: hd + 0.55,
+  const box = (z0, z1, halfX) => ({
+    ...REFUGE.at(0, (z0 + z1) / 2),
+    halfX,
+    halfZ: (z1 - z0) / 2,
     rotation: REFUGE.rotation,
     radius: 0,
   });
+  // The hut, with the wood along its side and the bench and skis before it, and the porch with its step.
+  obstacles.push(box(-hd - 0.25, hd + 0.6, hw + 0.6), box(hd + 0.6, hd + 2.05, 1.75));
   let time = 0;
   return {
-    update(dt, night) {
+    update(dt) {
       time += dt;
-      lit.emissiveIntensity = smoothstep(night, 0.3, 0.7) * 1.4;
       smoke.update(time);
     },
   };
