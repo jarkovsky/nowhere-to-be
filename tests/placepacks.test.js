@@ -435,6 +435,34 @@ test('a pack is read a model at a time, and handed over whole', async t => {
   );
 });
 
+test('a place wanted before all others has the line to itself, and holds nobody up if its pack can not be had', async () => {
+  const read = unpack(gunzipSync(files[`pack-${ids[0]}.bin`]));
+  let time = 0;
+  const coming = {};
+  const packs = createPlacePacks('*', {
+    packsFor: name => [name],
+    now: () => time,
+    load: id => new Promise((come, fail) => (coming[id] = { come: () => come(read), fail })),
+  });
+  const [first, second, third] = ['first', 'second', 'third'].map(name => ({ needs: packs.needs([name]) }));
+  const want = async () => {
+    packs.want(() => [{ ...first, alone: true }, second, third]);
+    await settle();
+    return Object.keys(coming);
+  };
+  assert.deepEqual(await want(), ['first']);
+  assert.deepEqual(await want(), ['first'], 'nothing is sent for beside it');
+  coming.first.fail(new Error('no connection'));
+  await settle();
+  assert.match(wrong.splice(0).join(), /could not be loaded/);
+  assert.deepEqual(await want(), ['first', 'second', 'third'], 'the others come while it can not be had');
+  coming.second.come();
+  await settle();
+  time = 5000;
+  delete coming.first;
+  assert.deepEqual(await want(), ['second', 'third', 'first'], 'and it is tried again beside them');
+});
+
 test('in Node there are no packs, and every place is always ready', () => {
   const packs = createPlacePacks(null);
   assert.deepEqual(packs.needs(Object.keys(packedIn)), []);

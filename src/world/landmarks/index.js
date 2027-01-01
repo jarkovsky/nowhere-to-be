@@ -242,10 +242,9 @@ const laterByName = name => LATER.has(name) || /^(span|footcrossing|rocks)-/.tes
 
 /**
  * These lie nearer the start than that, but behind its hills: no part of them is to be seen before the car has gone a
- * good way, and then from half a kilometre off or more (held in tests/later.test.js). So they wait too,
- * and their models are sent for before any others that do, in this order.
+ * good way, and then from half a kilometre off or more (held in tests/later.test.js). So they wait too.
  */
-export const BEHIND_HILLS = new Set(['village', 'fjord', 'fishing', 'crash', 'logging', 'mine']);
+export const BEHIND_HILLS = new Set(['fjord', 'village', 'fishing', 'crash', 'logging', 'mine']);
 
 /** How far a sphere from the census (see landmarkCensus) lies from the nearer of the two places the game starts at. */
 export const fromStart = ({ x, z, radius }) =>
