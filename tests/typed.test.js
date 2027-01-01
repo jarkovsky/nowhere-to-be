@@ -45,12 +45,13 @@ const counts = (sources, record = RECORD) =>
 const faultsOf = (changes, record = RECORD) => standing(world(changes), record).faults;
 
 test('the game types no more shapes in any file than models/typed.json records for it', () => {
-  const started = performance.now();
+  const started = process.cpuUsage();
   const { faults, rows } = standing(sourcesIn(), readRecord());
   assert.deepEqual(faults, [], `\n\n${faults.join('\n\n')}\n`);
   assert.ok(rows.length > 50, 'the record and the count have come apart: hardly a file is counted');
-  // It reads every file of the game and builds nothing: a few seconds on a busy machine, well under one alone.
-  assert.ok(performance.now() - started < 30_000, 'counting the typed shapes has become slow');
+  // It reads every file of the game and builds nothing: a few seconds of work, however busy the machine is with others'.
+  const { user, system } = process.cpuUsage(started);
+  assert.ok((user + system) / 1e6 < 30, 'counting the typed shapes has become slow');
 });
 
 test('a shape is counted where it is made and where it is asked for, and the land is not counted', () => {
@@ -150,18 +151,6 @@ export const side = other => [other.wall(4), other.name(), other.push(1), consol
       .length,
     1,
   );
-});
-
-test('the shapes in a function recorded as a fallback are counted, and told apart', () => {
-  const both = `${SHED}\nexport const shedInCode = parts => parts.box(4, 3, 5);`;
-  const record = {
-    ...RECORD,
-    thing: { ...RECORD.thing, 'src/shed.js': 3 },
-    fallbackIn: { 'src/shed.js': { shedInCode: 'the shed (shed)' } },
-  };
-  const { faults, rows } = standing(world({ 'src/shed.js': both }), record);
-  assert.deepEqual(faults, []);
-  assert.deepEqual(rows.find(row => row.file === 'src/shed.js').fallbacks, { shedInCode: 1 });
 });
 
 test('removing shapes passes, and lowering the record takes it down to what is left and never up', () => {

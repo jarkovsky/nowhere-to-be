@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { startServer } from '../scripts/server.mjs';
+import { cutOff } from './cutoff.browser.mjs';
 
 const server = await startServer();
 const browser = await chromium.launch({ channel: 'chrome' });
@@ -165,6 +166,8 @@ try {
     step('a jump to a far land that is not to be had waits on the paper, and goes back to where it was');
     await context.close();
   }
+
+  await cutOff({ browser, url: server.url, errors, step });
 
   console.log('Desktop');
   const page = await open({ viewport: { width: 1280, height: 800 } });

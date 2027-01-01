@@ -50,7 +50,6 @@ import {
 import { headingOf } from '../src/world/path.js';
 import { buildScenery } from '../src/world/scenery.js';
 import { drivingHeight, onDeck, waterDepth } from '../src/world/terrain.js';
-import { useModels } from '../src/vehicles/modelled.js';
 import { DRAUGHT, createModel, createTrailers, rowingBoat } from '../src/world/trailers.js';
 import { clearBehind, steerTowards } from './helpers.js';
 
@@ -375,21 +374,15 @@ test('each trailer is a few metres long, narrower than the road, with a jockey w
   }
 });
 
-test('a trailer drawn from its model stands, tows and carries as the one built in code: as long and as wide, its deck where the load lies', () => {
+test('a trailer is as long and as wide as it says, its drawbar level and its deck where the load lies', () => {
   const box = new THREE.Box3();
   for (const kind of KINDS) {
-    useModels(false);
-    const coded = createModel(kind);
-    useModels(true);
     const model = createModel(kind);
     const { spec, root } = model;
     root.updateMatrixWorld(true);
-    // The drawbar's tip is as high above the ground, whatever its wheels are.
-    const tip = ({ spec: { wheel, rest } }) => wheel.radius - rest;
-    assert.ok(Math.abs(tip(model) - tip(coded)) < 0.05, `${kind}: its tip is ${tip(model).toFixed(2)} m up`);
-    for (const key of ['axle', 'length', 'half', 'sides', 'deck', 'points', 'name']) {
-      assert.deepEqual(spec[key], coded.spec[key], `${kind}: ${key}`);
-    }
+    // The drawbar's tip is at the height of a tow ball, whatever its wheels are.
+    const tip = spec.wheel.radius - spec.rest;
+    assert.ok(tip > 0.45 && tip < 0.66, `${kind}: its tip is ${tip.toFixed(2)} m up`);
     const middle = model.axles.reduce((sum, axle) => sum + axle.z, 0) / model.axles.length;
     assert.ok(Math.abs(middle - spec.axle) < 0.01, `${kind}: its axles are about ${middle.toFixed(2)}`);
     const [near, far] = root.children.find(child => child.isLOD).levels.map(level => level.object);
@@ -397,7 +390,7 @@ test('a trailer drawn from its model stands, tows and carries as the one built i
       box.setFromObject(shape);
       assert.ok(box.min.z > -0.12 && box.max.z < spec.length + 0.12, `${kind}: from ${box.min.z} to ${box.max.z}`);
       assert.ok(Math.max(-box.min.x, box.max.x) < spec.half + 0.05, `${kind}: ${box.max.x} m to its side`);
-      assert.ok(Math.abs(box.min.y + tip(model)) < 0.03, `${kind}: its lowest is ${box.min.y}`);
+      assert.ok(Math.abs(box.min.y + tip) < 0.03, `${kind}: its lowest is ${box.min.y}`);
     }
     const count = (shape, each) => {
       let sum = 0;

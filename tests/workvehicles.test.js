@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { useModels } from '../src/vehicles/modelled.js';
 import { LORRY } from '../src/core/stucklorry.js';
 import { tipper } from '../src/world/landmarks/crew.js';
 import { balerRig, loaderRig, lorryRig } from '../src/world/landmarks/hay.js';
@@ -132,7 +131,7 @@ test("the road crew's tipper lifts its bed about the tail and lets go at the bac
 });
 
 test('only the parked cars near the camera are drawn whole, each kind in one mesh', () => {
-  const cars = parkedCars(new PartsBuilder());
+  const cars = parkedCars();
   for (let k = 0; k < 12; k++) cars.park('#8e2f2b', k % 3, { x: k * 15, y: 0, z: 0, heading: 0 });
   const park = cars.object();
   const shown = () => {
@@ -157,19 +156,4 @@ test('only the parked cars near the camera are drawn whole, each kind in one mes
   // It has its colour on its panels and not on its tyres.
   const { tinted } = near[0].geometry.attributes;
   assert.ok(tinted.array.includes(0) && tinted.array.includes(1));
-});
-
-test('without the models all of them are built in code', () => {
-  useModels(false);
-  try {
-    for (const build of [balerRig, loaderRig, lorryRig, snowPlough, buildStuckLorry, tipper])
-      assert.ok(drawn(build().root).length > 1, build.name);
-    const parts = new PartsBuilder();
-    const cars = parkedCars(parts);
-    cars.park('#8e2f2b', 0, { x: 0, y: 0, z: 0, heading: 0 });
-    assert.equal(cars.object(), null);
-    assert.ok(!parts.isEmpty);
-  } finally {
-    useModels(true);
-  }
 });

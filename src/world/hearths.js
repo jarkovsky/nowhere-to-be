@@ -74,10 +74,14 @@ export function addHearths(object, spots) {
  */
 export function windowHearths(panes) {
   const groups = [];
-  for (const pane of panes) {
+  // A lamp that shines all round faces nowhere: it comes last, and adds to the light of whatever window is beside it.
+  const allRound = ({ facing }) => facing.lengthSq() === 0;
+  for (const pane of [...panes.filter(p => !allRound(p)), ...panes.filter(allRound)]) {
     if (Math.abs(pane.facing.y) > 0.5) continue;
     const beside = ({ at, facing }) =>
-      facing.dot(pane.facing) > 0.9 && at.distanceTo(pane.at) < TOGETHER && Math.abs(at.y - pane.at.y) < 1.2;
+      (allRound(pane) || facing.dot(pane.facing) > 0.9) &&
+      at.distanceTo(pane.at) < TOGETHER &&
+      Math.abs(at.y - pane.at.y) < 1.2;
     const group = groups.find(({ first }) => beside(first));
     if (group) group.panes.push(pane);
     else groups.push({ first: pane, panes: [pane] });

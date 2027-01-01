@@ -33,8 +33,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import add_point, export, start
-from kit.house import DARK, PANES, TO_MODEL, House, Place, rect
-from kit.lakeland import casement, log_ring, slab
+from kit.far import far_node, seen_as
+from kit.house import DARK, PANES, TO_MODEL, House, Place, rect, walls
+from kit.lakeland import casement, far_house, far_wall, log_ring, not_too_dark, slab
 from kit.works.base import bake_shade, darken_low
 from mathutils import Vector
 
@@ -81,8 +82,8 @@ POST = '#7a6650'
 #: What the game paints: white, and greys for the darker shades of the paint.
 BOARD, BATTEN, SOFFIT, HATCH = '#ffffff', '#e2e2e2', '#b4b4b4', '#f0f0f0'
 SHEET, SEAM, SHEET_UNDER, SHEET_EDGE = '#ffffff', '#e6e6e6', '#a9a9a9', '#c9c9c9'
-#: From far away: the logs and their chinking as one colour, the boards in the red of the real house.
-FAR_WALL, FAR_BOARD = '#c2a56b', '#6e3a30'
+#: From far away: the logs and their chinking as one colour.
+FAR_WALL = '#c2a56b'
 if PLAIN:
     LOGS = [FAR_WALL]
     CHINK = STONE = STONE_TOP = FAR_WALL
@@ -95,16 +96,16 @@ gables = {'left': Place((E0, 0, 0), (0, 0, 1)), 'right': Place((E1, 0, 0), (0, 0
 recess = Place((0, 0, D - PORCH), (1, 0, 0))
 
 
-def roof_space(house, colour, soffit):
-    """The roof space as one solid: a gable at each end, the left one clipped by the hip."""
+def roof_space(house, colour, soffit, levels=()):
+    """The roof space as one solid: a gable at each end, the left one clipped by the hip; both cut across at `levels`."""
     peak = (PEAK, APEX, 0)
     faces = [
-        [(E0, FOOT, -HALF), (E0, FOOT, HALF), (E0, HIP, HIP_HALF), (E0, HIP, -HIP_HALF)],
-        [(E1, FOOT, -HALF), (E1, FOOT, HALF), (E1, APEX, 0)],
         [(E0, HIP, -HIP_HALF), (E0, HIP, HIP_HALF), peak],
     ]
     faces += [[(E0, FOOT, side * HALF), (E1, FOOT, side * HALF), (E1, APEX, 0), peak, (E0, HIP, side * HIP_HALF)] for side in (-1, 1)]
-    made = [([Vector(p) for p in corners], colour) for corners in faces]
+    made = far_wall(gables['left'], [(-HALF, FOOT), (HALF, FOOT), (HIP_HALF, HIP), (-HIP_HALF, HIP)], colour, levels)
+    made += far_wall(gables['right'], [(-HALF, FOOT), (HALF, FOOT), (0, APEX)], colour, levels)
+    made += [([Vector(p) for p in corners], colour) for corners in faces]
     made.append(([Vector(p) for p in ((E0, FOOT, -HALF), (E1, FOOT, -HALF), (E1, FOOT, HALF), (E0, FOOT, HALF))], soffit))
     return house.solid(made)
 
@@ -256,14 +257,24 @@ if not PLAIN:
     darken_low(body, 0.0, 1.2, 0.1)
     darken_low(tin, FOOT, APEX, 0.08)
 
-    house.box((X0, SILL, -D), (JOIN, FOOT, D), FAR_WALL)
-    house.box((JOIN + 0.06, SILL, -D - 0.04), (X1 + 0.04, FOOT, D - PORCH), FAR_BOARD)
-    roof_space(house, FAR_BOARD, FAR_BOARD)
+    # Far away: the footing, the logs as one block, the hip and the chimney; and, each white for the game to paint,
+    # the roof, the boards and the door.
+    wide, deep, x = TIMBER + 2 * PROUD, DEPTH + 2 * PROUD, X0 + TIMBER / 2
+    house.box((X0 - 0.14, -0.5, -D - 0.14), (X1 + 0.14, SILL, D + 0.14), STONE)
+    far_house(house, walls(wide, deep, x), wide, deep, SILL - 0.02, FOOT + 0.02, FAR_WALL, x=x)
     slab(house, [(XL, ARRIS_Y, -ARRIS_Z), (XL, ARRIS_Y, ARRIS_Z), (TOP_X, RIDGE, 0)], 0.1, SLATE[0])
-    far = house.node('far')
+    house.box((CHIMNEY[0] - 0.35, APEX - 0.7, -0.35), (CHIMNEY[0] + 0.35, TOP, 0.35), BRICK)
+    house.box((JOIN + 0.3, -0.4, D + 0.1), (X1 - 0.3, 0.2, D + 0.52), STONE)
+    far = far_node(house, 'far')
     sheets(house, SHEET, SHEET_UNDER, SHEET_EDGE)
-    far_roof = house.node('far.roof')
-    bake_shade([far, far_roof], reach=1.0, darkest=0.6)
+    far_roof = far_node(house, 'far.roof')
+    roof_space(house, BOARD, SOFFIT, levels=(FOOT + 0.6, FOOT + 1.6, FOOT + 2.9))
+    house.box((JOIN + 0.06, SILL - 0.01, -D - 0.04), (X1 + 0.04, FOOT + 0.05, D - PORCH), BOARD)
+    far_boards = far_node(house, 'far.boards')
+    house.box((u0, v0, -0.03), (u1, v1, 0.04), '#ffffff', recess)
+    far_door = far_node(house, 'far.door')
+    seen_as([far, far_roof, far_boards, far_door], nodes, painted=(far_roof, far_boards, far_door))
+    not_too_dark([far_roof, far_boards, far_door])
     add_point('smoke', TO_MODEL @ Vector((CHIMNEY[0], TOP + 0.3, CHIMNEY[1])))
 
 export('prop', __file__)

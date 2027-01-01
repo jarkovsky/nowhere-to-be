@@ -7,7 +7,6 @@ import { PartsBuilder, createSmoke } from '../src/world/build.js';
 import { castRun, castingInto, plainerIndex } from '../src/world/casting.js';
 import { runToEnd } from '../src/core/slices.js';
 import { WINDOW_TURNS, smoothWindowMaterial } from '../src/world/windowlight.js';
-import { useModels } from '../src/vehicles/modelled.js';
 import { building, farShapeOf, glassOn, kitOf } from '../src/world/landmarks/homes.js';
 import { FAR_LEAST, farFrom } from '../src/world/farshapes.js';
 import { PUFF_APART, PUFF_SWELL, THICK } from '../src/world/flames.js';
@@ -16,18 +15,10 @@ import { buildFarm } from '../src/world/landmarks/farm.js';
 import { buildWindmill } from '../src/world/landmarks/windmill.js';
 import { buildDepot } from '../src/world/landmarks/depot.js';
 import { buildVillage } from '../src/world/landmarks/village.js';
+import { litAtNight } from '../src/world/landmarks/house.js';
 
 const HOMES = ['cabin', 'farmhouse', 'barn', 'silo', 'windmill', 'firestation', 'depot'];
 const WITH_WINDOWS = HOMES.filter(name => name !== 'silo');
-
-const inCode = run => {
-  useModels(false);
-  try {
-    return run();
-  } finally {
-    useModels(true);
-  }
-};
 
 const builtBy = build => {
   const scene = new THREE.Group();
@@ -69,6 +60,28 @@ test('each lit window of a model has one glow round it, however its pane is cut 
   assert.equal(points.geometry.attributes.position.count, 2);
 });
 
+test('a pane with its edges, and a lamp with all its sides, have one glow each, the pane towards its front and the lamp all round', () => {
+  const lit = geometry => litAtNight(geometry, 1, 1);
+  const pane = new THREE.BoxGeometry(0.3, 0.3, 0.04).toNonIndexed();
+  // Without the face at its back, as a plate on a wall is made: the last but one of a box's six sides is its front.
+  const front = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize }] of Object.entries(pane.attributes))
+    front.setAttribute(name, new THREE.BufferAttribute(array.slice(0, 30 * itemSize), itemSize));
+  const parts = new PartsBuilder();
+  parts.add(lit(front), '#ffffff', { x: 0, y: 1, z: 0 });
+  parts.add(lit(new THREE.CylinderGeometry(0.08, 0.08, 0.2, 8)), '#ffffff', { x: 3, y: 1, z: 0 });
+  const [points] = parts.mesh().children;
+  const { position, facing } = points.geometry.attributes;
+  assert.equal(position.count, 2);
+  const faces = [0, 1].map(i =>
+    [facing.getX(i), facing.getY(i), facing.getZ(i)].map(v => Math.round(v * 100) / 100 + 0),
+  );
+  assert.deepEqual(faces, [
+    [0, 0, 1],
+    [0, 0, 0],
+  ]);
+});
+
 test('the front of a model is the front of the place it is put in, and its mirror image is the right way out', () => {
   for (const mirrored of [false, true]) {
     const parts = new PartsBuilder();
@@ -87,20 +100,19 @@ test('the front of a model is the front of the place it is put in, and its mirro
   }
 });
 
-test('where the models cannot be had the buildings are built in code, with as many meshes', () => {
-  assert.equal(
-    inCode(() => building('cabin')),
-    null,
-  );
-  for (const build of [buildCampsites, buildFarm, buildWindmill, buildDepot, buildVillage]) {
-    const modelled = builtBy(build);
-    const coded = inCode(() => builtBy(build));
-    // The fire engine outside its station is drawn in more pieces from its model than in code. The camp's tent,
-    // its seats and its firewood come only as models: without them the cabin and the fire are all there is.
-    const missing = build === buildCampsites ? 1 : 0;
-    if (build !== buildVillage) assert.equal(modelled.meshes.length, coded.meshes.length + missing, build.name);
-    assert.ok(modelled.obstacles.length >= coded.obstacles.length, build.name);
-    assert.deepEqual(Object.keys(modelled.made ?? {}), Object.keys(coded.made ?? {}), build.name);
+test('each place of these buildings is drawn in a few meshes, and is solid', () => {
+  // How many meshes each is drawn in, and how many things stand in the way of a car at the least.
+  const most = new Map([
+    [buildCampsites, [5, 8]],
+    [buildFarm, [6, 30]],
+    [buildWindmill, [2, 2]],
+    [buildDepot, [2, 11]],
+    [buildVillage, [25, 40]],
+  ]);
+  for (const [build, [meshes, solids]] of most) {
+    const made = builtBy(build);
+    assert.ok(made.meshes.length <= meshes, `${build.name} is ${made.meshes.length} meshes`);
+    assert.ok(made.obstacles.length >= solids, `${build.name} has ${made.obstacles.length} solids`);
   }
 });
 

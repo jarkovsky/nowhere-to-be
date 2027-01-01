@@ -28,8 +28,11 @@ import { angleDelta, clamp, smoothstep } from './math.js';
 export const HULL = { halfLength: 22, halfBeam: 6.6, lanes: 5, deck: 0.9 };
 /** The island's ferry's hull: shorter, with the same deck and lanes. */
 export const ISLAND_HULL = { halfLength: 16, halfBeam: 6.6, lanes: 5, deck: 0.9 };
-/** The gorge's chain ferry: a pontoon with room for one car, and a trailer behind it, between low rails. */
-export const GORGE_HULL = { halfLength: 9, halfBeam: 3.6, lanes: 2.9, deck: 0.6 };
+/**
+ * The gorge's chain ferry: a pontoon with room for one car, and a trailer behind it, between low rails. Its quays'
+ * ramps are slipways: they begin (`from`) up on the bank, level with the ground there.
+ */
+export const GORGE_HULL = { halfLength: 9, halfBeam: 3.6, lanes: 2.9, deck: 0.6, quay: 0.45, from: -1.7 };
 /**
  * The icebreaker's, high and broad, its lanes between deep bulwarks: `quay` is how high over the
  * water the land end of its quays' ramps lies, so that a car drives nearly level on to its deck.

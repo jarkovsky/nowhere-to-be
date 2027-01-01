@@ -1,7 +1,7 @@
 // The machines that work at the roadworks, in the pits and on the building sites, where they are
 // models made in Blender (see models/README.md). Each comes as a tree of plain objects, one for every
 // part that turns or slides, named and hung from each other as in the file: whoever works the machine
-// turns those, as it would the groups of a machine built in code. What is drawn is one mesh for the
+// turns those. What is drawn is one mesh for the
 // whole of it and one for its glass, whose points follow the parts they belong to on the graphics chip
 // (three.js calls it a skeleton: here its bones are the parts, and every point follows just one). So a
 // machine of thirty parts takes two draw calls however it is posed, and a simple shape of a few hundred
@@ -189,7 +189,7 @@ class Parts extends THREE.Skeleton {
 }
 
 /**
- * The machine in the file called `file`, or null if there is no such model. `colors` are its paint,
+ * The machine in the file called `file`. `colors` are its paint,
  * by the name of each painted part in the file, `painted` for those not named. It has:
  *
  *   root      a group to put in a scene and to stand on the ground, its nose to -Z
@@ -200,7 +200,6 @@ class Parts extends THREE.Skeleton {
  */
 export function workMachine(file, colors) {
   const found = fileOf(file);
-  if (!found) return null;
   const { moving, near, glass, far, solids } = shapesOf(file, found, colors);
   const root = new THREE.Group();
   const nodes = {};

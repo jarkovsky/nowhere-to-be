@@ -1,5 +1,5 @@
 // The hamlet at the end of the road into the lakeland: four timber cottages round the square and a
-// boathouse on the shore with rowing boats drawn up beside it, every one of them a model made in Blender;
+// boathouse at the water's edge with its rowing boats, every one of them a model made in Blender;
 // this sets them on their ground and says what is solid. The cottages are roubenky of the Orlické
 // hory, two houses made in Blender. One (models/logcottage.py) is of dark logs laid in courses with pale
 // chinking showing between them, the log ends crossing at the corners, on a whitewashed stone footing
@@ -10,8 +10,10 @@
 // that no two neighbours are the same house, and no two of a kind are alike: each has paint of its own
 // and stands its own way round, and one has smoke from its chimney, one a lean-to woodshed and a
 // bench, one a porch and a woodpile, one a split-rail fence round its garden (models/cottageyard.py).
-// The boathouse (models/boatshed.py) is a low shed of grey planks under a shingled roof, open to the
-// water, with a boat on its bearers inside; the boats are the rowing boat of models/rowingboat.py.
+// The boathouse (models/boatshed.py) is a low shed of grey planks under a shingled roof, end on to the
+// shore and open to the water, with two boats on the sleepers inside it. From its mouth a slip goes down
+// into the water, poles laid across a ramp of shingle between two rows of boulders, and a third boat
+// lies drawn up on that; the boats are the rowing boat of models/rowingboat.py.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { LAKELAND } from '../layout.js';
@@ -20,6 +22,7 @@ import { terrainHeight } from '../terrain.js';
 import { PartsBuilder, createSmoke, localFrame } from '../build.js';
 import { building } from './homes.js';
 import { raise } from './raised.js';
+import { moved, setDown } from './setdown.js';
 
 /**
  * The two houses as their models make them, each in its own frame with the door in the long wall at +Z:
@@ -32,15 +35,18 @@ const HOUSES = {
 };
 /**
  * The boathouse as models/boatshed.py makes it, open to the water at +Z: half its width out to its eaves, half
- * its length, how high its ridge is and how high the bearers inside it are.
+ * its length, how high its ridge is and how high the sleepers inside it are.
  */
-const BOATHOUSE = { halfWide: 3.5, halfLong: 3.6, ridge: 3.5, bearers: 0.2 };
-/** How much room a rowing boat takes, and how one lies drawn up: its keel on the ground this far aft and
- * forward of its middle (see models/rowingboat.py), a little way into the shingle, heeled until the turn of
- * its bilge is down as well. */
-const BOAT = { halfX: 0.85, halfZ: 2.25 };
-const KEEL = { aft: 1.9, fore: 1.3, heel: 0.2, sunk: 0.03 };
-/** Where the things built on to the log cottage (models/cottageyard.py, and its own bench) stand, each as [the middle along, the middle out, half along, half out]. */
+const BOATHOUSE = { halfWide: 3.5, halfLong: 3.6, ridge: 3.5, sleepers: 0.2 };
+/**
+ * Its slip, which the model makes level and this tips down to the water: how far out from the shed's middle
+ * it begins and how long it is, how high its head is over the shed's floor and how deep its foot is under the
+ * lake, half its width out to its boulders, and how high over its shingle a keel lies on its poles.
+ */
+const SLIP = { from: 4.8, long: 6, head: 0.025, under: 0.35, halfWide: 2.2, poles: 0.1 };
+/** How much room a rowing boat takes, and how far one heels when it lies on its keel: on to the turn of its bilge. */
+const BOAT = { halfX: 0.85, halfZ: 2.25, heel: 0.2 };
+/** Where the things built on to the log cottage (models/cottageyard.py) stand, each as [the middle along, the middle out, half along, half out]. */
 const PORCH = [1.1, 4.5, 1.15, 0.85];
 const SHED = [6.5, -0.15, 1.25, 2.35];
 const BENCH = [-2.55, 3.85, 0.95, 0.22];
@@ -103,28 +109,25 @@ function cottage(scene, parts, obstacles, spec, site) {
   const side = spec.mirrored ? -1 : 1;
   const { roof, door, shutters, boards } = spec;
   const paint = { roof, door, shutters, boards, 'porch.roof': roof, 'shed.roof': roof };
-  const add = (...names) => home.add(parts, at(0, 0, 0), names, spec.mirrored, paint);
   // What is built on to a log cottage is a model of its own, made in the cottage's frame.
   const yard = building('cottageyard');
   const built = (...names) => yard.add(parts, at(0, 0, 0), names, spec.mirrored, paint);
   const solid = ([lx, lz, halfX, halfZ]) => obstacles.push(block(frame, side * lx, lz, halfX, halfZ));
 
-  add('body', 'roof', 'door');
-  if (spec.boards) add('boards');
-  if (spec.shutters) add('shutters');
+  home.add(parts, at(0, 0, 0), null, spec.mirrored, paint);
   obstacles.push({ ...block(frame, 0, 0, halfLong, halfDeep), tall: ridge });
 
   // The stone steps to a door without a porch are low enough to be driven over.
   if (spec.porch) {
     built('porch', 'porch.roof');
     solid(PORCH);
-  } else if (spec.house === 'logcottage') add('steps');
+  } else if (spec.house === 'logcottage') built('steps');
   if (spec.shed) {
     built('shed', 'shed.roof');
     solid(SHED);
   }
   if (spec.bench) {
-    add('bench');
+    built('bench');
     solid(BENCH);
   }
   if (spec.woodpile) {
@@ -168,17 +171,13 @@ function fence(parts, obstacles, frame, line) {
 }
 
 /**
- * A rowing boat with its bow towards `rotation` and its hull in the paint given, its oars taken out of it:
- * drawn up on the shore, where it lies along the slope and heels over on to its bilge, or standing `level`
- * at that height on the bearers in the boathouse.
+ * A rowing boat with the middle of its keel at (x, y, z), its bow towards `rotation` and raised by `pitch`,
+ * heeled over by `heel`, its hull in the paint given and its oars taken out of it.
  */
-function boat(parts, obstacles, { x, z, rotation, hull, level = null }) {
+function boat(parts, { x, y, z, rotation, hull, pitch = 0, heel = 0 }) {
   const skiff = building('rowingboat');
-  const along = k => terrainHeight(x + Math.sin(rotation) * k, z + Math.cos(rotation) * k);
-  const slope = level === null ? (along(KEEL.fore) - along(-KEEL.aft)) / (KEEL.fore + KEEL.aft) : 0;
-  const y = level ?? along(-KEEL.aft) + slope * KEEL.aft - KEEL.sunk;
   // The model's bow is at -Z.
-  const turn = new THREE.Euler(Math.atan(slope), rotation + Math.PI, level === null ? KEEL.heel : 0, 'YXZ');
+  const turn = new THREE.Euler(pitch, rotation + Math.PI, heel, 'YXZ');
   const base = new THREE.Matrix4().compose(
     new THREE.Vector3(x, y, z),
     new THREE.Quaternion().setFromEuler(turn),
@@ -188,19 +187,60 @@ function boat(parts, obstacles, { x, z, rotation, hull, level = null }) {
     if (node.name === 'oars') continue;
     parts.add(skiff.shape(node.name), node.name === 'painted' ? hull : null, base.clone().multiply(node.modelMatrix));
   }
-  if (level === null) obstacles.push({ x, z, ...BOAT, rotation, radius: 0 });
 }
 
-/** The boathouse, open to the water, with a rowing boat on the bearers under its roof. Returns its frame. */
+/**
+ * The slip of the boathouse in `frame`, from the shingle at its mouth down under the lake, with a boat drawn
+ * up on it: stern to the water and clear of it, bow to the shed. The bank under it is steeper than it is, so
+ * it stands out of the ground more and more towards the water, and what of it is dry is solid.
+ */
+function slip(parts, obstacles, frame) {
+  const head = frame.y + SLIP.head;
+  const fall = (head - (LAKELAND.level - SLIP.under)) / SLIP.long;
+  const top = lz => head - fall * (lz - SLIP.from);
+  const turn = new THREE.Euler(Math.atan(fall), frame.rotation, 0, 'YXZ');
+  const { x, z } = frame.local(0, SLIP.from);
+  const laid = new THREE.Matrix4().compose(
+    new THREE.Vector3(x, head, z),
+    new THREE.Quaternion().setFromEuler(turn),
+    new THREE.Vector3(1, 1, 1),
+  );
+  // The slip is made where it lies before the shed: here it is set down about its own head.
+  const shed = building('boatshed');
+  const own = shed.hinge('slip');
+  setDown(parts, shed, laid.multiply(moved(-own.x, -own.y, -own.z)), ['slip']);
+  // Solid from half a metre above its head, where its first poles lie at the shed's mouth, to where the water
+  // covers it.
+  const dry = (head - LAKELAND.level) / fall;
+  obstacles.push(block(frame, 0, SLIP.from + dry / 2 - 0.25, SLIP.halfWide, dry / 2 + 0.25));
+
+  // The boat's stern is a hand over the water, where the slip goes under.
+  const middle = SLIP.from + dry - BOAT.halfZ - 0.15;
+  boat(parts, {
+    ...frame.local(0.08, middle),
+    y: top(middle) + SLIP.poles,
+    rotation: frame.rotation + Math.PI,
+    hull: '#5f8790',
+    pitch: Math.atan(fall),
+    heel: BOAT.heel,
+  });
+  obstacles.push(block(frame, 0.08, middle, BOAT.halfX, BOAT.halfZ));
+}
+
+/**
+ * The boathouse at the water's edge, with two rowing boats on the sleepers under its roof, their bows to the
+ * water, and its slip. Returns its frame.
+ */
 function boathouse(parts, obstacles, site) {
   const frame = framer(site);
-  building('boatshed').add(parts, frame.at(0, 0, 0));
-  boat(parts, obstacles, {
-    ...frame.local(0, 0.1),
-    rotation: frame.rotation,
-    hull: '#6d9296',
-    level: frame.y + BOATHOUSE.bearers,
-  });
+  building('boatshed').add(parts, frame.at(0, 0, 0), ['body']);
+  for (const [lx, lz, hull] of [
+    [-1.3, 0.1, '#6d9296'],
+    [1.25, -0.15, '#8c4a3b'],
+  ]) {
+    boat(parts, { ...frame.local(lx, lz), y: frame.y + BOATHOUSE.sleepers, rotation: frame.rotation, hull });
+  }
+  slip(parts, obstacles, frame);
   // Solid out to its eaves, which are lower than a car is tall.
   obstacles.push({ ...block(frame, 0, 0, BOATHOUSE.halfWide, BOATHOUSE.halfLong), tall: BOATHOUSE.ridge });
   return frame;
@@ -218,12 +258,8 @@ export function* hamletSlices(scene, obstacles) {
     yield 'cottages';
   }
   yield 'hamlet';
-  const shore = LAKELAND.hamlet.boathouse;
-  const house = boathouse(parts, obstacles, shore);
+  boathouse(parts, obstacles, LAKELAND.hamlet.boathouse);
   yield 'hamlet';
-  // Two more boats on the shingle: one drawn up beside the shed, one nearer the water.
-  boat(parts, obstacles, { ...house.local(4.45, 1.0), rotation: shore.rotation, hull: '#8c4a3b' });
-  boat(parts, obstacles, { ...house.local(-0.6, 12.3), rotation: shore.rotation + 0.12, hull: '#5f8790' });
   scene.add(parts.mesh());
   return { update: time => smokes.forEach(smoke => smoke.update(time)) };
 }

@@ -24,7 +24,7 @@ const ROOT = resolve(dirname(here), '..');
 
 /**
  * The most a model of each kind may take: triangles drawn near, everything included, and the
- * bytes of its file. Today's vehicles built in code take 3,200 to 8,200 triangles.
+ * bytes of its file.
  */
 export const BUDGETS = {
   // A vehicle from the garage, which the player drives and sees closest.

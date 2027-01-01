@@ -16,7 +16,6 @@ import {
   glassMaterial,
   modelOf,
   satinMaterial,
-  useModels,
 } from '../src/vehicles/modelled.js';
 import { createFriends } from '../src/vehicles/friends.js';
 import { createVehicle, offRoader, rapidResponse } from '../src/vehicles/traffic.js';
@@ -88,16 +87,6 @@ const near = (a, b, message) =>
     `${message}: ${a} is not ${b}`,
   );
 
-/** Runs `check` with every vehicle built in code, as when the file of models could not be fetched. */
-function withoutModels(check) {
-  useModels(false);
-  try {
-    check();
-  } finally {
-    useModels(true);
-  }
-}
-
 test('each modelled vehicle is one of the garage, with handling of its own, and its file has all the game builds it from', () => {
   assert.deepEqual(Object.keys(MODELLED).sort(), [...VEHICLES].sort(), 'the whole garage is modelled');
   for (const [id, row] of Object.entries(MODELLED)) {
@@ -126,7 +115,7 @@ test('each modelled vehicle is one of the garage, with handling of its own, and 
     if (row.tent.ladder) assert.ok(row.tent.length > 1 && row.tent.ladder > 0.8, `${id} says what tent it carries`);
     else assert.ok(row.tent.length < 1.2, `${id} carries its tent packed`);
   }
-  assert.equal(modelOf('estate'), null, 'a vehicle with no row is built in code');
+  assert.equal(modelOf('estate'), null, 'a vehicle with no row has no model');
 });
 
 test('the garage builds each from its file: its own wheels where the file has them, and what is mounted where its points say', () => {
@@ -359,82 +348,34 @@ test('the far shape casts the shadow of its body and wheels, which cast none the
   }
 });
 
-test('with no models every vehicle is built in code, as it was', () => {
-  withoutModels(() => {
-    const car = createCar();
-    const reach = {
-      offroader: [2.17, 2.23, 1.3],
-      pickup: [2.51, 2.63, 1.24],
-      van: [2.36, 2.36, 1.18],
-      tractor: [2.25, 2.25, 1.28],
-      lorry: [2.73, 3.39, 1.59],
-      flatbed: [4.26, 5.87, 1.59],
-      expedition: [2.71, 3.96, 1.38],
-      hyundai: [2.16, 2.2, 1.06],
-      mercedes: [2.65, 2.44, 1.11],
-      miata: [2.02, 2.05, 1],
-      towtruck: [2.88, 3.32, 1.25],
-      shorty: [1.98, 2.11, 0.99],
-      sixwheeler: [3.53, 4.09, 1.42],
-      crawler: [1.87, 1.88, 1.2],
-      mountaintruck: [2.13, 2.31, 1.1],
-      police: [2.57, 2.42, 1.12],
-      ambulance: [2.73, 3.15, 1.24],
-      fireengine: [3.78, 3.99, 1.49],
-      rv: [2.44, 2.42, 1.12],
-      dunebuggy: [1.86, 2.22, 1.07],
-    };
-    for (const [id, expected] of Object.entries(reach)) {
-      assert.equal(modelOf(id), null);
-      car.customize('sage', ['flag', 'teddy', 'tent'], id);
-      assert.equal(car.spec.model, undefined, `${id} is built in code`);
-      assert.deepEqual(Object.keys(car.mounts).sort(), ['flag', 'hitch', 'teddy', 'winch']);
-      const { front, back, half } = car.size;
-      assert.deepEqual(
-        [front, back, half].map(value => Math.round(value * 100) / 100),
-        expected,
-        `${id} reaches as far as it did`,
-      );
-      assert.ok(car.wheels.length >= 4);
-      for (const wheel of car.wheels) assert.equal(wheel.contact, undefined, 'its tyres ride on their own corners');
-      assert.equal(casting(car.root).filter(mesh => mesh.material === shadowOnly).length, 0);
-      // It drives, lights up and gets dirty like any other, and far off it is drawn as it is.
-      const whole = count(drawn(car.root));
-      car.setFar(true);
-      assert.equal(count(drawn(car.root)), whole);
-      car.setFar(false);
-      car.setLights(1, true, true);
-      car.setBlue(true);
-      car.setMud(0.5);
-      car.root.position.z -= 1;
-      car.animate(0.5);
-      assert.equal(lamps(car, 0xffd88e).length, id === 'miata' ? 2 : 1);
-      if (id === 'rv') assert.equal(lamps(car, 0x2563ff).length, 2, 'it has its two banks of blue lamps');
+test('every vehicle takes all that goes on it, reaches as far as its body and wheels do, and drives, lights up and gets dirty', () => {
+  const car = createCar();
+  for (const [id, { file }] of Object.entries(MODELLED)) {
+    car.customize('sage', ['flag', 'teddy', 'tent'], id);
+    assert.equal(car.spec.model, file, id);
+    assert.deepEqual(Object.keys(car.mounts).sort(), ['flag', 'hitch', 'seat', 'teddy', 'winch']);
+    const box = new THREE.Box3();
+    for (const node of model(file).parts) {
+      // What is loose on it is left out of its size, as its luggage is not.
+      if (!node.isFar) box.union(node.geometry.boundingBox.clone().applyMatrix4(node.modelMatrix));
     }
-
-    // In the traffic too, with what the off-roaders carried on their racks.
-    for (const load of ['kayaks', 'cans']) {
-      const description = offRoader('#d2a540', load)();
-      assert.equal(description.far, undefined);
-      assert.equal(description.length, 4.6);
-      const vehicle = createVehicle(description);
-      assert.notEqual(vehicle.body.material, satinMaterial);
-      vehicle.join(true);
-      vehicle.join(false);
-    }
-    const visitor = createVehicle(rapidResponse());
-    assert.equal(visitor.beacons.length, 2);
-    assert.notEqual(visitor.body.material, satinMaterial);
-    // And parked as a friend's.
-    const copies = createCopies(new THREE.Scene());
-    const statue = copies.statueOf('offroader', 'blue');
-    assert.equal(statue.userData.smooth, false);
-    assert.equal(copies.statueOf('offroader', 'blue', true), statue, 'it has the one shape, near or far');
-  });
-  assert.ok(modelOf('offroader'), 'and the models are back for whatever is built next');
+    const { front, back, half } = car.size;
+    for (const [is, was, what] of [
+      [front, -box.min.z, 'ahead'],
+      [back, box.max.z, 'behind'],
+      [half, Math.max(-box.min.x, box.max.x), 'to the side'],
+    ])
+      assert.ok(Math.abs(is - was) < 0.35, `${id} reaches ${is.toFixed(2)} m ${what}, its file ${was.toFixed(2)} m`);
+    assert.ok(car.wheels.length >= 4);
+    car.setLights(1, true, true);
+    car.setBlue(true);
+    car.setMud(0.5);
+    car.root.position.z -= 1;
+    car.animate(0.5);
+  }
 });
 
-test('a vehicle that is only a model needs no more than its row, and is the off-roader built in code where its file is missing', () => {
+test('a vehicle needs no more than its row and its model, and one nobody knows is the off-roader', () => {
   MODELLED.estate = { file: 'rv', tent: { length: 2, ladder: 1.12 } };
   try {
     const car = createCar({ mud: false });
@@ -442,17 +383,8 @@ test('a vehicle that is only a model needs no more than its row, and is the off-
     assert.equal(car.spec.model, 'rv');
     assert.equal(car.wheels.length, 4);
     assert.ok(vehicleParts('estate', '#3f6e5a').spec.far);
-    withoutModels(() => {
-      const plain = createCar({ mud: false });
-      plain.customize('orange', [], 'estate');
-      assert.equal(plain.spec.model, undefined);
-      const { front, back, half } = plain.size;
-      assert.deepEqual(
-        [front, back, half].map(value => Math.round(value * 100) / 100),
-        [2.17, 2.23, 1.3],
-      );
-      assert.ok(!vehicleParts('estate').painted.isEmpty);
-    });
+    car.customize('orange', [], 'nobody');
+    assert.equal(car.spec.model, 'offroader');
   } finally {
     delete MODELLED.estate;
   }
@@ -530,11 +462,8 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     const file = model(row.file);
     const whole = copies.statueOf(id, 'blue');
     const far = copies.statueOf(id, 'blue', true);
-    assert.equal(whole.userData.smooth, true);
-    assert.equal(far.userData.smooth, true);
     assert.ok(
-      triangles(whole) + triangles(whole.userData.glass ?? whole) * (whole.userData.glass ? 1 : 0) >
-        file.triangles * 0.95,
+      triangles(whole) + triangles(whole.userData.glass) > file.triangles * 0.95,
       `${id} is ${triangles(whole)} triangles of ${file.triangles}`,
     );
     const share = row.bed?.load || row.lift || row.popups || row.trailer ? 2 : 3;
@@ -573,10 +502,8 @@ test('a modelled friend at the depot has glass in its windows and casts its far 
   const friends = createFriends(scene, { obstacles: [], onHorn: () => {}, vehicle: 'offroader', color: 'sage' });
   // The one whose vehicle the player takes has the player's off-roader instead.
   friends.choose('hyundai', 'sage');
-  const statues = scene.children.filter(object => object.isMesh && object.geometry.userData.smooth !== undefined);
-  const parked = statues.filter(statue => statue.geometry.userData.smooth);
+  const statues = scene.children.filter(object => object.isMesh && object.geometry.userData.glass !== undefined);
   assert.equal(statues.length, 5);
-  assert.equal(parked.length, 5, 'all of them are modelled');
   for (const statue of statues) {
     const casters = casting(statue);
     assert.equal(casters.length, 1, 'one shape casts its shadow');

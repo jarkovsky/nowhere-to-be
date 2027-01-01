@@ -147,6 +147,11 @@
       >
         Arrow keys or WASD to drive
       </p>
+      <!-- In place of the hint, once the world has taken a few tries to fetch (see stillWaiting in title.js). -->
+      <div id="still-waiting" class="still-waiting" role="status" hidden>
+        <p class="title-hint">The world is still on its way. Are you online?</p>
+        <button class="button">Try again</button>
+      </div>
       <script>
         // On a touch screen the hint is the one for a touch screen from the first paint (see ready in ui.js).
         if (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0) {

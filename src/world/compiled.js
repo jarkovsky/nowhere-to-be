@@ -2,21 +2,18 @@
 // where the long grass grows and where the rails beside the steep places run (see compile.js),
 // and where each landmark lies (see landmarkCensus in landmarks/index.js). They take the
 // longest to work out and are the same on every visit, so when the game is built they are worked
-// out once and kept in a file, and a page fetches the file. Where there is no file (in Node, for the tests and for making the file
-// itself) or it can't be read, each part is worked out where it is first wanted, as it would be.
+// out once and kept in a file, and a page fetches the file, however many tries that takes (see core/insist.js).
+// Where there is no file (in Node, for the tests and for making the file itself), each part is worked out where it is
+// first wanted.
+import { firstFiles } from '../core/insist.js';
 import { fetchPacked } from './pack.js';
 
 /* global __WORLD_PACK__ */
 
-/** What the packed file at `address` holds, or null where there is none or it can't be read. */
+/** What the packed file at `address` holds, or null where there is none. */
 export async function loadPack(address) {
   if (!address || typeof document === 'undefined') return null;
-  try {
-    return await fetchPacked(address);
-  } catch (error) {
-    console.warn('The world is worked out here rather than loaded:', error);
-    return null;
-  }
+  return firstFiles.get(options => fetchPacked(address, options));
 }
 
 /** The parts of the world worked out ahead of time, by name, or null where there are none. */

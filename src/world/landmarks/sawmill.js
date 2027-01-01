@@ -8,7 +8,7 @@ import { clamp, smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { ride, wheelOf } from '../../core/standing.js';
 import { FOOTHILLS } from '../layout.js';
-import { PartsBuilder, gableRoof, vertexColorMaterial } from '../build.js';
+import { PartsBuilder, gableRoof } from '../build.js';
 import { roofOverBox } from '../roofs.js';
 import { drivingHeight } from '../terrain.js';
 import { framer } from './frame.js';
@@ -118,73 +118,11 @@ function planks(parts, frame, x, z, width, depth, height) {
 
 /** The forklift, facing -Z: `forks` is what slides up its mast, and `wheels` turn. */
 function forkliftTruck() {
-  const model = workMachine('forklift', { painted: ORANGE });
-  if (model) {
-    const { root, nodes, parts } = model;
-    const wheels = Object.entries(nodes)
-      .filter(([name]) => name.startsWith('wheel.'))
-      .map(([, node]) => wheelOf(node, node.position.y));
-    return { root, parts, wheels, forks: nodes.forks, low: nodes.forks.position.y };
-  }
-  // An orange body with its counterweight behind, a seat under a cage of bars, a mast with forks,
-  // and four wheels, the ones it steers by smaller.
-  const forklift = new THREE.Group();
-  const lorry = new PartsBuilder({ bevel: 0.07 })
-    .box(1.12, 0.44, 1.9, ORANGE, { y: 0.6, z: 0.3 })
-    .box(1.26, 0.12, 0.62, ORANGE, { y: 0.84, z: -0.36 })
-    .box(0.96, 0.44, 0.86, ORANGE, { y: 1.02, z: 0.72 })
-    .box(1.2, 0.86, 0.42, '#454b49', { y: 0.86, z: 1.28 })
-    .box(0.9, 0.62, 0.2, ORANGE, { y: 1.08, z: -0.48 })
-    .box(0.54, 0.14, 0.54, DARK, { y: 1.29, z: 0.62 })
-    .box(0.52, 0.6, 0.14, DARK, { y: 1.6, z: 0.92, rx: 0.12 });
-  lorry.bevel = 0;
-  lorry
-    .add(new THREE.TorusGeometry(0.17, 0.025, 5, 12), DARK, { y: 1.62, z: -0.2, rx: -1.0 })
-    .box(0.32, 0.03, 0.04, DARK, { y: 1.62, z: -0.2, rx: -1.0 })
-    .beam({ x: 0, y: 1.62, z: -0.2 }, { x: 0, y: 1.3, z: -0.42 }, 0.05, DARK);
-  for (const x of [-0.5, 0.5]) {
-    lorry
-      .beam({ x, y: 1.1, z: -0.5 }, { x: x * 0.94, y: 2.86, z: -0.24 }, 0.075, DARK)
-      .beam({ x, y: 1.2, z: 1.2 }, { x: x * 0.94, y: 2.86, z: 0.98 }, 0.075, DARK)
-      .box(0.09, 0.09, 1.36, DARK, { x: x * 0.94, y: 2.88, z: 0.37 })
-      // The mast: a pair of channels, joined over the top and across the middle, the foot of each on the axle.
-      .box(0.1, 2.5, 0.14, STEEL, { x: x * 0.92, y: 1.36, z: -0.86 })
-      .box(0.09, 0.12, 0.3, DARK, { x: x * 0.92, y: 0.5, z: -0.72 });
-  }
-  for (let k = 0; k < 6; k++) lorry.box(0.98, 0.05, 0.07, DARK, { y: 2.91, z: -0.24 + k * 0.243 });
-  for (const y of [0.3, 1.5, 2.54]) lorry.box(0.96, 0.1, 0.08, DARK, { y, z: -0.82 });
-  lorry.add(new THREE.CylinderGeometry(0.05, 0.05, 2.1, 8), '#c9cdc6', { y: 1.4, z: -0.83 });
-  for (const [x, z, r] of [
-    [-0.72, -0.3, 0.38],
-    [0.72, -0.3, 0.38],
-    [-0.66, 1.0, 0.3],
-    [0.66, 1.0, 0.3],
-  ]) {
-    const turned = { x, y: r, z, rz: Math.PI / 2 };
-    lorry.add(new THREE.CylinderGeometry(r, r, 0.26, 14), '#2c302e', turned);
-    lorry.add(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.29, 10), '#e4dcc4', turned);
-  }
-  forklift.add(lorry.mesh());
-  const forks = new THREE.Group();
-  forks.add(
-    new PartsBuilder({ bevel: 0.025 })
-      .box(1.16, 0.1, 0.07, DARK, { y: 0.14, z: -0.985 })
-      .box(1.16, 0.1, 0.07, DARK, { y: 0.52, z: -0.985 })
-      .box(0.07, 0.9, 0.05, DARK, { x: -0.5, y: 0.55, z: -0.985 })
-      .box(0.07, 0.9, 0.05, DARK, { x: 0.5, y: 0.55, z: -0.985 })
-      .box(1.07, 0.07, 0.05, DARK, { y: 0.98, z: -0.985 })
-      .box(0.14, 0.56, 0.06, STEEL, { x: -0.35, y: 0.32, z: -1.04 })
-      .box(0.14, 0.56, 0.06, STEEL, { x: 0.35, y: 0.32, z: -1.04 })
-      .box(0.14, 0.06, 1.2, STEEL, { x: -0.35, y: 0.07, z: -1.6 })
-      .box(0.14, 0.06, 1.2, STEEL, { x: 0.35, y: 0.07, z: -1.6 })
-      .mesh(),
-  );
-  // The model's forks reach further out than these did.
-  forks.position.z = -0.45;
-  forklift.add(forks);
-  const root = forklift;
-  const layout = { track: 1.4, front: -0.3, rear: 1 };
-  return { root, wheels: [], layout, forks, low: 0 };
+  const { root, nodes, parts } = workMachine('forklift', { painted: ORANGE });
+  const wheels = Object.entries(nodes)
+    .filter(([name]) => name.startsWith('wheel.'))
+    .map(([, node]) => wheelOf(node, node.position.y));
+  return { root, parts, wheels, forks: nodes.forks, low: nodes.forks.position.y };
 }
 
 /** The bundle of planks it carries: four layers strapped together on two bearers, its foot at 0. */

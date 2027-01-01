@@ -12,9 +12,6 @@ import { PartsBuilder, baseColorAt, paintBaseAt } from '../world/build.js';
 import { sheenOfSky } from '../world/reflection.js';
 import { fileOf, satinMaterial } from './modelled.js';
 
-const GLASS = '#3d5560';
-const DARK = '#2f3430';
-
 const SPIN_UP = 4;
 const SPIN_DOWN = 5;
 const TAXI = 5;
@@ -55,13 +52,13 @@ const tint = new THREE.Color();
 const near = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.01;
 
 /**
- * The plane from its model (see models/trainer.py), or null if there is none. All that stands
- * still is one mesh, with the canopy and the propeller each one more; far off it is a plain shape
- * with the same propeller.
+ * A low-wing trainer, nose towards -Z, standing on its wheels at y = 0, in the colours given
+ * (`body`, `trim`, `stripe`), and its propeller, to be turned about Z (see models/trainer.py). With
+ * `crewed` somebody sits in the left seat. All that stands still is one mesh, with the canopy and the
+ * propeller each one more; far off it is a plain shape with the same propeller.
  */
-function modelledPlane(colors, crewed) {
+export function buildPlane(colors, { crewed = false } = {}) {
   const found = fileOf('trainer');
-  if (!found) return null;
   const pairs = Object.entries(PAINTED).map(([name, color]) => [new THREE.Color(color), new THREE.Color(colors[name])]);
   /** The shapes of `nodes`, those that take the plane's paint in its colours, joined into one. */
   const shapeOf = nodes => {
@@ -97,71 +94,6 @@ function modelledPlane(colors, crewed) {
   propeller.position.copy(found.node('propeller').modelPosition);
   propeller.add(drawn(shapeOf([found.node('propeller')])));
   root.add(propeller);
-  return { root, propeller };
-}
-
-/**
- * A low-wing trainer, nose towards -Z, standing on its wheels at y = 0, in the colours given, and
- * its propeller, to be turned about Z. With `crewed` somebody sits in the left seat.
- */
-export function buildPlane({ body, trim, stripe }, { crewed = false } = {}) {
-  return modelledPlane({ body, trim, stripe }, crewed) ?? codeBuiltPlane({ body, trim, stripe });
-}
-
-/** The same built from boxes, for when the file of models could not be had. */
-function codeBuiltPlane({ body, trim, stripe }) {
-  const root = new THREE.Group();
-  const parts = new PartsBuilder();
-  parts.box(1.1, 1.15, 3.6, body, { y: 1.35, z: -0.2 }); // cabin
-  parts.box(1.0, 0.95, 1.3, body, { y: 1.3, z: -2.6 }); // engine cowling
-  // The tail cone, narrowing towards the fin: four flat sides, turned square to the cabin's.
-  parts.add(new THREE.CylinderGeometry(0.22, 0.78, 3.2, 4).rotateY(Math.PI / 4), body, {
-    y: 1.38,
-    z: 3.1,
-    rx: Math.PI / 2,
-    sx: 0.95,
-  });
-  parts.add(new THREE.SphereGeometry(1, 12, 8), GLASS, { y: 1.95, z: -0.6, sx: 0.5, sy: 0.48, sz: 1.15 }); // canopy
-  for (const x of [-0.56, 0.56]) {
-    parts.box(0.02, 0.16, 6.2, stripe, { x, y: 1.25, z: 0.6 }); // cheatline
-    parts.box(0.02, 0.1, 5.8, trim, { x, y: 1.06, z: 0.4 });
-  }
-  // Wings with a little dihedral, painted tips, and the tailplane and fin.
-  for (const side of [-1, 1]) {
-    parts.box(4.4, 0.16, 1.6, body, { x: side * 2.6, y: 0.95, z: -0.4, rz: side * 0.06 });
-    parts.box(0.6, 0.18, 1.62, trim, { x: side * 4.6, y: 1.08, z: -0.4, rz: side * 0.06 });
-    parts.box(1.4, 0.1, 0.9, body, { x: side * 0.85, y: 1.62, z: 4.35 });
-  }
-  parts.box(0.1, 1.3, 1.1, body, { y: 2.25, z: 4.3, rx: -0.3 }); // fin
-  parts.box(0.12, 0.9, 0.5, trim, { y: 2.35, z: 4.85, rx: -0.3 }); // rudder
-  // Fixed tricycle undercarriage with spats over the main wheels.
-  parts.box(0.1, 0.8, 0.1, DARK, { y: 0.55, z: -2.3 });
-  parts.add(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 10), DARK, { y: 0.22, z: -2.3, rz: Math.PI / 2 });
-  for (const side of [-1, 1]) {
-    parts.beam({ x: side * 0.4, y: 0.9, z: -0.2 }, { x: side * 1.25, y: 0.35, z: -0.2 }, 0.1, DARK);
-    parts.add(new THREE.SphereGeometry(1, 8, 6), trim, {
-      x: side * 1.25,
-      y: 0.3,
-      z: -0.2,
-      sx: 0.16,
-      sy: 0.3,
-      sz: 0.48,
-    });
-  }
-  root.add(parts.mesh());
-
-  const propeller = new THREE.Group();
-  propeller.position.set(0, 1.3, -3.3);
-  const blades = new PartsBuilder()
-    .add(new THREE.ConeGeometry(0.24, 0.5, 10), trim, { z: -0.1, rx: -Math.PI / 2 })
-    .box(0.14, 1.95, 0.05, DARK)
-    .box(0.15, 0.2, 0.06, '#e3b83c', { y: 0.88 })
-    .box(0.15, 0.2, 0.06, '#e3b83c', { y: -0.88 });
-  propeller.add(blades.mesh());
-  root.add(propeller);
-  root.traverse(child => {
-    if (child.isMesh) child.castShadow = true;
-  });
   return { root, propeller };
 }
 

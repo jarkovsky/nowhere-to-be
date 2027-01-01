@@ -24,8 +24,6 @@ import { cottage } from './farms.js';
 import { framer } from './frame.js';
 import { building } from './homes.js';
 
-const RENDER = '#c9c3b8';
-const RED = '#c5281f';
 const ALARM = 10;
 /** The station: where its walls stand, and the bay that is driven through (see VILLAGE in layout.js). */
 const STATION = VILLAGE.fireStation;
@@ -97,23 +95,21 @@ function fireStation(parts, obstacles, frame, { door, room, lamp }) {
   const [middle, across] = [(front + back) / 2, (left + right) / 2];
   const models = ['firestation', 'firestationtower', 'firestationroom', 'firestationlockers'].map(building);
   const shut = SHUT_BAYS.map(x => at(x, FLOOR, front - DOOR_IN));
-  if (models.every(Boolean)) {
-    const [shell, tower, inside, lockers] = models;
-    shell.add(parts, at(0, 0, 0), ['body']).addAlone(door, 'door');
-    for (const place of shut) shell.addAlone(parts, 'door', place);
-    tower.add(parts, at(0, 0, 0));
-    inside.add(room, at(0, 0, 0));
-    lockers.add(room, at(0, 0, 0), ['lockers']);
-    for (let k = 0; k < LOCKERS.count; k++)
-      lockers.addAlone(room, 'gear', at(LOCKERS.x, 0, LOCKERS.z - k * LOCKERS.apart));
-    addFooting(parts, frame, {
-      x: across,
-      z: middle,
-      width: right - left + 0.1,
-      depth: front - back + 0.1,
-      height: 0.05,
-    });
-  } else hallInCode(parts, frame, { door, shut });
+  const [shell, tower, inside, lockers] = models;
+  shell.add(parts, at(0, 0, 0), ['body']).addAlone(door, 'door');
+  for (const place of shut) shell.addAlone(parts, 'door', place);
+  tower.add(parts, at(0, 0, 0));
+  inside.add(room, at(0, 0, 0));
+  lockers.add(room, at(0, 0, 0), ['lockers']);
+  for (let k = 0; k < LOCKERS.count; k++)
+    lockers.addAlone(room, 'gear', at(LOCKERS.x, 0, LOCKERS.z - k * LOCKERS.apart));
+  addFooting(parts, frame, {
+    x: across,
+    z: middle,
+    width: right - left + 0.1,
+    depth: front - back + 0.1,
+    height: 0.05,
+  });
   // Lamps under the ceiling between the bays, and tubes along the walls.
   for (const z of [-2.6, -6.2, -10, -13.6]) {
     for (const x of [bay, SHUT_BAYS[0]]) lamp.box(0.22, 0.08, 1.9, '#fff1d2', at(x, 5.42, z));
@@ -149,40 +145,6 @@ function fireStation(parts, obstacles, frame, { door, room, lamp }) {
   const doorways = [front - wall / 2, back + wall / 2].map(z => block(from, to, z - wall / 2, z + wall / 2));
   obstacles.push(...doorways);
   return { doorways, whole };
-}
-
-/** The station, plainly, where its models can't be had; what stands round it is left out there. */
-function hallInCode(parts, { at }, { door, shut }) {
-  const { left, right, front, back, bay } = STATION;
-  const [top, head, thick] = [10, STATION.door.height, 0.3];
-  const box = (x0, x1, y0, y1, z0, z1, color = RENDER) =>
-    parts.box(x1 - x0, y1 - y0, z1 - z0, color, at((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
-  for (const x of [left, right - thick]) box(x, x + thick, 0, top, back, front);
-  for (const [z, bays] of [
-    [front - thick, [SHUT_BAYS[0], bay, SHUT_BAYS[1]]],
-    [back, [bay]],
-  ]) {
-    let from = left + thick;
-    for (const x of bays) {
-      box(from, x - STATION.door.half, 0, top, z, z + thick);
-      box(x - STATION.door.half, x + STATION.door.half, head, top, z, z + thick);
-      from = x + STATION.door.half;
-    }
-    box(from, right - thick, 0, top, z, z + thick);
-  }
-  box(left + thick, right - thick, top - 0.4, top - 0.2, back + thick, front - thick, '#c3c4c0');
-  for (let k = 0; k < 10; k++) {
-    const x = left + (k < 3 ? 1.2 + k * 1.65 : 6.95 + (k - 3) * 1.93);
-    box(x - 0.34, x + 0.34, 6.6, 8.4, front - 0.1, front + 0.07, '#526e79');
-  }
-  box(3.75, 7.05, top - 0.3, 15.4, back + 0.75, back + 4.05); // the tower
-  const wide = STATION.door.half * 2 + 0.16;
-  const each = DOOR.top / DOOR.panels;
-  for (let k = 0; k < DOOR.panels; k++) {
-    const color = k === 2 ? RED : '#ecebe5';
-    door.box(wide, each - 0.05, 0.1, color, { y: (k + 0.5) * each });
-    for (const place of shut) parts.box(wide, each - 0.05, 0.1, color, { ...place, y: place.y + (k + 0.5) * each });
-  }
 }
 
 /**

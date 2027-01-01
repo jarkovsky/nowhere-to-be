@@ -34,7 +34,7 @@ from kit.house import House, Place, chance, toned  # noqa: E402
 from kit.peaks.far import take_after  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
-TIMBER, INSIDE, STEEL, GRATING, STAIRS = '#b0a698', '#9a9288', '#4c5154', '#737a7d', '#8b9396'
+TIMBER, INSIDE, STEEL, GRATING, STAIRS = '#d6b88f', '#bd9f76', '#4c5154', '#737a7d', '#8b9396'
 CONCRETE, PLAQUE, RAIL, RED, WHITE = '#bab4a7', '#45484a', '#6c5b4a', '#c9372c', '#ece8dd'
 
 Y = Vector((0, 1, 0))
@@ -230,7 +230,7 @@ far = house.node('far')
 
 # The laths stand so close that a full bake leaves their sides and all behind them black: from the track the
 # tower is grey timber, not a dark slab, so the shade between them is held to a third.
-bake_shade([whole], reach=0.6, darkest=0.68)
+bake_shade([whole], reach=0.6, darkest=0.78)
 bake_shade([far], reach=1.5, darkest=0.6)
 # Each side of the far shape is laths and what shows between them, the deck and the stairs from above: it takes one tone for each from the tower.
 take_after(far, [whole])
