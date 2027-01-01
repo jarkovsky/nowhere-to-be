@@ -29,7 +29,7 @@ export function buildSummit(scene, obstacles) {
   const { x, z } = SUMMIT;
   const local = localFrame(x, z, FACING);
 
-  building('lathtower')?.add(parts, { x, y: terrainHeight(x, z), z, ry: FACING }, ['lathtower']);
+  building('lathtower')?.add(parts, { x, y: terrainHeight(x, z), z, ry: FACING });
   SOLID.forEach(([lx, lz, halfX, halfZ, turned], i) => {
     obstacles.push({
       ...local(lx, lz),
