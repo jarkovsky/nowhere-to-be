@@ -102,7 +102,7 @@ import { buildLookout } from './lookout.js';
 import { buildFishing } from './fishing.js';
 import { buildCrash } from './crash.js';
 import { mineSlices } from './mine.js';
-import { buildLogging } from './logging.js';
+import { loggingSlices } from './logging.js';
 import { buildRoughGround } from './roughground.js';
 import { buildVallavik, tunnelLight as vallavikLight } from './vallavik.js';
 import { MOUNTAIN_RAIL_SECTORS, buildMountainRails, buildPoles, iceSlices, snowWallSlices } from './mountains.js';
@@ -472,7 +472,7 @@ function* landmarkSlices(
   own('fishing', buildFishing);
   own('crash', buildCrash, 0, 1000);
   own('mine', mineSlices);
-  own('logging', buildLogging);
+  own('logging', loggingSlices);
   own('roughground', buildRoughGround);
   yield 'rough';
   const vallavik = own('vallavik', buildVallavik);

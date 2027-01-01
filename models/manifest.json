@@ -587,13 +587,16 @@
     },
     "cabin": {
       "kind": "prop",
-      "source": "7651f24902d431ec",
-      "file": "fdcfb81d7a8799b6",
+      "source": "94ea8df6adb167a3",
+      "file": "06725507455c8bd0",
       "blender": "5.2.1",
-      "bytes": 109696,
+      "bytes": 138028,
       "triangles": 2048,
-      "far": 0,
-      "nodes": [{ "name": "body", "parent": null, "triangles": 2048 }]
+      "far": 370,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 2048 },
+        { "name": "far", "parent": null, "triangles": 370 }
+      ]
     },
     "cabinpump": {
       "kind": "prop",
@@ -3442,6 +3445,19 @@
         { "name": "far", "parent": null, "triangles": 490 }
       ]
     },
+    "logcabin": {
+      "kind": "landmark",
+      "source": "984e29349656deae",
+      "file": "6aaee35867ad1b5d",
+      "blender": "5.2.1",
+      "bytes": 153100,
+      "triangles": 2150,
+      "far": 192,
+      "nodes": [
+        { "name": "body", "parent": null, "triangles": 2150 },
+        { "name": "far", "parent": null, "triangles": 192 }
+      ]
+    },
     "logcottage": {
       "kind": "prop",
       "source": "2066929a975c8bed",
@@ -5126,6 +5142,30 @@
         { "name": "wheel.rl", "parent": null, "triangles": 660 },
         { "name": "wheel.rr", "parent": null, "triangles": 660 },
         { "name": "winch", "parent": null, "triangles": 0 }
+      ]
+    },
+    "sawyard": {
+      "kind": "landmark",
+      "source": "60b05163da461986",
+      "file": "516d8d40c91043f6",
+      "blender": "5.2.1",
+      "bytes": 318880,
+      "triangles": 4342,
+      "far": 700,
+      "nodes": [
+        { "name": "bench", "parent": null, "triangles": 1524 },
+        { "name": "block", "parent": null, "triangles": 230 },
+        { "name": "far.bench", "parent": null, "triangles": 364 },
+        { "name": "far.pile", "parent": null, "triangles": 104 },
+        { "name": "far.planks", "parent": null, "triangles": 12 },
+        { "name": "far.shed", "parent": null, "triangles": 96 },
+        { "name": "far.stack", "parent": null, "triangles": 124 },
+        { "name": "log", "parent": null, "triangles": 28 },
+        { "name": "pile", "parent": null, "triangles": 384 },
+        { "name": "planks", "parent": null, "triangles": 660 },
+        { "name": "shed", "parent": null, "triangles": 904 },
+        { "name": "stack", "parent": null, "triangles": 524 },
+        { "name": "stump", "parent": null, "triangles": 88 }
       ]
     },
     "schoolhouse": {

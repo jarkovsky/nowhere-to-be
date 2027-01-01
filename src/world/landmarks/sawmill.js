@@ -52,7 +52,7 @@ const [FORK_TOP, BEARERS] = [0.075, 0.1];
  * The disc of a circular saw, standing across Z about the middle of its shaft: a ring of `count` teeth raked
  * the way they cut, clockwise from in front.
  */
-export function sawDisc(radius, count = 24, thick = 0.04) {
+function sawDisc(radius, count = 24, thick = 0.04) {
   const outline = new THREE.Shape();
   for (let i = 0; i < count; i++) {
     // Each tooth rises slowly behind its point and drops steeply in front of it.

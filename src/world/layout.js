@@ -6003,7 +6003,7 @@ export const LOGGING = (() => {
       { ...local(-17, -3), rotation: rotation + Math.PI / 2 + 0.15, logs: 4 },
       { ...local(2, -19.5), rotation: rotation - 0.06, logs: 4 },
     ],
-    block: { ...local(-3.6, -9.2), rotation },
+    block: { ...local(-6.2, -10.4), rotation },
     clearing: { ...local(0, -2), r: 27 },
   };
 })();
