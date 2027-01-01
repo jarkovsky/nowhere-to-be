@@ -4810,6 +4810,19 @@
         { "name": "far", "parent": null, "triangles": 122 }
       ]
     },
+    "polebridge": {
+      "kind": "prop",
+      "source": "539680dcfad094ea",
+      "file": "02a630167cc4ca16",
+      "blender": "5.2.1",
+      "bytes": 90112,
+      "triangles": 1736,
+      "far": 232,
+      "nodes": [
+        { "name": "bridge", "parent": null, "triangles": 1736 },
+        { "name": "far", "parent": null, "triangles": 232 }
+      ]
+    },
     "police": {
       "kind": "livery",
       "source": "ad3af41f86d36957",
@@ -5390,6 +5403,19 @@
         { "name": "winch", "parent": null, "triangles": 0 }
       ]
     },
+    "rocklookout": {
+      "kind": "prop",
+      "source": "50f2293fcb959edf",
+      "file": "a5ff955eb66d5b26",
+      "blender": "5.2.1",
+      "bytes": 67300,
+      "triangles": 1196,
+      "far": 180,
+      "nodes": [
+        { "name": "far", "parent": null, "triangles": 180 },
+        { "name": "lookout", "parent": null, "triangles": 1196 }
+      ]
+    },
     "rockrefuge": {
       "kind": "landmark",
       "source": "e99e8813a4c10a79",
@@ -5401,6 +5427,31 @@
       "nodes": [
         { "name": "far", "parent": null, "triangles": 276 },
         { "name": "rockrefuge", "parent": null, "triangles": 2240 }
+      ]
+    },
+    "rockring": {
+      "kind": "landmark",
+      "source": "29170fd5b7970c0c",
+      "file": "56687e1f67916f96",
+      "blender": "5.2.1",
+      "bytes": 308424,
+      "triangles": 4074,
+      "far": 702,
+      "nodes": [
+        { "name": "end", "parent": null, "triangles": 258 },
+        { "name": "even", "parent": null, "triangles": 294 },
+        { "name": "far.end", "parent": null, "triangles": 108 },
+        { "name": "far.even", "parent": null, "triangles": 58 },
+        { "name": "far.gap", "parent": null, "triangles": 120 },
+        { "name": "far.high", "parent": null, "triangles": 74 },
+        { "name": "far.low", "parent": null, "triangles": 80 },
+        { "name": "far.pennant", "parent": null, "triangles": 32 },
+        { "name": "far.tower", "parent": null, "triangles": 230 },
+        { "name": "gap", "parent": null, "triangles": 238 },
+        { "name": "high", "parent": null, "triangles": 332 },
+        { "name": "low", "parent": null, "triangles": 284 },
+        { "name": "pennant", "parent": null, "triangles": 170 },
+        { "name": "tower", "parent": null, "triangles": 2498 }
       ]
     },
     "roller": {
@@ -5446,6 +5497,19 @@
         { "name": "wing.r.coat", "parent": "wing.r", "triangles": 36 },
         { "name": "far", "parent": null, "triangles": 60 },
         { "name": "far.coat", "parent": null, "triangles": 46 }
+      ]
+    },
+    "ropebridge": {
+      "kind": "prop",
+      "source": "7d6ac8bd7aed20a8",
+      "file": "e19887a8b889ff6c",
+      "blender": "5.2.1",
+      "bytes": 141032,
+      "triangles": 2404,
+      "far": 492,
+      "nodes": [
+        { "name": "bridge", "parent": null, "triangles": 2404 },
+        { "name": "far", "parent": null, "triangles": 492 }
       ]
     },
     "rorbu": {

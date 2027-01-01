@@ -9,10 +9,12 @@ import { ROCKTOWN } from '../layout.js';
 import { LANES, ROCK_PIECES, STREET, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
 import { PartsBuilder } from '../build.js';
 import { terrainHeight } from '../terrain.js';
+import { building } from './homes.js';
+import { setDown, standing, stretched } from './setdown.js';
 
 const LOOP = ROCKTOWN.paths.loop;
-const TIMBER = '#8a6540';
-const PLANK = '#a8875f';
+/** How long the rope bridge is made. */
+const BRIDGE = 16.13;
 const ROPE = '#d6c397';
 
 const towerTop = piece => terrainHeight(piece.x, piece.z) + TOWER_HEIGHT[piece.shape] * piece.sy;
@@ -123,32 +125,11 @@ export function* rockFolkSlices(group) {
     const start = { x: a.x + ux * (towerRadius(a) * 0.82), z: a.z + uz * (towerRadius(a) * 0.82) };
     const end = { x: b.x - ux * (towerRadius(b) * 0.82), z: b.z - uz * (towerRadius(b) * 0.82) };
     const length = Math.hypot(end.x - start.x, end.z - start.z);
-    const sag = 0.9;
-    const pointAt = (t, lift = 0) => ({
-      x: start.x + (end.x - start.x) * t,
-      y: y - sag * 4 * t * (1 - t) + lift,
-      z: start.z + (end.z - start.z) * t,
-    });
-    const timber = new PartsBuilder({ bevel: 0.03 });
-    const planks = Math.round(length / 0.62);
-    for (let k = 0; k < planks; k++) {
-      const p = pointAt((k + 0.5) / planks);
-      timber.box(1.15, 0.07, 0.44, k % 3 ? PLANK : '#97764f', { ...p, ry: yaw });
-    }
-    const side = { x: Math.cos(yaw), z: -Math.sin(yaw) };
-    for (const across of [-0.62, 0.62]) {
-      const line = (t, lift) => {
-        const p = pointAt(t, lift);
-        return { x: p.x + side.x * across, y: p.y, z: p.z + side.z * across };
-      };
-      for (const lift of [-0.05, 1.0]) {
-        for (let k = 0; k < 14; k++) timber.beam(line(k / 14, lift), line((k + 1) / 14, lift), 0.045, ROPE);
-      }
-      for (const t of [0, 0.25, 0.5, 0.75, 1]) timber.beam(line(t, 0), line(t, 1), 0.04, ROPE);
-      yield 'rockfolk';
-    }
-    for (const at of [start, end]) timber.box(1.9, 0.4, 0.56, TIMBER, { x: at.x, y: y + 0.02, z: at.z, ry: yaw });
-    group.add(timber.mesh());
+    // Made in Blender for two towers this far apart (models/ropebridge.py), and stretched a hair to fit.
+    const middle = { x: (start.x + end.x) / 2, y: y + 0.035, z: (start.z + end.z) / 2, ry: yaw };
+    const bridge = new PartsBuilder();
+    setDown(bridge, building('ropebridge'), standing(middle).multiply(stretched(1, 1, length / BRIDGE)));
+    group.add(bridge.mesh());
   }
 
   return {
