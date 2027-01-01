@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
-from kit.coast import sash  # noqa: E402
+from kit.coast import blend, far_node, lantern, pane, sash, seen_as  # noqa: E402
 from kit.house import DARK, PANES, House, chance, toned, walls  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
@@ -37,7 +37,7 @@ LIFT, EAVE, RIDGE = 1.3, 4.3, 6.5
 OUT, SIDE, DRIVEN = 1.6, 1.25, -1.0
 
 PAINT = ['#ffffff', '#f0f0f0']
-WHITE, DOOR, IRON = '#f1ede2', '#f1ede2', '#3a3632'
+WHITE, DOOR, IRON, UNDER = '#f1ede2', '#f1ede2', '#3a3632', '#6f665c'
 SHEET = ['#5c6166', '#63686d', '#565b60']
 POLE = ['#5d4a39', '#66523f', '#554334']
 PLANK = ['#8f8a80', '#99948a', '#858076']
@@ -90,10 +90,10 @@ sash(house, back, 0, HIGH, 0.7, 0.78, DARK, WHITE, bars=(1, 2))
 #: The door, along the right-hand wall from its middle (the front is to the left there).
 ENTRY = -0.75
 sash(house, right, ENTRY, LIFT + 1.0, 0.85, 1.94, DOOR, WHITE, bars=(0, 0))
-house.box((ENTRY - 0.24, LIFT + 1.15, 0.05), (ENTRY + 0.24, LIFT + 1.75, 0.085), PANES[2], right, soft=True)
+pane(house, right, ENTRY - 0.24, LIFT + 1.15, ENTRY + 0.24, LIFT + 1.75, PANES[2], DOOR, out=0.085, back=0.05)
 house.box((ENTRY - 0.36, LIFT + 0.98, 0.06), (ENTRY - 0.31, LIFT + 1.1, 0.115), IRON, right, soft=True)
-house.lamp(right, ENTRY + 0.85, LIFT + 1.95, IRON)
-house.lamp(front, -W / 2 + 0.45, EAVE - 0.55, IRON)
+lantern(house, right, ENTRY + 0.85, LIFT + 1.95, IRON)
+lantern(house, front, -W / 2 + 0.45, EAVE - 0.55, IRON)
 
 # The corner boards.
 for sx in (-1, 1):
@@ -103,7 +103,7 @@ for sx in (-1, 1):
                   (max(x - sx * 0.11, x + sx * 0.05), EAVE + 0.01, max(z - sz * 0.11, z + sz * 0.05)), WHITE, soft=True)
 
 # --- The roof: dark sheets, broad white boards up the gables, a flue of pipe ------------------------------------------
-roof = house.gable_roof(W, D, EAVE, RIDGE, SHEET, 1, over=0.3, ends=0.32, pieces=4, thick=0.07, step=0, under='#6f665c')
+roof = house.gable_roof(W, D, EAVE, RIDGE, SHEET, 1, over=0.3, ends=0.32, pieces=4, thick=0.07, step=0, under=UNDER)
 house.barge(roof, WHITE, high=0.21, thick=0.045, up=0.02)
 house.ridge_cap(roof, SHEET[2], wide=0.2, thick=0.03)
 FLUE = (0.75, -1.7)
@@ -130,14 +130,23 @@ EDGE, FAR, STEP = D / 2 + OUT, W / 2 + SIDE, -1.3
 # The planks end a thumb's width inside the posts' outer faces: two faces nearly in one plane flicker from far off.
 house.deck((-W / 2 + 0.03, LIFT - 0.03, D / 2 + 0.03), (FAR - 0.03, LIFT - 0.03, EDGE - 0.03), PLANK, 6, thick=0.07)
 along(house, W / 2 + 0.03, FAR - 0.03, LIFT - 0.03, STEP + 0.03, D / 2 + 0.02, PLANK, 4)
-house.beam((-W / 2 + 0.02, LIFT - 0.19, EDGE - 0.14), (FAR - 0.02, LIFT - 0.19, EDGE - 0.14), 0.16, 0.2, POLE[0])
-house.beam((FAR - 0.14, LIFT - 0.19, STEP + 0.02), (FAR - 0.14, LIFT - 0.19, EDGE - 0.2), 0.16, 0.2, POLE[1])
-for k, (x, z) in enumerate([(-W / 2 + 0.2, EDGE - 0.14), (0.4, EDGE - 0.14), (FAR - 0.14, EDGE - 0.14), (FAR - 0.14, 1.5), (FAR - 0.14, STEP + 0.2)]):
-    house.box((x - 0.09, DRIVEN, z - 0.09), (x + 0.09, LIFT - 0.12, z + 0.09), POLE[(k + 1) % 3], soft=True)
-for x in (-W / 2 + 0.4, W / 2 - 0.4):
-    house.beam((x, LIFT - 0.26, D / 2 - 0.1), (x, LIFT - 0.26, EDGE - 0.1), 0.12, 0.14, POLE[2])
-for z in (STEP + 0.4, 1.6):
-    house.beam((W / 2 - 0.1, LIFT - 0.26, z), (FAR - 0.1, LIFT - 0.26, z), 0.12, 0.14, POLE[2])
+
+
+def carried(to, soft):
+    """Puts what carries the deck and the landing under the house `to`: a beam under the edge of each, poles under
+    those, their corners `soft` on the near shape, and the beams that run out to them from the house."""
+    to.beam((-W / 2 + 0.02, LIFT - 0.19, EDGE - 0.14), (FAR - 0.02, LIFT - 0.19, EDGE - 0.14), 0.16, 0.2, POLE[0])
+    to.beam((FAR - 0.14, LIFT - 0.19, STEP + 0.02), (FAR - 0.14, LIFT - 0.19, EDGE - 0.2), 0.16, 0.2, POLE[1])
+    poles = [(-W / 2 + 0.2, EDGE - 0.14), (0.4, EDGE - 0.14), (FAR - 0.14, EDGE - 0.14), (FAR - 0.14, 1.5), (FAR - 0.14, STEP + 0.2)]
+    for k, (x, z) in enumerate(poles):
+        to.box((x - 0.09, DRIVEN, z - 0.09), (x + 0.09, LIFT - 0.12, z + 0.09), POLE[(k + 1) % 3], soft=soft)
+    for x in (-W / 2 + 0.4, W / 2 - 0.4):
+        to.beam((x, LIFT - 0.26, D / 2 - 0.1), (x, LIFT - 0.26, EDGE - 0.1), 0.12, 0.14, POLE[2])
+    for z in (STEP + 0.4, 1.6):
+        to.beam((W / 2 - 0.1, LIFT - 0.26, z), (FAR - 0.1, LIFT - 0.26, z), 0.12, 0.14, POLE[2])
+
+
+carried(house, True)
 # The rail: square posts through the edge of the planks, two boards on the outside of them, a flat one on top.
 RAIL = LIFT + 0.98
 posts = [(-W / 2 + 0.05, EDGE - 0.05), (-W / 2 + 0.05, D / 2 + 0.75), (-0.2, EDGE - 0.05), (1.9, EDGE - 0.05), (FAR - 0.05, EDGE - 0.05),
@@ -153,11 +162,18 @@ house.box((FAR - 0.1, RAIL - 0.03, STEP - 0.02), (FAR + 0.04, RAIL + 0.01, EDGE 
 house.box((-W / 2 - 0.04, RAIL - 0.03, D / 2 + 0.06), (-W / 2 + 0.1, RAIL + 0.01, EDGE - 0.11), PLANK[0], soft=True)
 # The steps, down along the wall towards the land: two cheeks to the ground and into it, five treads between them.
 RUN = 1.75
-for x in (W / 2 + 0.16, FAR - 0.24):
-    house.beam((x, LIFT - 0.15, STEP + 0.02), (x, -0.5, STEP - RUN - 0.45), 0.06, 0.22, PLANK[2], up=(1, 0, 0))
-for k in range(1, 6):
-    z, y = STEP - RUN / 5 * (k - 0.5), LIFT - 0.03 - (LIFT / 5) * k * 0.95
-    house.box((W / 2 + 0.18, y - 0.04, z - 0.15), (FAR - 0.26, y, z + 0.15), PLANK[k % 3], soft=True)
+
+
+def steps(to, soft):
+    """Builds the steps into the house `to`: the near ones with their treads' corners `soft`, the far ones plain."""
+    for x in (W / 2 + 0.16, FAR - 0.24):
+        to.beam((x, LIFT - 0.15, STEP + 0.02), (x, -0.5, STEP - RUN - 0.45), 0.06, 0.22, PLANK[2], up=(1, 0, 0))
+    for k in range(1, 6):
+        z, y = STEP - RUN / 5 * (k - 0.5), LIFT - 0.03 - (LIFT / 5) * k * 0.95
+        to.box((W / 2 + 0.18, y - 0.04, z - 0.15), (FAR - 0.26, y, z + 0.15), PLANK[k % 3], soft=soft)
+
+
+steps(house, True)
 # A bench under the pair of windows.
 house.box((-0.85, LIFT + 0.4, D / 2 + 0.2), (0.85, LIFT + 0.45, D / 2 + 0.55), PLANK[1], soft=True)
 for x in (-0.7, 0.7):
@@ -167,19 +183,25 @@ body = house.node('house')
 bake_shade([painted, body], reach=1.0, darkest=0.5)
 for node in (painted, body):
     darken_low(node, 0.3, 1.6, 0.08)
-print('NOTE', sum(len(f.vertices) - 2 for node in (painted, body) for f in node.data.polygons))
 
-# --- From far away ---------------------------------------------------------------------------------------------------
+# --- From far away: the walls with the shade under their eaves, the roof and its flue, the door, the frame on its
+# poles, the deck and the landing on theirs and the steps, each surface in the colour the cabin shows there. The rail
+# and the bench are too thin to be seen from there ------------------------------------------------------------------
 simple = House()
-simple.gabled(W + 0.06, D + 0.06, LIFT - 0.02, EAVE, RIDGE, PAINT[1], {})
-plain = simple.node('far.walls')
-simple.gable_roof(W, D, EAVE, RIDGE, SHEET[:1], 1, over=0.3, ends=0.32, pieces=1, thick=0.09, step=0, under='#6f665c', edge=WHITE)
-simple.box((-W / 2 - 0.02, LIFT - 0.3, -D / 2 - 0.02), (W / 2 + 0.02, LIFT - 0.03, D / 2 + 0.02), PLANK[0])
-simple.box((-W / 2, LIFT - 0.3, D / 2 + 0.01), (FAR, LIFT - 0.03, EDGE), PLANK[0])
-simple.box((W / 2 + 0.01, LIFT - 0.3, STEP), (FAR, LIFT - 0.03, D / 2 + 0.02), PLANK[2])
-simple.box((-W / 2 + 0.03, LIFT - 0.1, EDGE - 0.02), (FAR - 0.03, RAIL, EDGE + 0.03), PLANK[1])
-for x, z in ((ROWS[0], STANDS[0]), (ROWS[1], STANDS[0]), (ROWS[0], EDGE - 0.14), (FAR - 0.14, EDGE - 0.14), (FAR - 0.14, STEP + 0.2)):
-    simple.box((x - 0.1, DRIVEN, z - 0.1), (x + 0.1, LIFT - 0.2, z + 0.1), POLE[0], soft=True)
-bake_shade([plain, simple.node('far')], among=[painted, body], reach=1.0, darkest=0.5)
+simple.gabled(W + 0.06, D + 0.06, LIFT - 0.02, EAVE, RIDGE, PAINT[1], {}, levels=(EAVE - 0.7, EAVE - 0.35))
+plain = far_node(simple, 'far.walls')
+simple.gable_roof(W, D, EAVE, RIDGE, [blend(SHEET)], 1, over=0.3, ends=0.32, pieces=1, thick=0.09, step=0, under=UNDER, edge=WHITE)
+simple.box((FLUE[0] - 0.085, flue_foot - 0.1, FLUE[1] - 0.085), (FLUE[0] + 0.085, RIDGE + 0.55, FLUE[1] + 0.085), IRON)
+simple.box((ENTRY - 0.34, LIFT + 0.03, 0.02), (ENTRY + 0.34, LIFT + 1.9, 0.1), DOOR, right)
+simple.box((-W / 2 - 0.02, LIFT - 0.39, -D / 2 - 0.02), (W / 2 + 0.02, LIFT - 0.005, D / 2 + 0.02), POLE[1])
+for x in ROWS:
+    for z in STANDS:
+        simple.box((x - 0.1, DRIVEN, z - 0.1), (x + 0.1, LIFT - 0.2, z + 0.1), POLE[0])
+# The planks of the deck and of the landing, each as one board.
+simple.box((-W / 2 + 0.03, LIFT - 0.1, D / 2 + 0.03), (FAR - 0.03, LIFT - 0.03, EDGE - 0.03), PLANK[0])
+simple.box((W / 2 + 0.03, LIFT - 0.1, STEP + 0.03), (FAR - 0.03, LIFT - 0.03, D / 2 + 0.03), PLANK[0])
+carried(simple, False)
+steps(simple, False)
+seen_as([plain, far_node(simple, 'far')], [painted, body], painted=[plain])
 
 export('prop', __file__)

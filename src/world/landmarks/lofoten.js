@@ -14,6 +14,7 @@ import { ribbonMesh, ribbonSlices } from '../scenery.js';
 import { FISHING_BOAT, fishingBoat } from '../ships.js';
 import { snowOver } from '../snow.js';
 import { ferryQuay, stand } from './fjord.js';
+import { building } from './homes.js';
 import {
   Faces,
   WINDOWS,
@@ -109,7 +110,7 @@ const STANDING = [
 
 /** A fisherman's cabin on poles at the water's edge, painted the red or the ochre of its spot. Returns where its smoke rises. */
 const cabin = (parts, obstacles, spot, { model, mirrored }) =>
-  stand(parts, obstacles, spot, model, CABINS[model], { mirrored, paint: { walls: spot.paint } });
+  stand(parts, obstacles, spot, building(model), CABINS[model], { mirrored, paint: { walls: spot.paint } });
 
 /**
  * The house that stands behind the cabins (see models/nordlandshus.py), as CABINS has them: the oblongs it and its
@@ -125,7 +126,10 @@ const HOUSE = {
 
 /** A wooden house on a footing of field stones, its long side to the road, its boards and its roof painted as its spot says. */
 const house = (parts, obstacles, spot, mirrored) =>
-  stand(parts, obstacles, spot, 'nordlandshus', HOUSE, { mirrored, paint: { walls: spot.paint, roof: spot.roof } });
+  stand(parts, obstacles, spot, building('nordlandshus'), HOUSE, {
+    mirrored,
+    paint: { walls: spot.paint, roof: spot.roof },
+  });
 
 /**
  * A spire on a square tower, its foot at the origin: slates that flare out over the tower at `reach` from its middle, turn into eight

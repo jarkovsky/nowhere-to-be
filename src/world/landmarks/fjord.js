@@ -57,14 +57,14 @@ const STANDING = [
 ];
 
 /**
- * Stands the modelled building `model` on a spot: as its mirror image if `mirrored`, `x` to the right and `z` to the
- * front of the spot's middle, its nodes painted as `paint` says. `walls` are the oblongs it takes up on the ground in
+ * Stands the modelled building `home`, as building() gives it, on a spot: as its mirror image if `mirrored`, `x` to
+ * the right and `z` to the front of the spot's middle, its nodes painted as `paint` says. `walls` are the oblongs it takes up on the ground in
  * its own frame, each [x, z, half its length, half its depth, how tall], and `smoke` is where its chimney ends there.
  * Returns where its smoke rises, if it has a chimney that smokes.
  */
-export function stand(parts, obstacles, spot, model, { walls, smoke }, { mirrored = false, x = 0, z = 0, paint } = {}) {
+export function stand(parts, obstacles, spot, home, { walls, smoke }, { mirrored = false, x = 0, z = 0, paint } = {}) {
   const { at, local, rotation } = framer(spot);
-  building(model)?.add(parts, at(x, 0, z), undefined, mirrored, paint);
+  home?.add(parts, at(x, 0, z), undefined, mirrored, paint);
   const side = mirrored ? -1 : 1;
   for (const [lx, lz, halfX, halfZ, tall] of walls)
     obstacles.push({ ...local(x + side * lx, z + lz), halfX, halfZ, rotation, radius: 0, ...(tall && { tall }) });
@@ -73,7 +73,7 @@ export function stand(parts, obstacles, spot, model, { walls, smoke }, { mirrore
 
 /** A wooden house with its long side to the water: lapped boards in the colour its spot gives it, a roof of turf. */
 const house = (parts, obstacles, spot, { model, ...how }) =>
-  stand(parts, obstacles, spot, model, HOUSES[model], { ...how, paint: { walls: spot.paint } });
+  stand(parts, obstacles, spot, building(model), HOUSES[model], { ...how, paint: { walls: spot.paint } });
 
 /**
  * The two boathouses, each traced from a naust that stands (see models/<its name>.py), on the spots of

@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
-from kit.coast import sash, stockfish  # noqa: E402
+from kit.coast import blend, far_node, lantern, pane, sash, seen_as, stockfish  # noqa: E402
 from kit.house import DARK, PANES, House, toned, walls  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
@@ -37,7 +37,7 @@ LIFT, EAVE, RIDGE = 1.3, 3.7, 5.05
 OUT, DRIVEN = 1.9, -1.0
 
 PAINT = ['#ffffff', '#f0f0f0']
-WHITE, DOOR, IRON = '#f1ede2', '#3d5b6b', '#3a3632'
+WHITE, DOOR, IRON, UNDER = '#f1ede2', '#3d5b6b', '#3a3632', '#6f665c'
 SHEET = ['#8f979c', '#989fa4', '#878f94']
 POLE = ['#5d4a39', '#66523f', '#554334']
 PLANK = ['#8f8a80', '#99948a', '#858076']
@@ -73,9 +73,9 @@ sash(house, on['left'], 0.2, HEAD - 0.5, 0.75, 1.0, PANES[3], WHITE, bars=(1, 1)
 ENTRY = -1.9
 sash(house, front, ENTRY, LIFT + 1.0, 0.85, 1.94, DOOR, WHITE, bars=(0, 0))
 # A pane in the door, and its handle.
-house.box((ENTRY - 0.22, LIFT + 1.2, 0.05), (ENTRY + 0.22, LIFT + 1.75, 0.085), PANES[1], front, soft=True)
+pane(house, front, ENTRY - 0.22, LIFT + 1.2, ENTRY + 0.22, LIFT + 1.75, PANES[1], DOOR, out=0.085, back=0.05)
 house.box((ENTRY + 0.3, LIFT + 0.98, 0.06), (ENTRY + 0.35, LIFT + 1.1, 0.115), IRON, front, soft=True)
-house.lamp(front, ENTRY + 0.85, LIFT + 1.95, IRON)
+lantern(house, front, ENTRY + 0.85, LIFT + 1.95, IRON)
 
 # The corner boards.
 for sx in (-1, 1):
@@ -86,7 +86,7 @@ for sx in (-1, 1):
 
 # --- The roof: sheets of grey metal, white boards up the gables, a flue of pipe ---------------------------------------
 roof = house.gable_roof(D, W, EAVE, RIDGE, SHEET, 1, axis='x', over=0.28, ends=0.3, pieces=4, thick=0.07, step=0,
-                        under='#6f665c')
+                        under=UNDER)
 house.barge(roof, WHITE, high=0.17, thick=0.04, up=0.02)
 house.ridge_cap(roof, SHEET[2], wide=0.2, thick=0.03)
 FLUE = (2.3, -0.75)
@@ -130,11 +130,18 @@ house.box((-W / 2 - 0.02, RAIL - 0.02, EDGE - 0.1), (W / 2 + 0.05, RAIL + 0.02, 
 house.box((W / 2 - 0.1, RAIL - 0.03, D / 2 + 0.06), (W / 2 + 0.04, RAIL + 0.01, EDGE - 0.11), PLANK[0], soft=True)
 # The steps: two cheeks down to the ground and into it, five treads between them.
 FOOT, GOING = -W / 2 - 1.75, 1.75 / 5
-for z in (D / 2 + 0.5, EDGE - 0.3):
-    house.beam((-W / 2 + 0.02, LIFT - 0.15, z), (FOOT - 0.45, -0.5, z), 0.06, 0.22, PLANK[2])
-for k in range(1, 6):
-    x, y = -W / 2 - GOING * (k - 0.5), LIFT - 0.03 - (LIFT / 5) * k * 0.95
-    house.box((x - 0.15, y - 0.04, D / 2 + 0.52), (x + 0.15, y, EDGE - 0.32), PLANK[k % 3], soft=True)
+
+
+def steps(to, soft):
+    """Builds the steps into the house `to`: the near ones with their treads' corners `soft`, the far ones plain."""
+    for z in (D / 2 + 0.5, EDGE - 0.3):
+        to.beam((-W / 2 + 0.02, LIFT - 0.15, z), (FOOT - 0.45, -0.5, z), 0.06, 0.22, PLANK[2])
+    for k in range(1, 6):
+        x, y = -W / 2 - GOING * (k - 0.5), LIFT - 0.03 - (LIFT / 5) * k * 0.95
+        to.box((x - 0.15, y - 0.04, D / 2 + 0.52), (x + 0.15, y, EDGE - 0.32), PLANK[k % 3], soft=soft)
+
+
+steps(house, True)
 # A bench under the window.
 house.box((0.6, LIFT + 0.4, D / 2 + 0.2), (2.3, LIFT + 0.45, D / 2 + 0.55), PLANK[1], soft=True)
 for x in (0.75, 2.15):
@@ -154,18 +161,28 @@ body = house.node('house')
 bake_shade([painted, body], reach=1.0, darkest=0.5)
 for node in (painted, body):
     darken_low(node, 0.3, 1.6, 0.08)
-print('NOTE', sum(len(f.vertices) - 2 for node in (painted, body) for f in node.data.polygons))
 
-# --- From far away ---------------------------------------------------------------------------------------------------
+# --- From far away: the walls with the shade under their eaves, the roof and its flue, the door, the frame on its
+# poles, the deck on its own and the steps, each surface in the colour the cabin shows there. The rail, the bench and
+# the fish are too thin to be seen from there -----------------------------------------------------------------------
 simple = House()
-simple.gabled(W + 0.06, D + 0.06, LIFT - 0.02, EAVE, RIDGE, PAINT[1], {}, axis='x')
-plain = simple.node('far.walls')
-simple.gable_roof(D, W, EAVE, RIDGE, SHEET[:1], 1, axis='x', over=0.28, ends=0.3, pieces=1, thick=0.09, step=0, under='#6f665c', edge=WHITE)
-simple.box((-W / 2 - 0.02, LIFT - 0.3, -D / 2 - 0.02), (W / 2 + 0.02, LIFT - 0.03, EDGE), PLANK[0])
-simple.box((-W / 2, LIFT - 0.1, EDGE - 0.02), (W / 2, RAIL, EDGE + 0.03), PLANK[1])
-for x in (-W / 2 + 0.25, W / 2 - 0.25):
-    for z in (ROWS[0], ROWS[1], EDGE - 0.14):
-        simple.box((x - 0.1, DRIVEN, z - 0.1), (x + 0.1, LIFT - 0.2, z + 0.1), POLE[0], soft=True)
-bake_shade([plain, simple.node('far')], among=[painted, body], reach=1.0, darkest=0.5)
+simple.gabled(W + 0.06, D + 0.06, LIFT - 0.02, EAVE, RIDGE, PAINT[1], {}, axis='x', levels=(EAVE - 0.7, EAVE - 0.35))
+plain = far_node(simple, 'far.walls')
+simple.gable_roof(D, W, EAVE, RIDGE, [blend(SHEET)], 1, axis='x', over=0.28, ends=0.3, pieces=1, thick=0.09, step=0, under=UNDER, edge=WHITE)
+simple.box((FLUE[0] - 0.085, flue_foot - 0.1, FLUE[1] - 0.085), (FLUE[0] + 0.085, RIDGE + 0.6, FLUE[1] + 0.085), IRON)
+simple.box((ENTRY - 0.34, LIFT + 0.03, 0.02), (ENTRY + 0.34, LIFT + 1.9, 0.1), DOOR, front)
+simple.box((-W / 2 - 0.02, LIFT - 0.39, -D / 2 - 0.02), (W / 2 + 0.02, LIFT - 0.005, D / 2 + 0.02), POLE[1])
+# The deck: its planks as one board, the beam under their edge and the two that carry them from the house.
+simple.box((-W / 2 + 0.03, LIFT - 0.1, D / 2 + 0.03), (W / 2 - 0.03, LIFT - 0.03, EDGE - 0.03), PLANK[0])
+simple.beam((-W / 2 + 0.02, LIFT - 0.19, EDGE - 0.14), (W / 2 - 0.02, LIFT - 0.19, EDGE - 0.14), 0.16, 0.2, POLE[0])
+for x in (-W / 2 + 0.4, W / 2 - 0.4):
+    simple.beam((x, LIFT - 0.26, D / 2 - 0.1), (x, LIFT - 0.26, EDGE - 0.1), 0.12, 0.14, POLE[2])
+for z in ROWS:
+    for x in STANDS:
+        simple.box((x - 0.1, DRIVEN, z - 0.1), (x + 0.1, LIFT - 0.2, z + 0.1), POLE[0])
+for x in STANDS:
+    simple.box((x - 0.09, DRIVEN, EDGE - 0.23), (x + 0.09, LIFT - 0.12, EDGE - 0.05), POLE[1])
+steps(simple, False)
+seen_as([plain, far_node(simple, 'far')], [painted, body], painted=[plain])
 
 export('prop', __file__)

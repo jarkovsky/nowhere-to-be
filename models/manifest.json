@@ -1612,15 +1612,15 @@
     },
     "ferrysign": {
       "kind": "prop",
-      "source": "0e74efa0488edb81",
-      "file": "2968446d658df087",
+      "source": "09e51be53362eb61",
+      "file": "de66a289d6090a4f",
       "blender": "5.2.1",
-      "bytes": 15796,
+      "bytes": 19596,
       "triangles": 252,
-      "far": 12,
+      "far": 68,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 252 },
-        { "name": "far", "parent": null, "triangles": 12 }
+        { "name": "far", "parent": null, "triangles": 68 }
       ]
     },
     "finarch": {
@@ -2143,15 +2143,15 @@
     },
     "gablerorbu": {
       "kind": "prop",
-      "source": "0e0dd4d745d9c6bc",
-      "file": "571fee42c52a2c47",
+      "source": "03979ee463b435e9",
+      "file": "53d603117bcb2b61",
       "blender": "5.2.1",
-      "bytes": 98064,
+      "bytes": 123452,
       "triangles": 2070,
-      "far": 148,
+      "far": 428,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 132 },
-        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "far", "parent": null, "triangles": 396 },
+        { "name": "far.walls", "parent": null, "triangles": 32 },
         { "name": "house", "parent": null, "triangles": 1478 },
         { "name": "walls", "parent": null, "triangles": 592 }
       ]
@@ -3027,15 +3027,15 @@
     },
     "leantohouse": {
       "kind": "prop",
-      "source": "45b89ce4400ddac1",
-      "file": "0131e25a61ea803b",
+      "source": "3cbb98862ccd7b48",
+      "file": "56cd48e47332646f",
       "blender": "5.2.1",
-      "bytes": 99956,
+      "bytes": 117456,
       "triangles": 1768,
-      "far": 76,
+      "far": 298,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 48 },
-        { "name": "far.walls", "parent": null, "triangles": 28 },
+        { "name": "far", "parent": null, "triangles": 254 },
+        { "name": "far.walls", "parent": null, "triangles": 44 },
         { "name": "house", "parent": null, "triangles": 1344 },
         { "name": "walls", "parent": null, "triangles": 424 }
       ]
@@ -3189,30 +3189,30 @@
     },
     "longhouse": {
       "kind": "prop",
-      "source": "3198f73c3687bfed",
-      "file": "6d554b0c323a9601",
+      "source": "80545b548f734f20",
+      "file": "a76245e0bad2fcb2",
       "blender": "5.2.1",
-      "bytes": 98276,
+      "bytes": 113496,
       "triangles": 1868,
-      "far": 64,
+      "far": 276,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 48 },
-        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "far", "parent": null, "triangles": 244 },
+        { "name": "far.walls", "parent": null, "triangles": 32 },
         { "name": "house", "parent": null, "triangles": 1604 },
         { "name": "walls", "parent": null, "triangles": 264 }
       ]
     },
     "longnaust": {
       "kind": "prop",
-      "source": "474fe177e8e27edd",
-      "file": "cd191a0f3242759b",
+      "source": "1dce7c6e5db54ce5",
+      "file": "32918a9b4b19894e",
       "blender": "5.2.1",
-      "bytes": 59096,
+      "bytes": 72636,
       "triangles": 1240,
-      "far": 52,
+      "far": 224,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 36 },
-        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "far", "parent": null, "triangles": 192 },
+        { "name": "far.walls", "parent": null, "triangles": 32 },
         { "name": "house", "parent": null, "triangles": 612 },
         { "name": "walls", "parent": null, "triangles": 628 }
       ]
@@ -3589,31 +3589,31 @@
     },
     "naust": {
       "kind": "prop",
-      "source": "daef004957b9289a",
-      "file": "01dd2cc860ceb941",
+      "source": "7c192ed423738024",
+      "file": "bd281086783281d5",
       "blender": "5.2.1",
-      "bytes": 58292,
+      "bytes": 75784,
       "triangles": 1208,
-      "far": 52,
+      "far": 276,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 36 },
-        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "far", "parent": null, "triangles": 244 },
+        { "name": "far.walls", "parent": null, "triangles": 32 },
         { "name": "house", "parent": null, "triangles": 760 },
         { "name": "walls", "parent": null, "triangles": 448 }
       ]
     },
     "nordlandshus": {
       "kind": "prop",
-      "source": "6dccb756b18e029c",
-      "file": "3db47bd0905b3a37",
+      "source": "b00c3697ed296d98",
+      "file": "dd6428aa0d8ffd24",
       "blender": "5.2.1",
-      "bytes": 96012,
+      "bytes": 116044,
       "triangles": 2044,
-      "far": 64,
+      "far": 348,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 24 },
-        { "name": "far.roof", "parent": null, "triangles": 24 },
-        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "far", "parent": null, "triangles": 244 },
+        { "name": "far.roof", "parent": null, "triangles": 72 },
+        { "name": "far.walls", "parent": null, "triangles": 32 },
         { "name": "house", "parent": null, "triangles": 1264 },
         { "name": "roof", "parent": null, "triangles": 92 },
         { "name": "walls", "parent": null, "triangles": 688 }
@@ -4584,15 +4584,15 @@
     },
     "rorbu": {
       "kind": "prop",
-      "source": "acca100728614404",
-      "file": "baa0da632ad7f0eb",
+      "source": "5d7e0c0c42b5a51c",
+      "file": "5fce6277e6698698",
       "blender": "5.2.1",
-      "bytes": 92856,
+      "bytes": 115144,
       "triangles": 2062,
-      "far": 136,
+      "far": 368,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 120 },
-        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "far", "parent": null, "triangles": 336 },
+        { "name": "far.walls", "parent": null, "triangles": 32 },
         { "name": "house", "parent": null, "triangles": 1406 },
         { "name": "walls", "parent": null, "triangles": 656 }
       ]
@@ -5059,15 +5059,15 @@
     },
     "stavechurch": {
       "kind": "landmark",
-      "source": "e38a1f95c0dc6e2b",
-      "file": "d6d5b9a9bd6fda72",
+      "source": "c3b28b0c02d285e0",
+      "file": "024e01d4f8f33dd2",
       "blender": "5.2.1",
-      "bytes": 356376,
+      "bytes": 357152,
       "triangles": 5970,
-      "far": 424,
+      "far": 442,
       "nodes": [
         { "name": "church", "parent": null, "triangles": 5970 },
-        { "name": "far", "parent": null, "triangles": 424 }
+        { "name": "far", "parent": null, "triangles": 442 }
       ]
     },
     "steamengine": {
@@ -5574,15 +5574,15 @@
     },
     "trollsign": {
       "kind": "prop",
-      "source": "92e637384052db94",
-      "file": "2a6910b5156df353",
+      "source": "cccdf3f0129fd6ab",
+      "file": "4f52c3e9c732d2fd",
       "blender": "5.2.1",
-      "bytes": 33116,
+      "bytes": 39644,
       "triangles": 430,
-      "far": 48,
+      "far": 100,
       "nodes": [
         { "name": "body", "parent": null, "triangles": 430 },
-        { "name": "far", "parent": null, "triangles": 48 }
+        { "name": "far", "parent": null, "triangles": 100 }
       ]
     },
     "tug": {
@@ -5656,15 +5656,15 @@
     },
     "turfhouse": {
       "kind": "prop",
-      "source": "aa43b11807634be1",
-      "file": "8271f43fe02ee778",
+      "source": "3db5012d3554758e",
+      "file": "10a02c4a63c848b8",
       "blender": "5.2.1",
-      "bytes": 128672,
+      "bytes": 146656,
       "triangles": 2480,
-      "far": 64,
+      "far": 322,
       "nodes": [
-        { "name": "far", "parent": null, "triangles": 48 },
-        { "name": "far.walls", "parent": null, "triangles": 16 },
+        { "name": "far", "parent": null, "triangles": 298 },
+        { "name": "far.walls", "parent": null, "triangles": 24 },
         { "name": "house", "parent": null, "triangles": 2216 },
         { "name": "walls", "parent": null, "triangles": 264 }
       ]

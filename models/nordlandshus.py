@@ -25,7 +25,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
-from kit.coast import sash, stone_foot  # noqa: E402
+from kit.coast import blend, far_node, foot_far, lantern, sash, seen_as, stone_foot  # noqa: E402
 from kit.house import DARK, PANES, House, toned, walls  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
@@ -86,11 +86,18 @@ for u in (ENTRY - 0.15, ENTRY + 0.15):
 house.box((ENTRY + 0.31, FLOOR + 0.98, 0.06), (ENTRY + 0.36, FLOOR + 1.1, 0.115), IRON, front, soft=True)
 # The board over the door, on two brackets, and the lamp beside it.
 CANOPY = FLOOR + 2.22
-house.loft([[front(u, CANOPY + 0.2, -0.01), front(u, CANOPY + 0.05, 0.62), front(u, CANOPY, 0.62), front(u, CANOPY + 0.15, -0.01)]
-            for u in (ENTRY - 0.72, ENTRY + 0.72)], toned(TRIM, 0.85))
+
+
+def canopy(to):
+    """Puts the board over the door on the house `to`."""
+    to.loft([[front(u, CANOPY + 0.2, -0.01), front(u, CANOPY + 0.05, 0.62), front(u, CANOPY, 0.62), front(u, CANOPY + 0.15, -0.01)]
+             for u in (ENTRY - 0.72, ENTRY + 0.72)], toned(TRIM, 0.85))
+
+
+canopy(house)
 for u in (ENTRY - 0.6, ENTRY + 0.6):
     house.beam(front(u, CANOPY - 0.35, 0.02), front(u, CANOPY + 0.04, 0.5), 0.05, 0.06, TRIM)
-house.lamp(front, ENTRY + 0.95, FLOOR + 1.85, IRON)
+lantern(house, front, ENTRY + 0.95, FLOOR + 1.85, IRON)
 # Two steps of stone up to it.
 house.box((ENTRY - 0.85, -0.5, D / 2 - 0.02), (ENTRY + 0.85, 0.15, D / 2 + 0.95), FIELD[0], bevel=0.03, top=FIELD[1])
 house.box((ENTRY - 0.7, -0.4, D / 2 - 0.01), (ENTRY + 0.7, FLOOR - 0.03, D / 2 + 0.5), FIELD[3], bevel=0.03, top=FIELD[1])
@@ -110,7 +117,8 @@ house.chimney(CHIMNEY[0], CHIMNEY[1], RIDGE - 0.9, CHIMNEY[2], 0.5, 0.5, BRICK[0
 # --- The footing of field stones laid dry, low, deep enough for ground that falls away ------------------------------------
 house.box((-W / 2 - 0.02, -1.0, -D / 2 - 0.02), (W / 2 + 0.02, FLOOR, D / 2 + 0.02), toned(FIELD[5], 0.6))
 foot = [(-W / 2 - 0.02, D / 2 + 0.02), (W / 2 + 0.02, D / 2 + 0.02), (W / 2 + 0.02, -D / 2 - 0.02), (-W / 2 - 0.02, -D / 2 - 0.02)]
-stone_foot(house, foot, FLOOR - 0.005, [0.5], FIELD, salt=9, size=1.0, pairs=0.25)
+LAID = []
+stone_foot(house, foot, FLOOR - 0.005, [0.5], FIELD, salt=9, size=1.0, pairs=0.25, laid=LAID)
 
 # --- A kick sledge leant against the wall by the door: two long runners, a seat on two uprights, a bar to hold ---------
 SX = -3.05
@@ -128,16 +136,23 @@ body = house.node('house')
 bake_shade([painted, sheets, body], reach=1.0, darkest=0.5)
 for node in (painted, body):
     darken_low(node, 0.3, 1.6, 0.08)
-print('NOTE', sum(len(f.vertices) - 2 for node in (painted, sheets, body) for f in node.data.polygons))
 
-# --- From far away ---------------------------------------------------------------------------------------------------
+# --- From far away: the walls with the shade under their eaves, the roof, the footing, the chimney and its flue, the
+# door, the board over it and the two steps, each surface in the colour the house shows there. The sledge is too thin
+# to be seen from there -----------------------------------------------------------------------------------------------
 simple = House()
-simple.gabled(W + 0.06, D + 0.06, FLOOR, EAVE, RIDGE, PAINT[1], {}, axis='x')
-plain = simple.node('far.walls')
-simple.gable_roof(D, W, EAVE, RIDGE, ROOF[:1], 1, axis='x', over=0.3, ends=0.28, pieces=1, thick=0.09, step=0, under=ROOF[2])
-cover = simple.node('far.roof')
-simple.box((-W / 2 - 0.1, -1.0, -D / 2 - 0.1), (W / 2 + 0.1, FLOOR, D / 2 + 0.1), FIELD[2])
+simple.gabled(W + 0.06, D + 0.06, FLOOR - 0.02, EAVE, RIDGE, PAINT[1], {}, axis='x', levels=(EAVE - 0.7, EAVE - 0.35))
+plain = far_node(simple, 'far.walls')
+# The roof in the same sheets as the near one, since each is lit in its own way.
+simple.gable_roof(D, W, EAVE, RIDGE, ROOF, 1, axis='x', over=0.3, ends=0.28, pieces=5, thick=0.09, step=0, under=ROOF[2])
+cover = far_node(simple, 'far.roof')
+foot_far(simple, LAID, FLOOR, -1.0, toned(FIELD[5], 0.6), blend(FIELD))
 simple.box((CHIMNEY[0] - 0.3, RIDGE - 0.9, CHIMNEY[1] - 0.3), (CHIMNEY[0] + 0.3, CHIMNEY[2], CHIMNEY[1] + 0.3), BRICK[0])
-bake_shade([plain, cover, simple.node('far')], among=[painted, sheets, body], reach=1.0, darkest=0.5)
+simple.box((CHIMNEY[0] - 0.14, CHIMNEY[2] - 0.05, CHIMNEY[1] - 0.14), (CHIMNEY[0] + 0.14, CHIMNEY[2] + 0.02, CHIMNEY[1] + 0.14), '#2b2724')
+simple.box((ENTRY - 0.36, FLOOR + 0.03, 0.02), (ENTRY + 0.36, FLOOR + 1.9, 0.1), DOOR, front)
+canopy(simple)
+simple.box((ENTRY - 0.85, -0.5, D / 2 - 0.02), (ENTRY + 0.85, 0.15, D / 2 + 0.95), FIELD[0])
+simple.box((ENTRY - 0.7, -0.4, D / 2 - 0.01), (ENTRY + 0.7, FLOOR - 0.03, D / 2 + 0.5), FIELD[3])
+seen_as([plain, cover, far_node(simple, 'far')], [painted, sheets, body], painted=[plain, cover])
 
 export('prop', __file__)
