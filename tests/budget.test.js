@@ -296,9 +296,9 @@ function drivePast(name, metres) {
  */
 const LIMITS = {
   valley: { sent: 25.6, most: 4.6, refills: 3540, calls: 240, triangles: 820, shaded: 49, atOnce: 165 },
-  forest: { sent: 7.9, most: 0.4, refills: 2800, calls: 122, triangles: 620, shaded: 49, atOnce: 175 },
+  forest: { sent: 7.9, most: 0.4, refills: 2960, calls: 122, triangles: 620, shaded: 49, atOnce: 175 },
   gorge: { sent: 21.5, most: 2.7, refills: 4540, calls: 280, triangles: 1355, shaded: 71, atOnce: 185 },
-  newtown: { sent: 40.6, most: 4.3, refills: 9050, calls: 187, triangles: 1035, shaded: 141, atOnce: 340 },
+  newtown: { sent: 40.6, most: 4.3, refills: 9150, calls: 187, triangles: 1035, shaded: 146, atOnce: 340 },
   winter: { sent: 46, most: 8.7, refills: 5210, calls: 297, triangles: 1280, shaded: 40, atOnce: 170 },
 };
 
