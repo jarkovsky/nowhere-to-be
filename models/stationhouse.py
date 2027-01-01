@@ -5,6 +5,7 @@
 #   house         all of it but
 #   window, .b    one of its windows, which the game sets along the walls; .b stays dark at night
 #   flowers       the box that hangs under some of them
+#   far.<each>    each of those from far away
 #
 # Its places are those of src/world/landmarks/footstation.js, about the house's own origin, its front towards the line (see kit/house).
 import math
@@ -13,6 +14,8 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
 from kit.grand import block, casement, clock, disc, edges_of, framed, hip_roof, moulding, shares  # noqa: E402
@@ -119,6 +122,102 @@ flowers = house.node('flowers')
 bake_shade([body], among=[body], reach=1.1, darkest=0.55)
 bake_shade([*windows, flowers], floor=False, reach=0.5, darkest=0.65)
 even_walls(body, WALL, [(-0.3, 0.8), (1.3, 1), (EAVE - 0.8, 1), (EAVE, 0.76)])
-for node in (body, *windows, flowers):
+
+# --- From far away: the house, a window and the box of flowers, each by itself as the game sets it down (see "The
+# far shape of a building" in the readme). What is narrower than a third of a metre is left out: the posts of the
+# awning, the pipes, the band between the floors, the lower step. The panes are the game's to set.
+#: The tiles from far off: what their four reds come to together; those of the gable, which lie in the shade of the
+#: roof; and the moulding under the eaves, which lies in theirs.
+TILE, GABLE, EAVES, SHADE = '#a34d39', '#853c2b', toned(WHITE, 0.9), '#5f5650'
+simple = House()
+# The walls as one solid, flush: a course of stone at their foot, the white corners as strips of them, the front door
+# set back as it is and the back door a patch.
+Y0, Y1, Y2 = -0.3, 0.66, EAVE - 0.38
+CORNER = 0.42
+#: Each wall round the house: its white corner at its start and at its end, and its door (its middle along the wall,
+#: half its width, its top, the band round it, how deep it is set).
+WALLS = [((CORNER, 0), None), ((0, 0), None), ((0.38, 0.38), (mid, 0.62, FLOOR + 2.3, 0.2, 0.2)), ((0, 0), None),
+         ((0, CORNER), None), ((CORNER, CORNER), None), ((CORNER, CORNER), (W - 2.7, 0.55, FLOOR + 2.05, 0.0, 0.0)),
+         ((CORNER, CORNER), None)]
+faces = []
+for i, ((first, last), way) in enumerate(WALLS):
+    (ax, az), (bx, bz) = around[i], around[(i + 1) % len(around)]
+    length = math.hypot(bx - ax, bz - az)
+    ux, uz = (bx - ax) / length, (bz - az) / length
+
+    def at(t, y, back=0.0):
+        return Vector((ax + ux * t + uz * back, y, az + uz * t - ux * back))
+
+    def quad(t0, t1, y0, y1, colour):
+        faces.append(([at(t0, y0), at(t1, y0), at(t1, y1), at(t0, y1)], colour))
+
+    quad(0, length, Y0, Y1, STONE)
+    if first:
+        quad(0, first, Y1, Y2, WHITE)
+    if last:
+        quad(length - last, length, Y1, Y2, WHITE)
+    a, b = first, length - last
+    if not way:
+        quad(a, b, Y1, Y2, WALL)
+        continue
+    middle, half, top, band, deep = way
+    l, r = middle - half, middle + half
+    faces.append(([at(a, Y1), at(l - band, Y1), at(l - band, top + band), at(r + band, top + band), at(r + band, Y1),
+                   at(b, Y1), at(b, Y2), at(a, Y2)], WALL))
+    if band:
+        faces.append(([at(l - band, Y1), at(l, Y1), at(l, top), at(r, top), at(r, Y1), at(r + band, Y1),
+                       at(r + band, top + band), at(l - band, top + band)], WHITE))
+    if deep:
+        faces.append(([at(l, Y1), at(l, Y1, deep), at(l, top, deep), at(l, top)], WHITE))
+        faces.append(([at(l, top), at(l, top, deep), at(r, top, deep), at(r, top)], WHITE))
+        faces.append(([at(r, top), at(r, top, deep), at(r, Y1, deep), at(r, Y1)], WHITE))
+        faces.append(([at(l, Y1), at(r, Y1), at(r, Y1, deep), at(l, Y1, deep)], STONE))
+    faces.append(([at(l, Y1, deep), at(r, Y1, deep), at(r, top, deep), at(l, top, deep)], DOOR))
+faces.append(([Vector((x, Y0, z)) for x, z in around], STONE))
+faces.append(([Vector((x, Y2, z)) for x, z in around], WALL))
+simple.solid(faces)
+simple.box((-1.0, -0.32, -0.05), (1.0, FLOOR + 0.02, 0.65), STONE, front)
+# The roof as four plain slopes, the white moulding under its eaves as the skirt of it, and its chimneys.
+foot = [Vector((x, EAVE - 0.03, z)) for x, z in eaves]
+under = [Vector((x - 0.4 * (1 if x > 0 else -1), EAVE - 0.4, z - 0.4 * (1 if z > 0 else -1))) for x, z in eaves]
+top = [Vector((-R, RIDGE, 0)), Vector((R, RIDGE, 0))]
+simple.solid([([foot[0], foot[1], top[1], top[0]], TILE), ([foot[1], foot[2], top[1]], TILE),
+              ([foot[2], foot[3], top[0], top[1]], TILE), ([foot[3], foot[0], top[0]], TILE), (under, EAVES)]
+             + [([under[k], under[(k + 1) % 4], foot[(k + 1) % 4], foot[k]], EAVES) for k in range(4)])
+for x in (-1.9, 2.5):
+    simple.box((x - 0.375, 7.6, -1.2), (x + 0.375, 10.2, -0.6), '#a9654e', top='#8d8a80')
+# The gable: its wall, both its slopes as one folded slab with the white boards as its front, and the clock's face.
+a, b, c = front(-B - 0.02, EAVE - 0.06, 0.004), front(B + 0.02, EAVE - 0.06, 0.004), front(0, TOP - 0.05, 0.004)
+behind = front(0, EAVE - 0.06, -0.5)
+simple.solid([([a, b, c], WALL), ([b, a, behind], WALL), ([c, b, behind], WALL), ([a, c, behind], WALL)])
+wide, low = B + 0.42, TOP - 0.04 - lean * (B + 0.42)
+simple.plate(front, [(-wide, low - 0.16), (0, TOP - 0.2), (wide, low - 0.16), (wide, low + 0.2), (0, TOP + 0.16), (-wide, low + 0.2)],
+             -2.9, 0.45, GABLE, None, WHITE)
+dial = [face(math.sin(math.pi * k / 3) * 0.66, math.cos(math.pi * k / 3) * 0.66, 0.1) for k in range(6)]
+simple.solid([(dial, DIAL)] + [([dial[k], dial[(k + 1) % 6], face(0, 0, -0.1)], DIAL) for k in range(6)])
+# The awning as a wedge, the white board along its edge as the front of it.
+wedge = [(-0.02, HIGH + 0.12), (REACH + 0.06, LOW + 0.13), (REACH + 0.06, LOW - 0.16)]
+simple.loft([[front(u, v, d) for d, v in wedge] for u in (-A - 0.04, A + 0.04)], [SHADE, WHITE, SHADE], ends=SHADE)
+# The step at the back door.
+simple.box((-0.8, -0.3, -0.05), (0.8, FLOOR, 0.5), STONE, back)
+far_body = simple.node('far.house')
+
+# A window: its frame and its sill as one block, for the game to set the pane on.
+far_windows = []
+for name in ('far.window', 'far.window.b'):
+    simple.box((-0.66, -0.21, -0.012), (0.66, 1.66, 0.05), WHITE, here)
+    far_windows.append(simple.node(name))
+# The box, and its four plants as one row of what their colours come to together.
+POT, ROW = '#7a5a3e', '#b7865c'
+trough = [(0.02, -0.42), (0.32, -0.42), (0.32, -0.2), (0.32, 0.02), (0.04, 0.02), (0.02, -0.2)]
+simple.loft([[here(u, v, d) for d, v in trough] for u in (-0.62, 0.62)], [POT, POT, ROW, ROW, ROW, POT], ends=POT)
+far_flowers = simple.node('far.flowers')
+
+bake_shade([far_body], reach=1.1, darkest=0.55)
+for node in (*far_windows, far_flowers):
+    bake_shade([node], floor=False, reach=0.5, darkest=0.65)
+# The far walls have corners only at their foot and their top: what the near ones' shade comes to between.
+even_walls(far_body, WALL, [(Y1, 0.96), (Y2, 0.93)])
+for node in (body, *windows, flowers, far_body, *far_windows, far_flowers):
     print('NOTE', node.name, sum(len(f.vertices) - 2 for f in node.data.polygons))
-export('prop', __file__)
+export('landmark', __file__)
