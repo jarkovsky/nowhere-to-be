@@ -20,6 +20,8 @@ from mathutils import Vector
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit.people.builds import WOMAN  # noqa: E402
+from kit.people.seated import at_the_wheel  # noqa: E402
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.odd import ball, guard, spun  # noqa: E402
 from kit.vehicle.singles import slits, smooth_skin  # noqa: E402
@@ -187,19 +189,10 @@ def cockpit(m):
 
 
 def pilot(m):
-    """The one who flies, in the left seat: shirt, headset, a hand on the stick."""
-    x, shirt, skin, ear, legs = -0.225, '#5f7f8f', '#d6a585', '#2c3033', '#4a4f57'
-    torso = soften(bar((x, -0.275, 0.93), (x, -0.385, 1.375), 0.33, 0.19, shirt, up=(0, 1, 0)), 0.055, 1)
-    m.add('pilot', torso, 70)
-    m.add('pilot', pipe([(x, -0.375, 1.34), (x, -0.375, 1.47)], 0.052, skin, 6), 100)
-    m.add('pilot', ball(0.105, (x, -0.352, 1.565), skin, (0.88, 1.0, 1.12), 8, 6), 180)
-    m.add('pilot', ball(0.112, (x, -0.375, 1.595), '#5b4330', (0.90, 0.98, 1.0), 8, 6), 180)
-    for side in (-1, 1):
-        m.add('pilot', soften(box((0.035, 0.07, 0.085), (x + side * 0.105, -0.355, 1.565), ear), 0.012, 1))
-        hand = (x, 0.055, 1.165) if side > 0 else (x - 0.02, 0.02, 1.04)
-        m.add('pilot', pipe([(x + side * 0.165, -0.365, 1.31), (x + side * 0.195, -0.205, 1.09), hand], 0.042, shirt, 6), 100)
-        m.add('pilot', ball(0.043, hand, skin, (1, 1, 1), 6, 4), 180)
-        m.add('pilot', pipe([(x + side * 0.085, -0.25, 0.985), (x + side * 0.095, 0.17, 1.005), (x + side * 0.09, 0.30, 0.84)], 0.062, legs, 6), 100)
+    """The one who flies, in the left seat: shirtsleeves and a headset, one hand on the stick and the other on
+    the lever between the seats. Their feet are under the panel, where nobody sees them."""
+    x = -0.225
+    at_the_wheel(m, (x, -0.255, 0.965), None, 'pilot', hands=((x - 0.01, 0.045, 1.155), (0, 0.045, 1.075)), feet=((x - 0.11, 0.40, 0.72), (x + 0.11, 0.40, 0.72)), lean=18, build=WOMAN, top='#5f7f8f', bottom='#4a4f57', skin='#d6a585', hair='#5b4330', hat='headset', hat_colour='#2c3033', without=('shoes',))
 
 
 # --- The wings and the tail --------------------------------------------------------------------------

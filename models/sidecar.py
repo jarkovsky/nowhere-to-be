@@ -12,6 +12,7 @@ from mathutils import Vector
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit.people.seated import solid_of  # noqa: E402
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.odd import ball, guard, stack  # noqa: E402
 from kit.vehicle.singles import drummed_wheel, smooth_skin  # noqa: E402
@@ -23,7 +24,7 @@ SADDLE, WELL = '#26282b', '#1b1d1f'
 SCREEN = '#9db7b6'
 LINE = '#d9b766'
 COAT, TROUSERS, GLOVE, BOOT = '#6d4431', '#3d5673', '#4a3226', '#2d2420'
-SKIN, HELMET, STRAP = '#d6a585', '#efe8d6', '#5d3a26'
+SKIN, HELMET = '#d6a585', '#efe8d6'
 DOG, EAR, MUZZLE, SCARF = '#8a5f3c', '#6b4629', '#e6d8bd', '#d8a93f'
 
 # The motorcycle's middle, the sidecar's and its mudguard's, and the wheels: across, along, radius, width.
@@ -182,42 +183,19 @@ def motorcycle(m):
 
 
 def rider(far):
-    """The rider upright behind the bars, in a brown jacket and a pale helmet with a dark band over it, round the place where he sits."""
+    """The rider upright behind the bars, in a brown jacket and a pale helmet with the goggles pushed up on it, round the place where he sits."""
     x = BIKE
-    torso = bar((x, -0.255, 0.930), (x, -0.165, 1.315), 0.37, 0.215, COAT, up=(0, 1, 0))
     if far:
-        solid = join(torso, ball(0.140, (x, -0.108, 1.522), HELMET, (0.95, 1.0, 1.05), 6, 4))
-        join(solid, bar((x, -0.150, 1.300), (x, -0.120, 1.440), 0.12, 0.12, SKIN, up=(0, 1, 0)))
+        torso = bar((x, -0.245, 0.880), (x, -0.172, 1.370), 0.37, 0.225, COAT, up=(0, 1, 0))
+        solid = join(torso, ball(0.140, (x, -0.165, 1.625), HELMET, (0.95, 1.0, 1.1), 6, 4))
+        join(solid, bar((x, -0.170, 1.350), (x, -0.160, 1.530), 0.12, 0.12, SKIN, up=(0, 1, 0)))
         for side in (-1, 1):
-            join(solid, bar((x + side * 0.11, -0.22, 0.89), (x + side * 0.20, 0.06, 0.74), 0.14, 0.14, TROUSERS))
-            join(solid, bar((x + side * 0.20, 0.03, 0.74), (x + side * 0.20, -0.12, 0.36), 0.11, 0.11, TROUSERS, up=(0, 1, 0)))
-            join(solid, bar((x + side * 0.2, -0.16, 1.26), (x + side * 0.31, 0.24, 1.02), 0.09, 0.09, COAT))
+            join(solid, bar((x + side * 0.10, -0.24, 0.92), (x + side * 0.21, 0.14, 0.77), 0.14, 0.14, TROUSERS))
+            join(solid, bar((x + side * 0.21, 0.13, 0.78), (x + side * 0.20, -0.13, 0.36), 0.11, 0.11, TROUSERS, up=(0, 1, 0)))
+            join(solid, bar((x + side * 0.2, -0.17, 1.35), (x + side * 0.31, 0.24, 1.03), 0.09, 0.09, COAT))
         return move(solid, [-v for v in SEAT])
-    solid = soften(torso, 0.070, 1)
-    join(solid, soften(box((0.32, 0.27, 0.17), (x, -0.245, 0.905), TROUSERS), 0.055, 1))
-    join(solid, stack([(0, 0), (0.060, 0), (0.055, 0.09), (0, 0.09)], 8, SKIN, (x, -0.130, 1.305)))
-    join(solid, stack([(0, 0), (0.092, 0), (0.078, 0.045), (0, 0.045)], 8, COAT, (x, -0.138, 1.298)))
-    join(solid, ball(0.102, (x, -0.100, 1.465), SKIN, (0.93, 1.02, 1.10), 8, 4))
-    # The helmet comes down over his ears, with goggles pushed up on it.
-    shell = lathe([(0, 0.142), (0.066, 0.127), (0.112, 0.080), (0.130, 0.015), (0.128, -0.040), (0, -0.040)], 12, HELMET, axis=2)
-    join(solid, move(shell, (x, -0.110, 1.525)))
-    for side in (-1, 1):
-        join(solid, soften(box((0.030, 0.125, 0.110), (x + side * 0.108, -0.135, 1.450), HELMET), 0.012, 1))
-        join(solid, box((0.014, 0.025, 0.09), (x + side * 0.095, -0.072, 1.410), STRAP))
-    for dx in (-0.021, 0.021):
-        line = [Vector((x + dx, -0.110 + 0.1345 * math.cos(a), 1.523 + 0.1445 * math.sin(a))) for a in [math.radians(20 + 35 * k) for k in range(5)]]
-        join(solid, pipe(line, 0.0075, STRAP, 4))
-    join(solid, stack([(0, 0), (0.133, 0), (0.133, 0.020), (0, 0.020)], 12, STRAP, (x, -0.110, 1.542)))
-    join(solid, soften(box((0.150, 0.045, 0.052), (x, 0.022, 1.552), '#c96a34'), 0.014, 1))
-    for side in (-1, 1):
-        join(solid, box((0.056, 0.012, 0.034), (x + side * 0.036, 0.042, 1.552), '#dfe4e0'))
-        arm = [(x + side * 0.180, -0.165, 1.250), (x + side * 0.300, -0.020, 1.085), (x + side * 0.318, 0.215, 1.025)]
-        join(solid, pipe(arm, 0.054, COAT, 6))
-        join(solid, ball(0.045, (x + side * 0.318, 0.245, 1.005), GLOVE, (1, 1.15, 0.9), 7, 4))
-        leg = [(x + side * 0.095, -0.215, 0.885), (x + side * 0.195, 0.085, 0.775), (x + side * 0.195, -0.130, 0.400)]
-        join(solid, pipe(leg, 0.068, TROUSERS, 6))
-        join(solid, soften(box((0.092, 0.250, 0.085), (x + side * 0.200, -0.095, 0.378), BOOT), 0.028, 1))
-    return move(solid, [-v for v in SEAT])
+    solid, _ = solid_of((x, -0.24, 0.925), at=SEAT, lean=-9, top=COAT, jacket=True, bottom=TROUSERS, skin=SKIN, gloves=GLOVE, shoes=BOOT, hat='riding', hat_colour=HELMET, hairstyle='bald', hands=[(x + side * 0.318, 0.235, 1.03) for side in (-1, 1)], feet=[(x + side * 0.20, -0.135, 0.428) for side in (-1, 1)])
+    return solid
 
 
 def dog(far):

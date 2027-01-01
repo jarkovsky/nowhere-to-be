@@ -390,5 +390,7 @@ test('it is all cheap: few draw calls, seen no further than it can be made out, 
     });
   }
   assert.ok(calls <= 30, `${calls} meshes`);
-  assert.ok(triangles < 112500, `${Math.round(triangles)} triangles`);
+  // 112,500 without its people, and 4,776 more for the modelled ones than people of plain boxes took:
+  // each counts twice, near and in the far shape, of which only one is ever drawn.
+  assert.ok(triangles < 117276, `${Math.round(triangles)} triangles`);
 });

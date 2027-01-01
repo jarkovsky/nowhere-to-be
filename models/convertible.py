@@ -12,8 +12,10 @@ from mathutils import Vector
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit.people.builds import WOMAN  # noqa: E402
+from kit.people.seated import at_the_wheel  # noqa: E402
 from kit.vehicle import *  # noqa: E402,F403
-from kit.vehicle.cars import SKIN, plate_holder, seat, sitter, stand_wheels, steering_wheel  # noqa: E402
+from kit.vehicle.cars import SKIN, plate_holder, seat, stand_wheels, steering_wheel  # noqa: E402
 from kit.vehicle.skin import Skin, curve, thinned, tidy_flat, whole  # noqa: E402
 from kit.vehicle.smallcars import band, belted, laced_rim, round_lamp, screen, spot_on, wrapped  # noqa: E402
 
@@ -67,6 +69,7 @@ WAIST = [(0.95, 0.674), (0.06, 0.644), (-0.82, 0.563), (-1.93, 0.400)]
 MOUTH = whole([(0, 0.402), (0.17, 0.408), (0.30, 0.431), (0.374, 0.475), (0.394, 0.515, 0.02), (0.357, 0.569), (0.26, 0.607), (0.13, 0.625), (0, 0.630)])
 COCKPIT = [(-0.590, -1.33, 0.34), (0.590, -1.33, 0.34), (0.590, 0.05, 0.08), (-0.590, 0.05, 0.08)]
 FLOOR_AT = 0.26
+WHEEL = (-0.30, -0.16, 0.795)
 
 # --- The windscreen, its lower and its upper edge from the middle to the right -------------
 FOOT = [(0, 0.090, 0.936), (0.22, 0.082, 0.930), (0.42, 0.058, 0.905), (0.555, 0.022, 0.868), (0.605, 0.000, 0.842)]
@@ -140,7 +143,7 @@ def cockpit(m, body):
     """A painted dashboard, the big wheel, two seats and the little bench behind them, all in tan."""
     dash = prism(rounded([(0.06, 0.66), (0.06, 0.880, 0.02), (-0.03, 0.872, 0.03), (-0.05, 0.66)], 2), -0.595, 0.595, BLUE)
     m.add('painted', dash, 40)
-    steering_wheel(m, (-0.30, -0.16, 0.795), 0.185, 24, BLACK, BRIGHT, 0.22)
+    steering_wheel(m, WHEEL, 0.185, 24, BLACK, BRIGHT, 0.22)
     for x in (-0.30, 0.30):
         seat(m, (x, -0.52, FLOOR_AT), 0.44, SEAT, 0.46, 14, rest=False, fine=False)
     m.add('trim', box((0.20, 0.95, 0.16), (0, -0.45, FLOOR_AT + 0.08), SEAT))
@@ -153,9 +156,10 @@ def cockpit(m, body):
 
 
 def people(m):
-    """The one who drives in a cap, and a passenger."""
-    sitter(m, (-0.30, -0.52, 0.40), '#54707e', SKIN, None, '#c9b48a', hands=(-0.30, -0.20, 0.80), part='people', fine=False)
-    sitter(m, (0.30, -0.52, 0.40), '#b5674f', SKIN, '#6b4630', None, reach=0.2, part='people', fine=False)
+    """The one who drives in a cap, and a passenger with their hands in their lap: no lower than
+    their knees, which are under the dashboard."""
+    at_the_wheel(m, (-0.30, -0.52, 0.47), WHEEL, 'people', radius=0.185, lean=12, top='#54707e', skin=SKIN, hat='cap', hat_colour='#c9b48a', legs='lap', without=('hips',))
+    at_the_wheel(m, (0.30, -0.52, 0.47), None, 'people', hands=((0.255, -0.235, 0.60), (0.345, -0.255, 0.60)), lean=14, build=WOMAN, top='#b5674f', bottom='#d8cdb4', skin=SKIN, hair='#6b4630', hairstyle='long', sleeves='short', legs='lap', without=('hips', 'thumbs'))
 
 
 def picnic(m, body):

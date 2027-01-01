@@ -640,5 +640,7 @@ test('the village, the garage and the chateau together are a few draw calls and 
   }
   // The lit windows are part of the mesh of the houses and of the chateau's.
   assert.ok(calls <= 15, `${calls} meshes`);
-  assert.ok(triangles < 78000, `${Math.round(triangles)} triangles`);
+  // 78,000 without the square's people, and 2,592 more for the modelled ones than people of plain
+  // boxes took, near and far shapes counted together.
+  assert.ok(triangles < 80592, `${Math.round(triangles)} triangles`);
 });
