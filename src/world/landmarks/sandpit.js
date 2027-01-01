@@ -138,7 +138,8 @@ export function* sandPitSlices(group, obstacles) {
   const digging = createDigging(arm, {
     rest,
     digs: [-0.35, 0.3].map(aside => ({
-      into: arm.aim(onHeap(HEAP.x + aside, HEAP.z - 0.9, -0.3), leans.dig),
+      // No deeper: the foot of the bank runs on under the heap there.
+      into: arm.aim(onHeap(HEAP.x + aside, HEAP.z - 0.9, -0.26), leans.dig),
       full: arm.aim(onHeap(HEAP.x + aside, HEAP.z + 0.1, 0.2), leans.carry),
     })),
     over,
