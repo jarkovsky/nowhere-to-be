@@ -138,6 +138,8 @@ const built = new Map();
  * wheels for all its axles (they are alike), its axles' places, and its spec, with the wheels as they are in the model.
  */
 function kindOf(kind) {
+  // Asked for before what was made of it is looked for, so that whoever has such a trailer is heard asking for the model.
+  fileOf(FILES[kind]);
   if (!built.has(kind)) built.set(kind, makeKind(kind));
   return built.get(kind);
 }
