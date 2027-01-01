@@ -58,7 +58,7 @@ export function* sandPitSlices(group, obstacles) {
   const h = local(hopper.x, hopper.z);
   const hy = terrainHeight(h.x, h.z);
   const model = building('sandfeeder');
-  model?.add(parts, { x: h.x, y: hy, z: h.z, ry: pit.rotation + Math.PI }, ['hopper', 'belt']);
+  model.add(parts, { x: h.x, y: hy, z: h.z, ry: pit.rotation + Math.PI }, ['hopper', 'belt']);
   const cone = local(hopper.x - 4.8, hopper.z);
   const cy = terrainHeight(cone.x, cone.z);
   parts.add(new THREE.ConeGeometry(1.9, 1.9, 10), SAND, { x: cone.x, y: cy + 0.9, z: cone.z });
@@ -83,8 +83,8 @@ export function* sandPitSlices(group, obstacles) {
     // A post stands where each length of rail begins; the next side has the one at its end.
     for (let k = 0; k < count; k++) {
       const [p, q] = [point(k), point(k + 1)];
-      model?.add(parts, { ...p, ry: k * 2.1 }, ['post']);
-      for (const up of [0.52, 0.84]) model?.addIn(parts, between(p, q, up), ['rail']);
+      model.add(parts, { ...p, ry: k * 2.1 }, ['post']);
+      for (const up of [0.52, 0.84]) model.addIn(parts, between(p, q, up), ['rail']);
     }
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.2 });
   });

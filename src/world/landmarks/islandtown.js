@@ -383,19 +383,9 @@ function rack(parts, obstacles, { x, z, rotation }, length = 6) {
   obstacles.push({ x, z, halfX: length / 2 + 0.3, halfZ: 1, rotation, radius: 0.1 });
 }
 
-/** A small fishing boat tied up, its bow to -Z of its frame; if its model could not be had, a hull, wheelhouse and mast of boxes. */
+/** A small fishing boat tied up, its bow to -Z of its frame. */
 function boat(parts, { x, z, rotation, roof }, hull) {
-  if (fishingBoat(parts, { x, y: SEA.level, z, ry: rotation }, { hull, roof })) return;
-  const { at } = framer({ x, z, rotation }, SEA.level);
-  parts.box(3, 1.3, 9, hull, at(0, 0.2, 0));
-  parts.box(2.1, 1.3, 2.1, hull, at(0, 0.2, -4.5, { ry: rotation + Math.PI / 4 }));
-  parts.box(3.04, 0.2, 9.04, '#f1ede2', at(0, 0.8, 0));
-  parts.box(2, 1.7, 2.4, '#f1ede2', at(0, 1.75, 1.4));
-  parts.box(2.04, 0.5, 2.44, '#3d5459', at(0, 2.1, 1.4));
-  parts.box(2.3, 0.12, 2.7, hull, at(0, 2.66, 1.4));
-  parts.box(0.12, 4, 0.12, '#e8e4da', at(0, 2.8, -1.6));
-  parts.box(0.1, 0.1, 2.6, '#e8e4da', at(0, 3.6, -0.4, { rx: -0.6 }));
-  parts.box(1, 0.5, 0.9, '#e07a3a', at(0.6, 1.15, 3.6));
+  fishingBoat(parts, { x, y: SEA.level, z, ry: rotation }, { hull, roof });
 }
 
 /** A lamp on a post, its lantern under a tin cap glowing at night. */

@@ -1061,7 +1061,7 @@ function buildGalleries(faces, galleries, frames) {
     // A timber frame round the mouth, along the line of the hall's wall, which the train goes through aslant.
     const [p, q] = [rings[0][1].point, rings[0][GALLERY.length - 2].point];
     const wide = Math.hypot(q[0] - p[0], q[2] - p[2]);
-    building('boreworks')?.addAt(
+    building('boreworks').addAt(
       frames,
       'mouth',
       new THREE.Matrix4().compose(
@@ -1156,7 +1156,7 @@ function buildPortals(parts) {
     ['concrete', MINE_S.north + 0.25, 0],
   ]) {
     const [x, y, z] = onWay(s, 0, 0);
-    mouths?.add(parts, { x, y, z, ry: yawAt(s) + turn }, [piece]);
+    mouths.add(parts, { x, y, z, ry: yawAt(s) + turn }, [piece]);
   }
 }
 
@@ -1170,7 +1170,6 @@ function buildPortals(parts) {
  */
 function* buildFittings(parts, glow, crystals, rings, rock) {
   const kit = building('boreworks');
-  if (!kit) return;
   // The south bore's timber sets: a post either side and a cap across, every few metres.
   for (let s = SETS.from; s <= SETS.to; s += SETS.step) {
     const [x, y, z] = onWay(s, 0, 0);
@@ -1298,13 +1297,13 @@ function* buildFittings(parts, glow, crystals, rings, rock) {
     // The miners' corner: a wall of planks against the rock, their bench, table and kettle, and a lamp over it all.
     const [x, z] = inHall(hallRadius(REST.angle), REST.angle);
     const at = { x, y: F + FLOOR, z, ry: facingIn(REST.angle) };
-    building('minerest')?.addAlone(parts, 'corner', at).addAlone(glow, 'corner.glow', at);
+    building('minerest').addAlone(parts, 'corner', at).addAlone(glow, 'corner.glow', at);
   }
   yield 'fittings';
   {
     // The chute out of the west wall over the ledge's middle, which drops ore into the wagons: its lip over the rails.
     const [x, z] = inHall(TRAIN_LOOP.rail - 0.25, Math.PI);
-    building('orechute')?.addAlone(parts, 'chute', { x, y: TRAIN_LOOP.height, z, ry: facingIn(Math.PI) });
+    building('orechute').addAlone(parts, 'chute', { x, y: TRAIN_LOOP.height, z, ry: facingIn(Math.PI) });
   }
   yield 'fittings';
   yield* buildCrystals(kit, crystals, rock);
@@ -1317,7 +1316,7 @@ function* buildRig(kit, parts, glow, rock) {
   const angle = FACE.angle;
   const [x, z] = inHall(hallRadius(angle) - RIG.back, angle);
   const at = { x, y: F + FLOOR, z, ry: facingIn(angle) + Math.PI };
-  building('drillrig')?.addAlone(parts, 'rig', at).addAlone(glow, 'rig.glow', at);
+  building('drillrig').addAlone(parts, 'rig', at).addAlone(glow, 'rig.glow', at);
   // The holes drilled in the face, in rows, dark in the bright rock.
   for (let row = 0; row < 4; row++) {
     for (let col = -3; col <= 3; col++) {
@@ -1432,29 +1431,15 @@ const TRAIN_LIGHT = (() => {
 /** An ore wagon, facing +Z, standing on y = 0: a rusty steel tub on four small wheels. */
 export function wagon() {
   const parts = new PartsBuilder({ bevel: 0.03 });
-  if (addCart(parts, {}, { color: RUST })) return parts;
-  parts.box(0.9, 0.1, 1.5, '#3d4346', { y: 0.3 });
-  for (const side of [-1, 1]) {
-    parts.box(0.06, 0.55, 1.5, RUST, { x: side * 0.47, y: 0.62 });
-    parts.box(1.0, 0.55, 0.06, RUST, { y: 0.62, z: side * 0.78 });
-  }
-  parts.box(0.9, 0.06, 1.5, '#6e3a26', { y: 0.38 });
-  for (const z of [-0.5, 0.5]) {
-    for (const x of [-0.38, 0.38])
-      parts.add(new THREE.CylinderGeometry(0.17, 0.17, 0.1, 10), '#2b2e2f', { x, y: 0.17, z, rz: Math.PI / 2 });
-  }
-  parts.box(0.12, 0.08, 0.3, '#2b2e2f', { y: 0.3, z: 0.9 });
+  addCart(parts, {}, { color: RUST });
   return parts;
 }
 
 /** The heap of ore in a wagon, its foot at y = 0, to be raised as it fills. */
 export function heap() {
   const parts = new PartsBuilder();
-  if (addOre(parts)) return parts;
-  const geometry = new THREE.ConeGeometry(0.62, 0.5, 7);
-  geometry.scale(1, 1, 1.45);
-  geometry.translate(0, 0.25, 0);
-  return parts.add(geometry, '#6c6a66');
+  addOre(parts);
+  return parts;
 }
 
 /**
@@ -1467,7 +1452,7 @@ function buildTrain(group) {
   // The battery locomotive (models/pitloco.py), and the glass of its lamp.
   const [body, glass] = ['loco', 'loco.glow'].map(name => {
     const parts = new PartsBuilder();
-    building('pitloco')?.addAlone(parts, name);
+    building('pitloco').addAlone(parts, name);
     return parts.geometry();
   });
   const engine = new THREE.Group();
@@ -1486,7 +1471,7 @@ function buildTrain(group) {
   group.add(engine, ...wagons.map(w => w.body));
   // The ore falling from the chute: a few lumps.
   const ore = new PartsBuilder();
-  building('boreworks')?.addAlone(ore, 'lump');
+  building('boreworks').addAlone(ore, 'lump');
   const lump = new THREE.Mesh(lightUp(ore.geometry(), 0.3, TRAIN_LIGHT), paintMaterial);
   const lumps = Array.from({ length: 6 }, () => lump.clone());
   for (const piece of lumps) {

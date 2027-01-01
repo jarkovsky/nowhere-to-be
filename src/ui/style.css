@@ -326,6 +326,18 @@ body.live .title-screen .play-button {
   color: var(--ink-soft);
 }
 
+.still-waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.still-waiting[hidden],
+.title-hint[hidden] {
+  display: none;
+}
+
 /* --- In-game HUD ---------------------------------------------------------------- */
 
 /* Fades in and out below where a toast comes, and stands still while it isn't seen. */

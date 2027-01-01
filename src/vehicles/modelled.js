@@ -1,23 +1,22 @@
-// The vehicles whose shapes are models made in Blender (see models/README.md and
-// world/models.js) rather than boxes typed in: which they are, and what the garage and the
-// traffic build each of them from. A vehicle with no row in the table here, or whose file could
-// not be had, is built in code as before.
+// The garage's vehicles, all models made in Blender (see models/README.md and world/models.js):
+// which they are, and what the garage and the traffic build each of them from.
 import * as THREE from 'three';
 import { PartsBuilder, smoothColorMaterial } from '../world/build.js';
 import { awaited, model } from '../world/models.js';
 import { sheenOfSky } from '../world/reflection.js';
 
 /**
- * Each modelled vehicle by its id in the garage: the `file` it is (models/<file>.glb) and the few
+ * Each vehicle by its id in the garage: the `file` it is (models/<file>.glb) and the few
  * things a file cannot say. `tent` is how long a roof tent it carries and how far out from its
  * middle the tent's `ladder` hangs, clear of its side, or no ladder for an open car, which carries
- * its tent packed (`at` where the file has no rack for it); `voice` is its engine and horn, as the
- * builders in car.js give them, and `camera` how many times further back than usual the camera
- * stands, for a big one. `bed` is the room on its bed and what rides there, `trailer` the file of
- * the trailer it draws, `popups` how far its pop-up lamps turn to stand up, in radians, and `lift`
- * how its wheel-lift turns and slides (see setLift in car.js). `reverse` is a pair of reversing
- * lamps the file has not got, as a builder describes one. Where its wheels, lamps, plates
- * and fittings are, how big it is and its colours all come from the file. How it drives is in
+ * its tent packed (`at` where the file has no rack for it); `voice` is its engine and horn, and
+ * `camera` how many times further back than usual the camera stands, for a big one. `bed` is the
+ * room on its bed (`width`, `length`, how high a load may be piled, `height`, and how high its
+ * `sides` are, if it has any to hold a loose load) and the `load` that rides there at first,
+ * `trailer` the file of the trailer it draws, `popups` how far its pop-up lamps turn to stand up,
+ * in radians, and `lift` how its wheel-lift turns and slides (see setLift in car.js). Where its
+ * wheels, lamps, plates and fittings are, how big it is and its colours all come from the file.
+ * How it drives is in
  * core/handling.js, under the same id.
  */
 export const MODELLED = {
@@ -97,34 +96,27 @@ const STAND = 0.06;
 /** Further from the camera than this, in metres, a modelled vehicle is drawn as its far shape. */
 export const FAR_SHAPE = 150;
 
-let asked = true;
-
-/**
- * Whether the models are asked for at all. The tests turn them off to build every vehicle in
- * code, as the game does when the file of models could not be fetched.
- */
-export function useModels(on) {
-  asked = on;
+/** The model in the file called `file`, for what has no shape without it: one that can't be had is a fault. */
+export function fileOf(file) {
+  const found = model(file);
+  if (!found) throw new Error(`The model ${file} is not here`);
+  return found;
 }
-
-/** The model in the file called `file`, or null if it is missing or models are not asked for. */
-export const fileOf = file => (asked ? model(file) : null);
 
 /** The model of the vehicle called `id`, or null if it is not one of the modelled ones or its file is missing. */
 export function modelOf(id) {
-  return asked && Object.hasOwn(MODELLED, id) ? model(MODELLED[id].file) : null;
+  return Object.hasOwn(MODELLED, id) ? model(MODELLED[id].file) : null;
 }
 
 /** The files the vehicle called `id` is built from: its own and its trailer's. None for one that is not modelled. */
 export function filesOf(id) {
-  const row = asked && Object.hasOwn(MODELLED, id) ? MODELLED[id] : null;
+  const row = Object.hasOwn(MODELLED, id) ? MODELLED[id] : null;
   return row ? [row.file, row.trailer].filter(Boolean) : [];
 }
 
 /**
  * Whether the vehicle called `id` can't be built yet: a model of its comes in a pack after the first file (see
- * world/placepacks.js) and is not here. It is not built in code meanwhile: it can't be chosen, and nothing of it
- * is drawn. Asked inside `ifHere`, the making stops there (see world/models.js).
+ * world/placepacks.js) and is not here. Until then it can't be chosen, and nothing of it is drawn. Asked inside `ifHere`, the making stops there (see world/models.js).
  */
 export const vehicleAwaited = id => filesOf(id).some(awaited);
 
@@ -233,8 +225,7 @@ function contactRing(shape) {
 const rings = new WeakMap();
 
 /**
- * A modelled wheel as createWheel in car.js makes one: the file's own, whose axle lies along X,
- * drawn with `material`. Its `contact` hangs from the pivot with the `rim` the suspension
+ * A wheel of a model's own `shape`, whose axle lies along X, drawn with `material`. Its `contact` hangs from the pivot with the `rim` the suspension
  * rests on the ground (see contactRing), worked out once for each shape.
  */
 export function modelledWheel(shape, radius, material = smoothColorMaterial) {
@@ -255,7 +246,7 @@ export const wheelNodesOf = found =>
     .filter(node => node.name.startsWith('wheel.') && node.name !== 'wheel.spare')
     .sort(({ modelPosition: a }, { modelPosition: b }) => Math.sign(a.x) - Math.sign(b.x) || a.z - b.z);
 
-/** The wheels a model stands on, as a builder's spec lists them. */
+/** The wheels a model stands on, each with where it stands, its size and its shape. */
 const wheelsOf = found =>
   wheelNodesOf(found).map(node => {
     const { min, max } = node.geometry.boundingBox;
@@ -264,9 +255,9 @@ const wheelsOf = found =>
   });
 
 /**
- * A pair of lamps as a builder's spec describes one, from the node that holds them: the
- * `shape` of both, and where the right-hand one's middle is, how big it is across and up, and
- * its outer face along the vehicle. Null if the model has no such lamps.
+ * A pair of lamps from the node that holds them: the `shape` of both, and where the right-hand
+ * one's middle is, how big it is across and up, and its outer face along the vehicle. Null if the
+ * model has no such lamps.
  */
 function lampsOf(node) {
   const shape = shapeOf(node);
@@ -277,7 +268,6 @@ function lampsOf(node) {
   for (let i = 0; i < at.count; i++) if (at.getX(i) > 0) box.expandByPoint(corner.fromBufferAttribute(at, i));
   const { min, max } = box;
   return {
-    square: true,
     x: (min.x + max.x) / 2,
     y: (min.y + max.y) / 2,
     z: min.z + max.z < 0 ? min.z : max.z,
@@ -453,21 +443,24 @@ function trailerOf(name, hitch) {
 }
 
 /**
- * Builds the vehicle called `id` from its model as one of the builders in car.js does from
- * boxes, or returns null if it has none: its body into `painted` (white takes the chosen
+ * Builds the vehicle called `id` from its model: its body into `painted` (white takes the chosen
  * colour, or `paint` here and now for a copy that no material paints), the rest of it into
  * `trim` and its roof luggage into `cargo`, and its description.
- * Beyond what a builder gives, the description has `model` (the file it is), each wheel's
- * `shape`, the `glass` as a shape of its own, `beam` (where the headlamps' beam starts),
- * `platesAt` (each number plate as [x, y, z, out], `out` -1 facing forward and 1 back), the
- * `seat` among the mounts (the driver's, for a camera inside), `blueShapes` (the lenses of each
- * bank of flashing lamps), `flashers` (the colour of each bank, see FLASHERS) and `far(paint)`, which makes its far shape as one shape, its body in
- * the colour `paint`. A `coat` is bodywork in a colour of its own whatever the paint.
+ *
+ * The description has `model` (the file it is), its `wheels`, each with its `shape`, its pairs of
+ * lamps (see lampsOf), the `glass` as a shape of its own, `beam` (where the headlamps' beam
+ * starts), and where things go: `mounts` for the decorations (`flag`, `teddy`), the fixed fittings
+ * (`winch`, `hitch`) and the driver (`seat`, for a camera inside), `tent` as [x, y, z, length,
+ * ladder] for the roof tent, and `platesAt`, each number plate as [x, y, z, out], `out` -1 facing
+ * forward and 1 back. `far(paint)` makes its far shape as one, its body in the colour `paint`. A
+ * `coat` is bodywork in a colour of its own whatever the paint. Some have a `bed` that carries a
+ * load (see core/cargo.js), a `trailer`, `popups`, a wheel-lift (`lift`) with `beacons`, or a
+ * water `monitor`; a first responder has its blue lenses (`blue`), the shape of each bank of them
+ * (`blueShapes`) and the colour of each bank (`flashers`, see FLASHERS).
  * It is made a slice at a time (see core/slices.js).
  */
 export function* modelled(id, painted, trim, cargo, paint = null) {
   const found = modelOf(id);
-  if (!found) return null;
   yield 'modelled';
   const row = MODELLED[id];
   const add = (parts, name, color = null) => {
@@ -505,21 +498,18 @@ export function* modelled(id, painted, trim, cargo, paint = null) {
   const hitch = pointOf(found, 'hitch');
   // A lorry's own hitch is the plate its trailer sits on; what follows it is towed by the trailer.
   const trailer = row.trailer ? trailerOf(row.trailer, hitch) : null;
-  const far = found.far.length
-    ? color => {
-        const whole = new PartsBuilder();
-        for (const node of found.far)
-          whole.add(node.geometry, node.name === 'far.painted' ? color : null, placeOf(node));
-        return whole.geometry();
-      }
-    : null;
+  const far = color => {
+    const whole = new PartsBuilder();
+    for (const node of found.far) whole.add(node.geometry, node.name === 'far.painted' ? color : null, placeOf(node));
+    return whole.geometry();
+  };
 
   return {
     model: row.file,
     wheels: wheelsOf(found),
     headlamps: lampsOf(found.node('lamp.head')),
     brakeLights: lampsOf(found.node('lamp.tail')),
-    reverseLights: lampsOf(found.node('lamp.reverse')) ?? row.reverse ?? null,
+    reverseLights: lampsOf(found.node('lamp.reverse')),
     beam: pointOf(found, 'lamp.beam'),
     glass: shapeOf(found.node('glass')),
     /** Whether its far shape has its windows painted on already. */
@@ -539,9 +529,6 @@ export function* modelled(id, painted, trim, cargo, paint = null) {
     ...(row.lift && recoveryOf(found, row)),
     ...(row.popups && popupsOf(found, row.popups)),
     ...(found.node('monitor') && { monitor: monitorOf(found) }),
-    // The file says where its plates go.
-    plates: false,
-    plateEnds: [],
     platesAt,
     // A body with no panel left white to take the paint wears its own colours.
     livery: painted.isEmpty,

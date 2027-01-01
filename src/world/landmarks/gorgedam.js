@@ -2,18 +2,21 @@
 // concrete across the head of the river's gorge, convex to the reservoir. Its upstream face stands
 // straight up out of the water and its downstream face is battered down to the river, both cast in
 // lifts with a joint between each two and cut into blocks along the dam, each block a shade of its
-// own. The road runs along the crest between two concrete parapets, with lamps on posts along them.
+// own. The road runs along the crest between two railings of concrete posts and rails, with lamps on
+// piers along them.
 // In the middle the spillway's three bays open under the crest between piers, their gates raised
-// and their hoists in little houses on top, and a calm sheet of water slides from under the gates
+// and their hoists in little white houses on top, and a calm sheet of water slides from under the gates
 // down the chute between low walls into the stilling basin at the foot, from which it spills over a
 // low sill into the river. Beside the basin the power station stands against the dam's foot, a tall
-// plain hall with tall windows, fed by three penstocks out of the face. A gatehouse stands at the
+// plain hall with tall windows, fed by three penstocks out of the face. The keeper's house stands at the
 // north end of the crest, and a line of buoys floats across the water before the dam.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { GORGE } from '../layout.js';
 import { terrainHeight, waterLevel } from '../terrain.js';
-import { PartsBuilder, hipRoof, localFrame } from '../build.js';
+import { PartsBuilder, localFrame } from '../build.js';
+import { building } from './homes.js';
+import { moved, setDown, standing, stretched } from './setdown.js';
 
 const { dam, road, level, gatehouse, station } = GORGE;
 
@@ -54,10 +57,14 @@ const UPSTREAM_FOOT = level - 6;
 const FOOT = dam.foot - 2;
 const DEEP = dam.foot - 7;
 
-/** The road's crest, by distance along it, and how far either side of its middle the parapets stand. */
+/** The road's crest, by distance along it, and how far either side of its middle the railings stand. */
 const CREST = { from: dam.road.from, to: dam.road.to };
 const PARAPET = 4.8;
 const ROAD_EDGE = 4.4;
+/** The top of the kerbs the railings stand on. */
+const KERB = TOP + 0.3;
+/** How long a bay of the railing is as it is modelled: here each is drawn out to reach the next. */
+const BAY = 2.5;
 
 /**
  * The spillway down the middle of the downstream face: its headworks under the crest out to `head`
@@ -349,51 +356,44 @@ function downstreamStart(house) {
   return CREST.from + 30;
 }
 
-/** The parapets along the crest either side of the road, with their lamps, the pillars at their ends and the obstacles along them. */
-function parapets(walls, copings, parts, lamps, obstacles, downstreamFrom) {
+/**
+ * The railings along the crest either side of the road (models/damrail.py), each on a kerb that stands a hand over
+ * the road, with the pillars at their ends, their lamps, and the obstacles along them.
+ */
+function railings(walls, copings, parts, obstacles, downstreamFrom) {
+  const rail = building('damrail');
+  const lay = (name, { x, z, dx, dz }, along = 1) => {
+    const own = rail.hinge(name);
+    const frame = standing({ x, y: KERB, z, ry: Math.atan2(-dz, dx) }).multiply(stretched(along, 1, 1));
+    setDown(parts, rail, frame.multiply(moved(-own.x, -own.y, -own.z)), [name]);
+  };
   for (const side of [-1, 1]) {
     const from = side > 0 ? CREST.from : downstreamFrom;
-    const count = Math.ceil((CREST.to - from) / 2);
+    const count = Math.round((CREST.to - from) / BAY);
     const line = Array.from({ length: count + 1 }, (_, k) =>
       road.offset(from + ((CREST.to - from) * k) / count, side * PARAPET),
     );
-    const top = TOP + 1.05;
     wallAlong(
       walls,
-      line.map(p => ({ x: p.x, z: p.z, top, bottom: dam.crest - 2.5 })),
-      0.32,
+      line.map(p => ({ x: p.x, z: p.z, top: KERB - 0.1, bottom: dam.crest - 2.5 })),
+      0.36,
       true,
     );
     wallAlong(
       copings,
-      line.map(p => ({ x: p.x, z: p.z, top: top + 0.1, bottom: top - 0.04 })),
+      line.map(p => ({ x: p.x, z: p.z, top: KERB, bottom: KERB - 0.14 })),
       0.46,
     );
-    // Solid all along, in short pieces so that none comes nearer the road where the crest curves.
-    for (let s = from; s < CREST.to - 0.01; s += 2.5) {
-      const [a, b] = [road.offset(s, side * PARAPET), road.offset(Math.min(CREST.to, s + 2.5), side * PARAPET)];
+    for (let k = 0; k < count; k++) {
+      const [a, b] = [line[k], line[k + 1]];
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      lay('bay', { ...a, dx, dz }, Math.hypot(dx, dz) / BAY);
+      // Solid all along, in pieces as short as the bays, so that none comes nearer the road where the crest curves.
       obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.25 });
+      // A lamp every eight bays, those on one side halfway between those on the other.
+      if (k > 1 && k < count - 1 && k % 8 === (side > 0 ? 4 : 0)) lay('lamp', a);
     }
-    // A pillar at each end.
-    for (const s of [from, CREST.to]) {
-      const p = road.offset(s, side * PARAPET);
-      const ry = Math.atan2(p.dx, p.dz);
-      parts.box(0.5, 2.4, 0.6, COPING, { x: p.x, y: dam.crest + 0.6, z: p.z, ry });
-      parts.box(0.62, 0.12, 0.72, CONCRETE[1], { x: p.x, y: dam.crest + 1.86, z: p.z, ry });
-    }
-    // A lamp every 20 m, those on one side halfway between those on the other.
-    for (let s = CREST.from + (side > 0 ? 10 : 20); s < CREST.to - 4; s += 20) {
-      if (s < from + 4) continue;
-      const p = road.offset(s, side * PARAPET);
-      const arm = road.offset(s, side * (PARAPET - 1.05));
-      const ry = Math.atan2(p.dx, p.dz);
-      const base = top + 0.1;
-      parts.box(0.36, 0.36, 0.36, POLE, { x: p.x, y: base + 0.18, z: p.z, ry });
-      parts.box(0.16, 4.5, 0.16, POLE, { x: p.x, y: base + 2.25, z: p.z, ry });
-      parts.beam({ x: p.x, y: base + 4.4, z: p.z }, { x: arm.x, y: base + 4.4, z: arm.z }, 0.12, POLE, 0.12);
-      parts.box(0.62, 0.1, 0.44, POLE, { x: arm.x, y: base + 4.3, z: arm.z, ry });
-      lamps.box(0.48, 0.24, 0.32, '#ffffff', { x: arm.x, y: base + 4.13, z: arm.z, ry });
-    }
+    for (const end of [line[0], line[count]]) lay('pillar', end);
   }
 }
 
@@ -438,11 +438,11 @@ function spillway(faces, parts, water, obstacles) {
         const [a, b] = [middle(head + 0.2, across), middle(head + 1.5, across)];
         parts.beam({ x: a.x, y: openTop - 0.7, z: a.z }, { x: b.x, y: sillY + 0.9, z: b.z }, 0.14, STEEL, 0.2);
       }
-      const hoist = middle((from + head) / 2 + 0.3, lat);
-      parts.box(1.7, 1.6, 2.2, COPING, { x: hoist.x, y: TOP + 0.8, z: hoist.z });
-      parts.box(0.06, 0.8, 0.9, GLASS, { x: hoist.x + 0.86, y: TOP + 0.95, z: hoist.z });
-      // Its roof's eaves reach out 0.2 m past the walls, so they start that much lower than the walls' tops.
-      parts.add(hipRoof(2.1, 2.6, TOP + 1.6 - 0.15, 0, 0.5, TOP + 2.25), TILE, { x: hoist.x, z: hoist.z });
+      // The house of its hoist (models/hoisthouse.py), its door towards the road.
+      const over = (from + head) / 2 + 0.3;
+      const turn = Math.asin(lat / (dam.r - over));
+      const hoist = middle(over, lat);
+      building('hoisthouse').add(parts, { x: hoist.x, y: TOP + 0.03, z: hoist.z, ry: turn - Math.PI / 2 });
     }
     // The piers between the bays, each with a rounded nose.
     for (const lat of piers) {
@@ -638,44 +638,13 @@ function powerStation(parts, obstacles) {
   }
 }
 
-/** The gatehouse at the north end of the crest, its front towards the road and its back against the bank. Returns its box. */
-function gatehouseAt(parts, lamps, obstacles) {
-  const frame = localFrame(gatehouse.x, gatehouse.z, gatehouse.rotation);
-  const { rotation } = gatehouse;
-  const [width, front, back] = [6.6, 2, -5.4];
-  const depth = front - back;
-  const mid = (front + back) / 2;
-  const floor = ground(frame(0, front)) + 0.08;
-  let low = Infinity;
-  for (const lx of [-width / 2, 0, width / 2])
-    for (const lz of [front, mid, back]) low = Math.min(low, ground(frame(lx, lz)));
-  const eave = floor + 4.4;
-  const at = (lx, y, lz) => ({ ...frame(lx, lz), y, ry: rotation });
-  parts.box(width + 0.3, floor + 0.45 - low + 0.5, depth + 0.3, PLINTH, at(0, (floor + 0.45 + low - 0.5) / 2, mid));
-  parts.box(width, eave - floor, depth, RENDER, at(0, (eave + floor) / 2, mid));
-  parts.box(width + 0.12, 0.3, depth + 0.12, COPING, at(0, eave - 0.18, mid));
-  // The hipped roof: its eaves reach out half a metre past the walls, so they start that much lower down the slope.
-  const ridge = eave + 2.7;
-  const rim = eave - (0.5 * (ridge - eave)) / (width / 2);
-  parts.add(hipRoof(width + 1, depth + 1, rim, 0, depth - width, ridge), TILE, at(0, 0, mid));
-  // The chimney through the roof, and the door with a little canopy and a lamp beside it.
-  parts.box(0.6, 3.2, 0.6, PLINTH, at(-1.4, eave + 1.4, back + 1.6));
-  parts.box(0.76, 0.14, 0.76, COPING, at(-1.4, eave + 3.07, back + 1.6));
-  parts.box(1.1, 2.2, 0.1, DOOR, at(1.5, floor + 1.1, front + 0.04));
-  parts.box(1.4, 0.14, 0.14, FRAME, at(1.5, floor + 2.3, front + 0.07));
-  parts.box(1.6, 0.12, 0.9, TILE, at(1.5, floor + 2.75, front + 0.45));
-  lamps.box(0.22, 0.3, 0.22, '#ffffff', at(0.6, floor + 2.1, front + 0.13));
-  const pane = (lx, lz, ry) => {
-    const p = frame(lx, lz);
-    parts.box(1.1, 1.2, 0.08, FRAME, { x: p.x, y: floor + 2.2, z: p.z, ry });
-    parts.box(0.9, 1.0, 0.1, GLASS, { x: p.x, y: floor + 2.2, z: p.z, ry });
-    parts.box(0.06, 1.0, 0.12, FRAME, { x: p.x, y: floor + 2.2, z: p.z, ry });
-    parts.box(1.3, 0.1, 0.24, COPING, { x: p.x, y: floor + 1.55, z: p.z, ry });
-  };
-  pane(-1.6, front + 0.04, rotation);
-  for (const side of [-1, 1])
-    for (const lz of [mid + 1.6, mid - 1.6]) pane(side * (width / 2 + 0.04), lz, rotation + Math.PI / 2);
-  const box = { ...frame(0, mid), halfX: width / 2, halfZ: depth / 2, rotation, radius: 0 };
+/** The keeper's house at the north end of the crest (models/damhouse.py), its gable towards the road; returns its obstacle. */
+function keepersHouse(parts, obstacles) {
+  const { x, z, rotation } = gatehouse;
+  const [halfX, halfZ, mid] = [3.3, 3.7, -1.7];
+  const at = localFrame(x, z, rotation)(0, mid);
+  building('damhouse').add(parts, { x: at.x, y: lowest(at.x, at.z, halfX, halfZ, rotation), z: at.z, ry: rotation });
+  const box = { x: at.x, z: at.z, halfX, halfZ, rotation, radius: 0 };
   obstacles.push(box);
   return box;
 }
@@ -707,7 +676,6 @@ export function* gorgeDamSlices(group, obstacles) {
   const copings = surface();
   const parts = new PartsBuilder();
   const build = new PartsBuilder({ bevel: 0.06 });
-  const lamps = new PartsBuilder();
   const water = [];
 
   downstreamFace(faces);
@@ -717,12 +685,12 @@ export function* gorgeDamSlices(group, obstacles) {
   parts.add(faces.geometry(), faceColour);
   yield 'gorgedam';
 
-  const house = gatehouseAt(build, lamps, obstacles);
+  const house = keepersHouse(build, obstacles);
   const downstreamFrom = downstreamStart(house);
   yield 'gorgedam';
   walkways(kerbs, downstreamFrom);
   yield 'gorgedam';
-  parapets(walls, copings, build, lamps, obstacles, downstreamFrom);
+  railings(walls, copings, build, obstacles, downstreamFrom);
   yield 'gorgedam';
   spillway(concreteFaces, build, water, obstacles);
   parts.add(concreteFaces.geometry(), CONCRETE[0]);
@@ -743,16 +711,6 @@ export function* gorgeDamSlices(group, obstacles) {
   yield 'gorgedam';
   pieces.name = 'gorge-dam-buildings';
   group.add(pieces);
-  // The lamps' heads are pale glass by day and glow warmly at night (see the update below).
-  const lampMaterial = new THREE.MeshLambertMaterial({
-    color: '#d9d6c8',
-    emissive: '#ffd88e',
-    emissiveIntensity: 0,
-  });
-  const heads = lamps.mesh({ material: lampMaterial, castShadow: false });
-  heads.name = 'gorge-dam-lamps';
-  group.add(heads);
-
   // The water, in one mesh of its own: streaks of a paler blue-green down the chute, plain in the basin.
   const sheet = surface();
   const shades = [];
@@ -777,9 +735,8 @@ export function* gorgeDamSlices(group, obstacles) {
   group.add(spill);
 
   return {
-    /** Lights the lamps as night falls, and lets the water darken with the sky. */
+    /** Lets the water darken with the sky. */
     update(dt, night = 0) {
-      lampMaterial.emissiveIntensity = night * 1.4;
       waterMaterial.emissiveIntensity = 0.3 * (1 - night);
     },
   };

@@ -206,9 +206,8 @@ test('the snow animals stand inside the fence, on dry ground, close to a road bu
   }
 });
 
-test('the snow leopard is a blocky cat with a long tail, and a quiet one', () => {
+test('the snow leopard is a quiet one', () => {
   const kind = KINDS.snowLeopard;
-  assert.ok(kind && kind.body && kind.head && kind.leg);
   assert.equal(kind.call, undefined, 'it makes no sound when honked at');
   assert.ok(kind.run <= 6, 'never faster than a lope');
 });

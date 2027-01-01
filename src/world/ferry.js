@@ -45,7 +45,6 @@ import {
   pickup,
   saloon,
 } from '../vehicles/traffic.js';
-import { PartsBuilder } from './build.js';
 import { canvasTexture } from './landmarks/signs.js';
 import { onceHere } from './latecomers.js';
 import * as layout from './layout.js';
@@ -72,13 +71,6 @@ const {
   TRACKS,
 } = layout;
 
-const WHITE = '#f2efe6';
-const HULL_PAINT = '#2b3a46';
-const RED = '#b8352a';
-const GLASS = '#3f5559';
-const DECK = '#767a76';
-const STEEL = '#5e676b';
-const YELLOW = '#d8b23c';
 /** How far from the middle of the outer road the cars that go on along it drive. */
 const LANE = 2.3;
 /** How far from the middle of the road up from the quay the cars keep, to its right. */
@@ -119,14 +111,14 @@ const SLOTS = [
  * funnel on the other. Its `blocks` are boxes round its sides and upperworks for the camera to keep
  * out of (see core/camera.js), in its own frame: { x, z, halfX, halfZ } and how high they reach
  * over the water (`top`), each ramp's (`ramp`, its index in `ramps`) only while it is up.
- * `work`, where it has one, lights its windows at night.
+ * `work` lights its windows at night.
  */
 export function ferryModel() {
   const { halfLength: L, halfBeam: B, lanes, deck } = HULL;
   const side = (lanes + B) / 2;
   const wide = B - lanes;
   const casing = 2 * L - 8;
-  const { root, ramps, work } = modelledFerry() ?? codeBuiltFerry();
+  const { root, ramps, work } = modelledFerry();
   // A Norwegian flag on the mast, flying out from it.
   const flag = new THREE.Group();
   flag.position.set(lanes + 1.36, deck + 6.05, 0);
@@ -149,7 +141,7 @@ export function ferryModel() {
   return { root, ramps, flag, blocks, work };
 }
 
-/** The ferry from its model (see models/fjordferry.py), with its railings and the marks on its deck, or null if there is none. */
+/** The ferry from its model (see models/fjordferry.py), with its railings and the marks on its deck. */
 function modelledFerry() {
   const { halfLength: L, halfBeam: B, lanes, deck } = HULL;
   const ship = modelledShip('fjordferry', parts => {
@@ -168,7 +160,6 @@ function modelledFerry() {
       [-4.6, 0].map(z => ({ x: -outer, y, z: -z })),
     );
   });
-  if (!ship) return null;
   const ramps = [-1, 1].map(end => {
     const pivot = new THREE.Group();
     pivot.position.set(0, deck, end * L);
@@ -179,75 +170,6 @@ function modelledFerry() {
     return pivot;
   });
   return { root: ship.root, ramps, work: (ferry, rest, night) => ship.light(night) };
-}
-
-/** The same built from boxes, for when the file of models could not be had. */
-function codeBuiltFerry() {
-  const root = new THREE.Group();
-  const parts = new PartsBuilder();
-  const { halfLength: L, halfBeam: B, lanes, deck } = HULL;
-  parts.box(2 * B, 1.45, 2 * L, HULL_PAINT, { y: -0.3 });
-  parts.box(2 * B, 0.35, 2 * L, WHITE, { y: 0.6 });
-  parts.box(2 * B + 0.04, 0.12, 2 * L + 0.04, RED, { y: 0.83 });
-  parts.box(2 * lanes, 0.06, 2 * L, DECK, { y: deck - 0.03 });
-  // Dashed lines between the three lanes.
-  for (const x of [(LANES[0] + LANES[1]) / 2, (LANES[1] + LANES[2]) / 2]) {
-    for (let z = -L + 1.5; z < L - 1; z += 3) parts.box(0.14, 0.02, 1.6, WHITE, { x, y: deck + 0.005, z });
-  }
-  const side = (lanes + B) / 2;
-  const wide = B - lanes;
-  const casing = 2 * L - 8;
-  for (const sx of [-1, 1]) {
-    // A casing along each side, with windows out and in, and a low wall on to each end.
-    parts.box(wide, 2.4, casing, WHITE, { x: sx * side, y: deck + 1.2 });
-    parts.box(0.04, 0.6, casing - 3, GLASS, { x: sx * (B + 0.01), y: deck + 1.55 });
-    for (const z of [-9, 9]) parts.box(0.04, 0.5, 7, GLASS, { x: sx * (lanes - 0.01), y: deck + 1.6, z });
-    parts.box(0.04, 1.9, 0.9, '#8a8f8a', { x: sx * (lanes - 0.01), y: deck + 0.95, z: 2 }); // door
-    for (const ez of [-1, 1]) parts.box(wide, 1, 4, WHITE, { x: sx * side, y: deck + 0.5, z: ez * (L - 2) });
-    // A rail round the top of the casing.
-    for (const x of [lanes + 0.05, B - 0.05]) parts.box(0.06, 0.06, casing, WHITE, { x: sx * x, y: deck + 3.4 });
-    for (let z = -casing / 2 + 1.5; z <= casing / 2 - 1.5; z += 3) {
-      for (const x of [lanes + 0.05, B - 0.05]) parts.box(0.06, 1, 0.06, WHITE, { x: sx * x, y: deck + 2.9, z });
-    }
-    // Lifebuoys on the outside.
-    for (const z of [-12, 0, 12]) {
-      parts.add(new THREE.TorusGeometry(0.32, 0.09, 6, 12), '#e2632e', {
-        x: sx * (B + 0.1),
-        y: deck + 0.7,
-        z,
-        ry: Math.PI / 2,
-      });
-    }
-  }
-  // The wheelhouse on one casing, its wings out over the side, and a mast on its roof.
-  parts.box(2.2, 1.8, 6.4, WHITE, { x: lanes + 1.1, y: deck + 3.3 });
-  parts.box(2.24, 0.7, 6.44, GLASS, { x: lanes + 1.1, y: deck + 3.55 });
-  parts.box(2.5, 0.16, 6.8, RED, { x: lanes + 1.1, y: deck + 4.28 });
-  parts.box(0.12, 2, 0.12, WHITE, { x: lanes + 1.3, y: deck + 5.36 });
-  parts.box(0.8, 0.08, 0.08, WHITE, { x: lanes + 1.3, y: deck + 5.9 });
-  // The funnel on the other, with a lifeboat canister either side of it.
-  parts.box(1.1, 1.9, 2.2, RED, { x: -side, y: deck + 3.35 });
-  parts.box(1.14, 0.3, 2.24, '#24282a', { x: -side, y: deck + 4.2 });
-  for (const z of [-6, 6]) {
-    parts.add(new THREE.CylinderGeometry(0.4, 0.4, 1.3, 10), WHITE, { x: -side, y: deck + 2.8, z, rx: Math.PI / 2 });
-  }
-  const hull = parts.mesh();
-  root.add(hull);
-
-  // The ramps: a steel plate with yellow edges, hinged on the end of the deck.
-  const ramps = [-1, 1].map(end => {
-    const plate = new PartsBuilder();
-    plate.box(2 * lanes, 0.22, RAMP, STEEL, { y: -0.11, z: (end * RAMP) / 2 });
-    for (const x of [-lanes + 0.1, lanes - 0.1])
-      plate.box(0.2, 0.24, RAMP, YELLOW, { x, y: -0.1, z: (end * RAMP) / 2 });
-    for (let k = 1; k < 5; k++) plate.box(2 * lanes - 0.4, 0.04, 0.08, '#4f575b', { y: 0.01, z: (end * RAMP * k) / 5 });
-    const pivot = new THREE.Group();
-    pivot.position.set(0, deck, end * L);
-    pivot.add(plate.mesh());
-    root.add(pivot);
-    return pivot;
-  });
-  return { root, ramps };
 }
 
 /** The Norwegian flag: a red field with a blue cross edged in white. */
@@ -601,7 +523,7 @@ function createRoute(scene, spec, onHorn) {
     model.root.rotation.set(ferry.pitch, ferry.heading, ferry.roll, 'YXZ');
     // Down, a ramp rests on the end of the quay's.
     const rest = Math.atan2(hull.deck + ferry.y - ferry.quay.high, RAMP);
-    if (model.work) model.work(ferry, rest, night, dt);
+    model.work?.(ferry, rest, night, dt);
     model.ramps?.forEach((pivot, i) => {
       const end = i === 0 ? -1 : 1;
       const angle = -rest + (RAMP_UP + rest) * ferry.ramps[i];
