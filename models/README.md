@@ -269,7 +269,8 @@ the windows come on in, and the glass of a lamp is `LAMP`: the colour is all tha
 
 A building set down with `building()` brings its far shape into the mesh of its place as well: the far
 shapes lie at the end of that mesh, and from far off they are drawn in place of the near ones, building by
-building, still in one draw call (`src/world/farshapes.js`). Into a shadow map whose dots are no finer than
+building, still in one draw call (`src/world/farshapes.js`). A building set down in pieces does the same a
+piece at a time, if it is made for that (a kit, below). Into a shadow map whose dots are no finer than
 the far shape's outline is off, the building casts with its far shape, near or far, so no shadow changes when
 the far shape takes over: the furthest map's dots are 0.88 m, the middle one's 0.25 m.
 
@@ -296,20 +297,49 @@ So the far shape of a building:
   corner if that is more. `tests/models.test.js` holds every model a place sets down with `building()` to
   this, whether the place names it in the call or in a table of its own.
 
+A building made of pieces that repeat, a bay set down four times or a window fifty, is a **kit**: it has no
+node `far`, and a far shape for each piece that is to change over instead, `far.<piece>` for the node
+`<piece>`. All of the above holds for a piece as for a whole building, with the piece in the building's place:
+its far shape is one closed shape with the piece's outline, colours and shade and no glass of its own, it is
+measured against that piece alone, and it is within 0.35 m of it, or a fortieth of the piece's length. The
+game sets the piece's own panes on it. A piece changes over by itself every time it is set down, about its own
+middle, so the far end of a long building changes before the near end; pieces added in one call
+(`add(parts, place, ['half', 'hall'])`) change over as one thing, as far apart as the worst of them. What the
+far shape of a piece is goes by what the piece is:
+
+- a stretch of the building (a bay, an end wall, a wing, a tower) has what a whole building's has: its walls,
+  its roof and its plinth as a few closed solids. Shade it by itself, as its piece is shaded, since its
+  neighbours are no part of it; where the walls of the piece are evened out by their height (`even_walls`),
+  give the far walls corners at the same heights and even them out the same; and give a roof that is seen
+  from below at an open end its underside in that colour;
+- a small piece that repeats (a window in its frame, a dormer, a door) has one closed block, as big as its
+  frame and its sill and in their colour. The game sets its panes on the block, so the window is there by day
+  and lit at night, and it takes over from 45 m;
+- a piece that a far shape would make no cheaper (a pier of twelve triangles, a lamp) has none, and is drawn
+  as it is from any distance, alone or among pieces that change over. So is a piece that moves.
+
 `npm run sheet -- model <name>` says how far apart the two are, where the worst place is (in the file's own
-frame, y up), how far their outlines are apart and from how far off the far shape takes over; its sixth tile is
-the far shape as the game draws it, glass and all.
+frame, y up), how far their outlines are apart and from how far off the far shape takes over, for a kit of each
+piece; its sixth tile is the far shape as the game draws it, glass and all.
 
-The game does not measure a far shape as it puts a place up: that takes a tenth of a second a model, and would
-be felt. `npm run far` measures every landmark and prop that has a far shape and writes `models/far.json`, and
-the game reads from there how far apart each is. **Run it after `npm run models` has built a building again,
-and commit the record with the model**: `npm test` fails while the record is not what the models measure
-(`npm run far -- --check` says which rows).
+The game does not measure a far shape as it puts a place up: that takes a tenth of a second each, and would
+be felt. `npm run far` measures every landmark and prop that has a far shape, and whatever else a place sets
+down with `building()`, and writes `models/far.json`: a row for a building by its name, and one for each piece
+of a kit as `<model>/<piece>`. The game reads from there how far apart each is. **Run it after
+`npm run models` has built a building again, and commit the record with the model**: `npm test` fails while
+the record is not what the models measure (`npm run far -- --check` says which rows).
 
-A building with no far shape, one that is not in the record, one set down in pieces
-(`add(parts, place, names)`) and one painted on a node that its far shape has no `far.<name>` for are drawn
-near from any distance. A far shape stands for the whole of its model: a place gains by it only where it sets
-the model down whole, with `add(parts, place)`.
+A building with no far shape, one that is not in the record and one painted on a node that its far shape has
+no `far.<name>` for are drawn near from any distance. So is a building whose far shape is that of the whole,
+a node `far`, where a place sets it down in pieces (`add(parts, place, names)`): that far shape stands for
+all of the model at once, and a place gains by it only where it sets the model down whole, with
+`add(parts, place)`. A model that is only ever set down in pieces is to be a kit.
+
+What lies on the ground or is stretched is set down with `setDown` (`src/world/landmarks/setdown.js`), and
+changes over by the same rule: its far shape is tilted and stretched with it, and is as many times further
+apart as it is stretched. A mesh keeps track of the things in it that change over, a bay, a window or a whole
+building alike, in a millionth of a second a frame for a hundred of them (`tests/homes.test.js` holds two
+hundred to a twentieth of a millisecond), so a building may be as many pieces as it needs.
 
 ## The record of typed shapes
 

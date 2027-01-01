@@ -1239,15 +1239,17 @@
     },
     "depot": {
       "kind": "prop",
-      "source": "914ece831c5e862a",
-      "file": "1c7bec8b249d3c8a",
+      "source": "f8d344184e77959b",
+      "file": "5f00ff074433bbfa",
       "blender": "5.2.1",
-      "bytes": 83208,
+      "bytes": 108420,
       "triangles": 1448,
-      "far": 0,
+      "far": 304,
       "nodes": [
         { "name": "bay", "parent": null, "triangles": 976 },
-        { "name": "end", "parent": null, "triangles": 472 }
+        { "name": "end", "parent": null, "triangles": 472 },
+        { "name": "far.bay", "parent": null, "triangles": 192 },
+        { "name": "far.end", "parent": null, "triangles": 112 }
       ]
     },
     "dog": {

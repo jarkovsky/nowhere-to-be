@@ -441,34 +441,23 @@ const ROUGH_FAR = [
   'wayshrine',
 ];
 
-/**
- * The models the places set down as buildings: each named in a `building('<name>')`, and, in a file that hands
- * `building` a name it keeps in a table, each landmark or prop the file names anywhere but in a `model('<name>')`.
- */
-function setDownAsBuildings() {
-  const places = new URL('../src/world/landmarks/', import.meta.url);
-  const set = new Set();
-  for (const file of readdirSync(places).filter(file => file.endsWith('.js'))) {
-    const source = readFileSync(new URL(file, places), 'utf8');
-    for (const [, name] of source.matchAll(/\bbuilding\('([a-z0-9]+)'\)/g)) set.add(name);
-    if (!/(?<!function )\bbuilding\((?!['")])|\(building\)/.test(source)) continue;
-    for (const [, name] of source.matchAll(/(?<!\b(?:model|fileOf)\()'([a-z0-9]+)'/g))
-      if (['landmark', 'prop'].includes(manifest.models[name]?.kind)) set.add(name);
-  }
-  return set;
-}
-
-test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks', async () => {
-  const { farShapeOf } = await import('../src/world/landmarks/homes.js');
-  const set = setDownAsBuildings();
+test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks: the whole of it, or each piece of a kit', async () => {
+  const { farRowsOf } = await import('../src/world/landmarks/homes.js');
+  const { setDownAsBuildings } = await import('../scripts/far.mjs');
+  const set = setDownAsBuildings(manifest.models);
   assert.ok(set.size > 40, `${set.size} models are set down as buildings`);
   // Those a place has in a table are found too.
   for (const name of ['turfhouse', 'naust', 'hipcottage', 'flats', 'firestationtower', 'trailsign'])
     assert.ok(set.has(name), `${name} is set down as a building`);
   assert.ok(!set.has('mapboard'), 'the map board is set down as a model of its own');
   const how = 'see "The far shape of a building" in models/README.md, and `npm run sheet -- model <name>`';
-  for (const name of [...set].sort()) {
-    const far = farShapeOf(name);
+  const rows = [...set].sort().flatMap(name => farRowsOf(name));
+  // A kit is held to it a piece at a time, under the piece's own name.
+  assert.deepEqual(
+    rows.map(([row]) => row).filter(row => row.startsWith('depot')),
+    ['depot/bay', 'depot/end'],
+  );
+  for (const [name, far] of rows) {
     const owed = ROUGH_FAR.includes(name);
     // One with no far shape is drawn as it is from any distance.
     if (far.why === 'it has no far shape') {
@@ -485,7 +474,8 @@ test('the far shape of a model set down as a building can stand in for it, and i
     if (owed) assert.ok(!far.fit, `${told}: it is mended, so take it off the list`);
     else assert.ok(far.fit, `${told}. It is to be within ${far.within.toFixed(2)} m (${how})`);
   }
-  for (const name of ROUGH_FAR) assert.ok(set.has(name), `${name} is on the list and is not set down as a building`);
+  const named = new Set(rows.map(([row]) => row));
+  for (const name of ROUGH_FAR) assert.ok(named.has(name), `${name} is on the list and is not set down as a building`);
 });
 
 test('the record of far shapes has what each measures today, and every far shape a building is drawn with is in it', async () => {
