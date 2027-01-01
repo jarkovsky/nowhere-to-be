@@ -92,7 +92,7 @@ def lodge(distant):
         stick(house, p, q, thick, OLD[int(chance(n, 7.7) * 4)])
     for n in range(7 if distant else 20):
         a = n * 2 * math.pi / (7 if distant else 20) + 0.2 * chance(n, 8.3)
-        out = cone(a, 1.0)
+        out = cone(a, 0.95 if distant else 1.0)
         along = Vector((-math.sin(a), 0, math.cos(a)))
         long = 0.5 + 0.5 * chance(n, 9.1)
         lift = 0.06 + 0.1 * chance(n, 3.7)

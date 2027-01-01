@@ -3567,12 +3567,19 @@ function* gorgeScenerySlices(scatter, obstacles) {
     yield 'ribbon';
   }
   const leaves = foliageMaterial('boughs');
-  // The crag is steep right up to the castle's walls, so trees are kept there; but none whose crown would reach through them.
-  const { castle } = GORGE;
+  // The crag is steep right up to the castle's walls, and so is the ground under the dam, so trees are kept there; but none
+  // whose crown would reach through the walls, and none in the spillway, the power station or the pipes into it.
+  const { castle, dam } = GORGE;
+  const clear = ({ x, z }) => {
+    const { out, turn } = dam.local(x, z);
+    const along = Math.sin(turn) * (dam.r - out);
+    const built = out > -dam.half && out < dam.toe + 12 && along > -23 && along < 10;
+    return !built && Math.hypot(x - castle.x, z - castle.z) > castle.walls + 7;
+  };
   const standing = (trees, item) =>
     trees
       .map(tree => [tree, item(tree)])
-      .filter(([tree]) => Math.hypot(tree.x - castle.x, tree.z - castle.z) > castle.walls + 7)
+      .filter(([tree]) => clear(tree))
       .map(([, made]) => made);
   yield* addConifersSlices(
     scatter,

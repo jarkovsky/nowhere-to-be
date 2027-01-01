@@ -213,7 +213,8 @@ def sill(distant):
         a, b = sorted((s * half, s * OUTER))
         prism(house, a, b, [(0, 0.9), (WALL, 0.9), (WALL, -3.4), (0, -3.4)], cast(6, s + 3))
         house.box((a - 0.03, 0.89, -0.03), (b + 0.03, 1.0, WALL + 0.03), COPING)
-    prism(house, -half, half, [(0, -0.06), (0.12, 0.0), (WALL - 0.14, -0.02), (WALL, -0.16), (WALL + 0.1, -1.9), (WALL + 0.1, -3.4), (0, -3.4)], ALGAE, 30)
+    weir = [(0, -0.06), (0.12, 0.0), (WALL - 0.14, -0.02), (WALL, -0.16), (WALL + 0.1, -1.9), (WALL + 0.1, -3.4), (0, -3.4)]
+    prism(house, -half, half, [weir[k] for k in (0, 2, 3, 5, 6)] if distant else weir, ALGAE, 30)
     return house
 
 

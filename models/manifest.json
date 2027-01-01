@@ -224,10 +224,10 @@
     },
     "beaverworks": {
       "kind": "landmark",
-      "source": "b7f9a73a184b3d5d",
-      "file": "1a4041e67a6e1725",
+      "source": "08309f9dbeb8f4ed",
+      "file": "5be62736761a55e4",
       "blender": "5.2.1",
-      "bytes": 127440,
+      "bytes": 127368,
       "triangles": 1518,
       "far": 390,
       "nodes": [
@@ -1238,8 +1238,8 @@
     },
     "cragpalace": {
       "kind": "landmark",
-      "source": "734b3552771490d3",
-      "file": "3cd04bc8852353ec",
+      "source": "ebe7b48b371a7b43",
+      "file": "1dd973aff657c092",
       "blender": "5.2.1",
       "bytes": 348252,
       "triangles": 4550,
@@ -1429,19 +1429,19 @@
     },
     "damspill": {
       "kind": "landmark",
-      "source": "39180a6ef7b7fd4b",
-      "file": "1cf2d8eb7cab6366",
+      "source": "a8a3af7bca5c2ccb",
+      "file": "7ecd099e99b141d8",
       "blender": "5.2.1",
-      "bytes": 157940,
+      "bytes": 158168,
       "triangles": 1870,
-      "far": 524,
+      "far": 516,
       "nodes": [
         { "name": "basin", "parent": null, "triangles": 204 },
         { "name": "chute", "parent": null, "triangles": 382 },
         { "name": "far.basin", "parent": null, "triangles": 100 },
         { "name": "far.chute", "parent": null, "triangles": 68 },
         { "name": "far.head", "parent": null, "triangles": 284 },
-        { "name": "far.sill", "parent": null, "triangles": 72 },
+        { "name": "far.sill", "parent": null, "triangles": 64 },
         { "name": "head", "parent": null, "triangles": 1212 },
         { "name": "sill", "parent": null, "triangles": 72 }
       ]

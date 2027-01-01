@@ -135,6 +135,8 @@ house = House()
 shell(house)
 ridge = roof(house, 9, (4, 4, 1, 5, 5, 2))
 ridge_line = [Vector((x, RIDGE + 0.02, z)) for x, z in ridge[:3]]
+# Out past the gable, whose face its end would lie level with.
+ridge_line[2] += (ridge_line[2] - ridge_line[1]).normalized() * 0.05
 house.pipe(ridge_line, 0.1, SHINGLES[1], 5)
 for side, u, r, top in ((-1, 0.9, 18.1, 13.3), (1, 1.6, 18.2, 13.0)):
     x, z = plan(u, side, r)
