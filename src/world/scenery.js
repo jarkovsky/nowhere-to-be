@@ -449,6 +449,17 @@ export function* ribbonSlices(
       [ox, oz] = pointBeside(i, edge + line.verge * wide);
     }
   };
+  // The world's own strip looks no further than the border: one look at a far land's ground has all of it worked out.
+  const leavesWorld = k =>
+    groundAt === worldGround &&
+    [-1, 1].some(by => {
+      const { dx, dz } = samples[k];
+      const [along, aside] = [by * path.spacing, Math.abs(offset) + halfWidth + verge * 1.4];
+      return [-aside, aside].some(side => {
+        const [x, z] = pointBeside(k, side);
+        return pastBorder(x + dx * along, z + dz * along);
+      });
+    });
   const known = [new Map(), new Map()];
   /**
    * The verge as it is laid. With `inward` it draws in little by little on the way to where the ground folds, and the strip gives
@@ -463,7 +474,7 @@ export function* ribbonSlices(
     const rows = Math.ceil((verge * 1.4) / (DRAWS_IN * path.spacing));
     for (let by = -rows; by <= rows; by++) {
       const k = path.closed ? (i + by + samples.length) % samples.length : i + by;
-      if (!samples[k]) continue;
+      if (!samples[k] || (by && leavesWorld(k))) continue;
       const beside = here(k).out;
       if (beside !== null) least = Math.min(least, beside + Math.abs(by) * path.spacing * DRAWS_IN);
     }
