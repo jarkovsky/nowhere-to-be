@@ -251,7 +251,7 @@
       "why": "the spoil heap is land; the yard and what stands in it are models"
     },
     "src/world/landmarks/newtownstreets.js": {
-      "shapes": 65,
+      "shapes": 24,
       "why": "the streets and their painted lines are land; kerbs, lamps and signs are things"
     },
     "src/world/landmarks/northwoods-kit.js": {
