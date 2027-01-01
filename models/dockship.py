@@ -4,11 +4,11 @@
 # (the stern from the floor of the dock, with the rudder and the propeller).
 #
 # What was taken from them:
-#   the bottom    red that years under water have turned to pink, browner along the turn of the bilge, with rust run down from
-#                 the seams; on it and on the side above, where the old paint was blasted off, hundreds of short dark strokes of
-#                 primer; forward the new dark side is on already, and a band of it at the water's edge
+#   the bottom    red lead, browner along the turn of the bilge, with rust run down from the seams; on the white side above it,
+#                 where the old paint was rubbed down, patches of grey primer (hers are hundreds of short strokes, which from
+#                 the quay looked like a fault); forward the new dark side is on already, and a band of it at the water's edge
 #   the stern     the rudder hangs half behind a horn of the hull; five blades of bronze that sweep back; a flat transom
-#   the deck      red, with hatches half as broad as the ship whose two covers roll out to the sides, some of them open over
+#   the deck      red, here a shade browner than the bottom, with hatches half as broad as the ship whose two covers roll out to the sides, some of them open over
 #                 the dark of the hold; white posts for lamps; a mast at the bow
 #   the house     white: a casing aft with the tall black funnel on it, a pale band round that and three pipes out of its top;
 #                 two broad storeys, a tower on them, and the bridge with its wings out on brackets to the ship's side; stairs
@@ -36,8 +36,10 @@ from kit.vehicle.model import Model  # noqa: E402
 from kit.vehicle.ships import FACE, lifeboat, loft, pane, several, wall  # noqa: E402
 
 LENGTH, BEAM, DEPTH = 121, 22.2, 11
-PINK, BROWN, PALE, NEW, BAND, STROKE = '#b9807a', '#a56a60', '#b9bdb8', '#2c363d', '#3a3533', '#33383b'
-DECK, LID, COAMING, HOLD, INSIDE = '#8c4338', '#a04a3e', '#7e3c33', '#241d1b', '#8f887a'
+LEAD, BROWN, PALE, NEW, BAND, PRIMER = '#803f31', '#6b362a', '#b9bdb8', '#2c363d', '#3a3533', '#9ba19e'
+DECK, LID, COAMING, HOLD, INSIDE = '#78493a', '#845241', '#683f33', '#241d1b', '#8f887a'
+#: The patches of primer on each side: from and to along her, from and to in height.
+PRIMED = [(-20.5, -14.5, 9.0, 10.6), (-36.5, -31.0, 7.5, 9.7), (-43.6, -40.2, 9.1, 10.7), (-50.6, -46.4, 7.8, 10.0)]
 WHITE, SHADE, IRON, DARK, BRONZE, ORANGE, GLASS = '#e9e6dc', '#cfcdc3', '#565c5f', '#2b3033', '#b9924a', '#d9622d', '#c9d2d2'
 RUST = '#8a5136'
 SOFT = 180
@@ -63,9 +65,9 @@ def hull(m):
         level = levels[j]
         spread = 1.0 if m.far else 0.95 + 0.1 * chance(i, j, SALT)
         if level < 1.3:
-            return toned(BROWN if level < 0.4 else PINK, spread)
+            return toned(BROWN if level < 0.4 else LEAD, spread)
         if level < WATER:
-            return toned(PINK, spread)
+            return toned(LEAD, spread)
         if level < 8.7:
             return toned(BAND if y > -28 else PALE, spread)
         return toned(NEW if y > -4 else PALE, spread)
@@ -90,28 +92,20 @@ def hull(m):
     m.add('trim', solid, 32)
     # The bulb, and what hangs at the stern.
     few = m.far
-    m.add('trim', move(lathe([(0, END - 12), (1.9, END - 11), (1.95, END - 7.5), (1.6, END - 5), (0.9, END - 3.5), (0, END - 3.1)], 6 if few else 10, PINK, axis=1), (0, 0, 2.5)), 60)
-    m.add('trim', rudder(lines, PINK, PINK), 40)
+    m.add('trim', move(lathe([(0, END - 12), (1.9, END - 11), (1.95, END - 7.5), (1.6, END - 5), (0.9, END - 3.5), (0, END - 3.1)], 6 if few else 10, LEAD, axis=1), (0, 0, 2.5)), 60)
+    m.add('trim', rudder(lines, LEAD, LEAD), 40)
     m.add('trim', screw(lines, BRONZE, 6 if few else 10), 50)
 
 
 def skin(m):
-    """What is on the side of the hull: the strokes of primer, rust, the keels along the bilges, the anchors, and her marks."""
+    """What is on the side of the hull: the patches of primer, rust, the keels along the bilges, the anchors, and her marks."""
     for side in (1, -1):
-        # The strokes lie in clusters, thickest at the stern.
-        for k in range(25):
-            y = -2 - 56 * chance(k, side, 1) ** 0.75
-            # Right aft the hull turns in too fast for a stroke to lie on it.
-            if y < -52:
-                continue
-            on_side = k % 4 != 3
-            z = (6.7 + 3.6 * chance(k, side, 2)) if on_side else (3.0 + 3.4 * chance(k, side, 2))
-            if on_side and z < 8.7 and y > -28:
-                z = 8.9 + 1.4 * chance(k, side, 6)
-            if y < SKEG - 1:
-                z = max(z, 7.2)
-            wide, high = 0.7 + 1.5 * chance(k, side, 3), 0.45 + 0.75 * chance(k, side, 4)
-            m.add('trim', laid(lines, y, y + wide, z, min(z + high, DEPTH - 0.08), STROKE, side, 0.02 + 0.0016 * k, 0.5 * (chance(k, side, 5) - 0.5)), SOFT, casts=False)
+        # The patches where the white was rubbed down and primed, taped off along straight edges: each in lengths, as the side bends.
+        for k, (y0, y1, z0, z1) in enumerate(PRIMED):
+            steps = [y0 + (y1 - y0) * n / 4 for n in range(5)]
+            rings = [[lines.on(z, y, out) for z, out in ((z0, -0.25), (z0, 0.03), (z1, 0.03), (z1, -0.25))] for y in steps]
+            solid = sweep(rings, toned(PRIMER, 1 - 0.03 * (k % 2)))
+            m.add('trim', solid if side > 0 else mirrored_only(solid), SOFT, casts=False)
         # Rust that has run down from a seam or a pipe, and where it meets the new paint.
         for k, (y, z0, z1, wide) in enumerate(((-51.5, 6.9, 10.3, 0.5), (-38.2, 7.4, 10.6, 0.35), (-23.0, 3.6, 6.3, 0.55), (8.0, 3.8, 6.4, 0.4), (-44.6, 3.9, 6.6, 0.6), (30.0, 3.4, 6.2, 0.4))):
             m.add('trim', laid(lines, y, y + wide, z0, z1, RUST, side, 0.016 + 0.002 * k, 0.2), SOFT, casts=False)
@@ -135,7 +129,7 @@ def skin(m):
         deep = [lines.on(3.3 + math.sin(a) * 1.0, 42.5 + math.cos(a) * 1.0, -0.08) for a in (math.tau * k / 10 for k in range(10))]
         solid = sweep([deep, ring], HOLD)
         for z in (-0.5, 0.0, 0.5):
-            join(solid, sweep([[lines.on(3.3 + z + b, 42.5 + c * 0.9, out) for b, out in ((-0.06, 0.0), (0.06, 0.0), (0.06, 0.09), (-0.06, 0.09))] for c in (-1, 1)], PINK))
+            join(solid, sweep([[lines.on(3.3 + z + b, 42.5 + c * 0.9, out) for b, out in ((-0.06, 0.0), (0.06, 0.0), (0.06, 0.09), (-0.06, 0.09))] for c in (-1, 1)], LEAD))
         y, z = 48.4, 9.5
         for a, b, wide in (((z + 1.1, y), (z - 0.9, y), 0.34), ((z - 0.8, y - 0.9), (z - 0.8, y + 0.9), 0.4), ((z - 0.75, y - 0.85), (z + 0.2, y - 1.0), 0.28), ((z - 0.75, y + 0.85), (z + 0.2, y + 1.0), 0.28)):
             join(solid, bar(lines.on(*a, 0.16), lines.on(*b, 0.16), wide, 0.36, DARK))
