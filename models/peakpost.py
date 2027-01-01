@@ -3,6 +3,7 @@
 #
 # Two nodes, about the post: `post`, and `arm`, whose middle is at the origin, pointing out of the front. The game sets an
 # arm on the post for each way and lays its picture on both sides (see src/world/landmarks/wayside.js).
+# `far.post` and `far.arm` are the two from far away.
 #
 # Blender -b --factory-startup -P models/peakpost.py
 import os
@@ -12,6 +13,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import House, Place, toned  # noqa: E402
 from kit.wayside import IRON, SNOW, mound, post, rock, squared  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
@@ -41,4 +43,12 @@ house.loft([[side(u, v, d) for d, v in (ring if 0 < k < 3 else [(d * 0.6, 0.465 
 arm = house.node('arm')
 bake_shade([body], reach=0.6, darkest=0.6)
 bake_shade([arm], floor=False, reach=0.3, darkest=0.75)
+
+# --- From far away (see "The far shape of a building" in the readme): the post, its drift of snow, and the arm as one board.
+plain = House()
+plain.box((-0.18, -0.5, -0.18), (0.18, TOP + 0.16, 0.18), POST)
+plain.lathe((0.15, 0, -0.14), [(0.66, -0.06), (0.3, 0.24)], SNOW, 6)
+seen_as([far_node(plain, 'far.post')], [body])
+plain.plate(side, [(0.1, -0.46), (1.78, -0.46), (2.13, 0), (1.78, 0.46), (1.68, 0.5), (0.18, 0.5), (0.1, 0.46)], -0.035, 0.035, BOARD)
+seen_as([far_node(plain, 'far.arm')], [arm])
 export('prop', __file__)
