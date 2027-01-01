@@ -1,8 +1,9 @@
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { GRAVEL, PAVED } from '../src/world/layout.js';
 import { createPath } from '../src/world/path.js';
-import { ribbonGeometry } from '../src/world/scenery.js';
+import { piecesOf, ribbonGeometry } from '../src/world/scenery.js';
 
 /** The outermost corners of the first or the last row of points of a strip that is `across` points wide. */
 const corners = (geometry, across, last) => {
@@ -38,4 +39,21 @@ test('a way that goes on from the end of another begins on the very line that on
     const bend = Math.acos(first.dx * last.dx + first.dz * last.dz);
     assert.ok(Math.abs(wide * Math.cos(bend / 2) - 6.8) < 0.01, `${wide.toFixed(2)} m across`);
   }
+});
+
+test('a road laid in pieces has no gap between two of them, nor where the ends of one that runs round meet', () => {
+  let round = 0;
+  for (const path of [...PAVED, ...GRAVEL]) {
+    const pieces = piecesOf(path);
+    const { samples, closed } = path;
+    if (closed && pieces.length > 1) round++;
+    for (let i = 0; i < samples.length - (closed ? 0 : 1); i++) {
+      const [here, next] = [samples[i], samples[(i + 1) % samples.length]];
+      assert.ok(
+        pieces.some(outside => !outside(here.s) && !outside(next.s)),
+        `nothing lies between ${here.s.toFixed(1)} m and ${next.s.toFixed(1)} m of the road at ${here.x.toFixed(0)}, ${here.z.toFixed(0)}`,
+      );
+    }
+  }
+  assert.ok(round >= 2, `${round} roads run round in more than one piece`);
 });

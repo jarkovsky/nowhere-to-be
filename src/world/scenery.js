@@ -14,6 +14,7 @@ import {
   TRACK_ROCKS,
   FORD,
   CAMP_TRAIL,
+  TOWN_ROW,
   TRACKS,
   VALLEY_TRACKS,
   DRIVEWAYS,
@@ -24,6 +25,7 @@ import {
   inDiscovery,
   inFireStation,
   onForecourt,
+  onVillagePlot,
   RAILWAY,
   HALT,
   onBridgeDeck,
@@ -2217,6 +2219,8 @@ export function clearedGround(area) {
     ...GORGE.ferry.quays.map(quay => [quay, 9]),
   ];
   for (const [{ x, z }, r] of yards) disc(x, z, r, 3, 0.8);
+  // Each plot of the village is mown as far as its fence, the worn ground round the house in the middle of it.
+  for (const { plot } of VILLAGE.houses) where(plot.x - 22, plot.x + 22, plot.z - 22, plot.z + 22, onVillagePlot, 0.6);
   // None under the boathouse on the lakeland's shore, nor on the slip from its mouth down into the water, and
   // short where the boats are carried round it.
   {
@@ -2258,7 +2262,22 @@ export function clearedGround(area) {
   // The foothills' railway and the yards of their sites, and their fields: the grain and the rape
   // are crops, with no grass among them, and the hay meadows and the orchard are mown short.
   along(FOOTHILLS.railway, 1.7, 0.8);
-  for (const pad of FOOTHILLS.pads) disc(pad.x, pad.z, pad.radius, 3, 0.8);
+  for (const pad of FOOTHILLS.pads) if (!pad.box) disc(pad.x, pad.z, pad.radius, 3, 0.8);
+  // None on the pavements and under the rows of houses, and short in the gardens behind them.
+  for (const row of FOOTHILLS.village.rows) {
+    const { depth, gate, garden } = TOWN_ROW;
+    const [cos, sin] = [Math.cos(row.rotation), Math.sin(row.rotation)];
+    /** True where a texel lies in the row between `near` and `far` metres behind its fronts. */
+    const behind = (near, far) => (x, z) => {
+      const [dx, dz] = [x - row.x, z - row.z];
+      const [s, back] = [row.along * (dx * cos - dz * sin) + row.length / 2, -(dx * sin + dz * cos)];
+      return s > -0.6 && s < row.length + gate + 0.6 && back > near && back < far;
+    };
+    const reach = row.length + garden;
+    const box = [row.x - reach, row.x + reach, row.z - reach, row.z + reach];
+    where(...box, behind(TOWN_ROW.front * -0.48, depth + 0.4));
+    where(...box, behind(depth + 0.4, depth + garden + 0.5), 0.75);
+  }
   {
     const [cx, cz, reach] = [FOOTHILLS.x, FOOTHILLS.z, FOOTHILLS.radius];
     where(cx - reach, cx + reach, cz - reach, cz + reach, (x, z) => CROPPED[FOOTHILLS.plotAt(x, z, 1)?.kind], 1);
@@ -4102,13 +4121,17 @@ function inPieces(path, lay) {
   for (const outside of piecesOf(path)) lay(outside);
 }
 
-/** The pieces inPieces lays a road in, each as its `outside(s)`. */
-function piecesOf(path) {
+/**
+ * The pieces inPieces lays a road in, each as its `outside(s)`. Each goes a little way into the next, and the last of a
+ * road that runs round into itself into the first, or the ground would show across it where its ends meet.
+ */
+export function piecesOf(path) {
   const pieces = Math.max(1, Math.round(path.length / 300));
   return Array.from({ length: pieces }, (_, k) => {
     const from = (k / pieces) * path.length;
     const to = ((k + 1) / pieces) * path.length + 1.5;
-    return s => s < from || s > to;
+    const round = path.closed ? to - path.length : -1;
+    return s => (s < from || s > to) && s > round;
   });
 }
 

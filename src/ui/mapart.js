@@ -55,6 +55,7 @@ const {
   ROAD,
   ROCKTOWN,
   SPRING,
+  TOWN_ROW,
   TRACKS,
   VALLAVIK,
   VALLEY_RADIUS,
@@ -1146,12 +1147,17 @@ function footBuildings() {
     corners.forEach(([px, pz], i) => (i ? shape.lineTo(px, pz) : shape.moveTo(px, pz)));
     shape.closePath();
   };
-  for (const house of FOOTHILLS.village.houses) slab(house, -4, 4, -4.4, 1.2);
+  const deep = TOWN_ROW.depth / 2;
+  for (const house of FOOTHILLS.village.houses) {
+    const half = TOWN_ROW.width[house.kind] / 2;
+    slab(house, -half, half, -deep, deep);
+  }
   const { church, pub } = FOOTHILLS.village;
   const { chateau } = FOOTHILLS;
   slab(church, -3.3, 3.3, -8.5, 2.8);
   slab(church, -2.3, 2.3, 2.7, 7.3);
-  slab(pub, -6.25, 6.25, -6, -0.8);
+  slab(pub, -6.2, 6.2, -7.6, -0.4);
+  slab(pub, -6.2, -1.6, -0.5, 2.5);
   // The chateau's four ranges, in a frame whose middle is the courtyard's.
   const { court, front, rear, centre } = FOOT_TOWN.chateau;
   const [cos, sin] = [Math.cos(chateau.rotation), Math.sin(chateau.rotation)];

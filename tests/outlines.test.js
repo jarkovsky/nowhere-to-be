@@ -16,8 +16,19 @@ const TALL = 1.5;
 
 const PLACES = [
   ...['airfield', 'mine', 'oldtunnel', 'bunkers', 'hut', 'village', 'hamlet', 'castle', 'rockcastle', 'depot'],
-  ...['footsquare', 'footgarage', 'footchateau', 'footmill', 'footstation', 'lofoten', 'fjord', 'farms'],
-  ...['logging', 'crash', 'chapel', 'windmill', 'tower', 'fishing', 'jetty', 'vallavik', 'newtownstation'],
+  ...['footsquare', 'footgarage', 'footchateau', 'footmill', 'footstation', 'lofoten', 'fjord', 'farm-horses'],
+  ...[
+    'farm-goats',
+    'logging',
+    'crash',
+    'chapel',
+    'windmill',
+    'tower',
+    'fishing',
+    'jetty',
+    'vallavik',
+    'newtownstation',
+  ],
 ];
 
 /** How far out from everything solid the point (x, z) on the ground at `y` is: 0 or less inside something. */

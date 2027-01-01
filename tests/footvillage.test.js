@@ -18,6 +18,7 @@ import {
   OUTER_ROAD,
   PLACES,
   PUMPS,
+  TOWN_ROW,
   TRACKS,
   inFoothills,
   onForecourt,
@@ -59,16 +60,38 @@ const inCourtyard = frameOf(courtyard);
 
 // --- Where everything stands ------------------------------------------------------------------
 
-test('the village is eight houses, a church and a pub, the square with its furniture, the garage and the chateau, all solid', () => {
-  assert.equal(FOOTHILLS.village.houses.length, 8);
+test('the village is two rows of houses wall to wall, a church and a pub, the square with its furniture, the garage and the chateau, all solid', () => {
+  // Four houses on the church's side of the street and three across from them, their fronts as far from its middle as
+  // each other and each row without a gap, from the square on.
+  const { rows, houses: plots } = FOOTHILLS.village;
+  assert.deepEqual(
+    rows.map(row => row.houses.length),
+    [4, 3],
+  );
+  assert.equal(plots.length, 7);
+  for (const row of rows) {
+    let at = row.from;
+    for (const { x, z, kind } of row.houses) {
+      const { s } = street.nearest(x, z);
+      // The street bends a little here and a row does not, which is half a metre by the back of a house.
+      assert.ok(Math.abs(s - at - TOWN_ROW.width[kind] / 2) < 0.6, `a ${kind} ${s.toFixed(1)} m along the street`);
+      assert.ok(
+        Math.abs(Math.hypot(x - street.at(s).x, z - street.at(s).z) - TOWN_ROW.front - TOWN_ROW.depth / 2) < 0.1,
+      );
+      at += TOWN_ROW.width[kind];
+    }
+  }
   for (const name of NAMES) assert.ok(landmarks.places[name], name);
-  // The houses and church and pub: one box each (a plot, a churchyard), and the pub's two trees.
+  // The houses and church and pub: one box each (a house, a churchyard), but two for the pub, which has a
+  // wing, and the pub's two trees with their tables. And for each row the wall with its gate, the yard behind that
+  // and the garden.
   const [houses] = [landmarks.places.foothouses.group.userData.obstacles];
-  assert.equal(houses.length, 8 + 1 + 1 + 2);
+  assert.equal(houses.length, 7 + 1 + 2 + 2 + 2 * 3);
   const near = (spot, radius) => houses.filter(o => Math.hypot(o.x - spot.x, o.z - spot.z) < radius);
   for (const house of FOOTHILLS.village.houses) assert.ok(near(house, 7).length >= 1);
   assert.ok(near(FOOTHILLS.village.church, 4).length >= 1);
-  assert.ok(near(FOOTHILLS.village.pub, 8).length >= 3);
+  // The pub in its two boxes, and a chestnut with its table off each end of it.
+  assert.equal(near(FOOTHILLS.village.pub, 16).length, 4);
   // The square: a market, a pump, a board, a tree, a maypole, a signpost and the people.
   const [furniture] = [landmarks.places.footsquare.group.userData.obstacles];
   assert.ok(furniture.length >= 9, `${furniture.length} solids in the square`);
@@ -642,5 +665,7 @@ test('the village, the garage and the chateau together are a few draw calls and 
   }
   // The lit windows are part of the mesh of the houses and of the chateau's.
   assert.ok(calls <= 15, `${calls} meshes`);
-  assert.ok(triangles < 78000, `${Math.round(triangles)} triangles`);
+  // Two closed rows of seven town houses with their pavement, gates and fenced gardens are 48,000 of them, with the
+  // church and the inn, and are drawn as their plain far shapes from where the change cannot be seen.
+  assert.ok(triangles < 89500, `${Math.round(triangles)} triangles`);
 });

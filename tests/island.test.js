@@ -93,6 +93,20 @@ function isPaddockFence(o) {
   return outline(o).every(p => Math.abs(Math.hypot(p.x - PADDOCK.x, p.z - PADDOCK.z) - (PADDOCK.radius + 1)) < 1.2);
 }
 
+test('eleven houses and the church stand on the town’s plots, five of the houses with a garden behind them', () => {
+  const { houses, church } = ISLAND.town;
+  const on = ({ x, z }, radius) => town.obstacles.filter(o => o.tall > 3 && Math.hypot(o.x - x, o.z - z) < radius);
+  for (const [k, site] of houses.entries()) assert.equal(on(site, 4.2).length > 0, k !== 2, `plot ${k}`);
+  assert.equal(on(church, 7).length, 2, 'the church’s nave and its chancel');
+  const gardens = town.obstacles.filter(o => o.tall === 1.2);
+  assert.equal(gardens.length, 5);
+  for (const garden of gardens)
+    assert.ok(
+      houses.some(({ x, z }) => gap(garden, { x, z, radius: 3.2 }) < 1),
+      'each garden against its house',
+    );
+});
+
 test('the fish factory stands on the quay clear of the way off the ferry’s ramp', () => {
   assert.ok(ISLAND.onFlat(FACTORY.x - FACTORY.halfX, FACTORY.z - FACTORY.halfZ));
   assert.ok(ISLAND.onFlat(FACTORY.x + FACTORY.halfX, FACTORY.z + FACTORY.halfZ));

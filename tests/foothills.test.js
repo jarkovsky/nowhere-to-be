@@ -393,7 +393,11 @@ test('every site is level, and every field clear of the roads, the tracks, the w
     const middle = terrainHeight(pad.x, pad.z);
     for (let k = 0; k < 8; k++) {
       const t = (k * Math.PI) / 4;
-      const [x, z] = [pad.x + Math.cos(t) * pad.radius * 0.8, pad.z + Math.sin(t) * pad.radius * 0.8];
+      // As far out as a site in a box is by its own width and depth, and the way it is turned.
+      const { halfX, halfZ, rotation } = pad.box ?? { halfX: pad.radius, halfZ: pad.radius, rotation: 0 };
+      const [across, out] = [Math.cos(t) * halfX * 0.8, Math.sin(t) * halfZ * 0.8];
+      const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+      const [x, z] = [pad.x + across * cos + out * sin, pad.z - across * sin + out * cos];
       assert.ok(Math.abs(terrainHeight(x, z) - middle) < 0.3, `the site at ${pad.x.toFixed(0)}, ${pad.z.toFixed(0)}`);
     }
   }
