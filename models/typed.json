@@ -50,7 +50,7 @@
     "src/world/landmarks/island.js": 5,
     "src/world/landmarks/lofoten.js": 4,
     "src/world/landmarks/newtownhouses.js": 106,
-    "src/world/landmarks/newtownsites.js": 106,
+    "src/world/landmarks/newtownsites.js": 12,
     "src/world/landmarks/newtownstation.js": 38,
     "src/world/landmarks/newtownwalls.js": 11,
     "src/world/landmarks/northwoods-bus.js": 62,
@@ -311,7 +311,7 @@
       "why": "churned earth, ruts and rock slabs are land; the logs laid across the mud are things"
     },
     "src/world/landmarks/sandpit.js": {
-      "shapes": 10,
+      "shapes": 4,
       "why": "the bank and the heaps of sand are land; the rest is models"
     },
     "src/world/landmarks/savanna-finds.js": {
@@ -462,7 +462,8 @@
     "src/world/terrain.js": "the ground: the shape drawn on it where a place is laid out",
     "src/world/trees.js": "trees and bushes",
     "src/world/wake.js": "water: the waves and ripples round a wading car",
-    "src/world/landmarks/rockstone.js": "rock: the rock town's stone, models of it run together into one mesh"
+    "src/world/landmarks/rockstone.js": "rock: the rock town's stone, models of it run together into one mesh",
+    "src/world/landmarks/siteground.js": "earth, sand and water: the heaps, ruts and puddles of building sites and of the sand pit"
   },
   "tool": {
     "src/dev/": "the object viewer, the geometry checks and the other tools for working on the game",

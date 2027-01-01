@@ -63,6 +63,7 @@ const LONG = [
   ],
   // The gables and the roofs of two halls, 20 and 25 m across, and a ship's hatch with the crane beside it.
   ...['goodsshed', 'yardhall', 'deckgear'],
+  ...['risingflats', 'risingtop'],
 ];
 /** And what is a hundred metres and more, or close to it: the ships of the port and the cranes over them. */
 const GIANTS = ['boxship', 'dockship', 'portalcrane', 'portcrane', 'slipship'];
