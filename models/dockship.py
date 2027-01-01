@@ -100,7 +100,10 @@ def skin(m):
     for side in (1, -1):
         # The strokes lie in clusters, thickest at the stern.
         for k in range(25):
-            y = max(-2 - 56 * chance(k, side, 1) ** 0.75, -54.6)
+            y = -2 - 56 * chance(k, side, 1) ** 0.75
+            # Right aft the hull turns in too fast for a stroke to lie on it.
+            if y < -52:
+                continue
             on_side = k % 4 != 3
             z = (6.7 + 3.6 * chance(k, side, 2)) if on_side else (3.0 + 3.4 * chance(k, side, 2))
             if on_side and z < 8.7 and y > -28:
@@ -249,7 +252,7 @@ def house(m):
         # A wing: the breastwork round it, and the bracket it stands on.
         m.add('trim', box((WING - 7.32, 0.1, 1.15), (s * (WING + 7.28) / 2, -42.57, BRIDGE + 0.6), WHITE), 40)
         m.add('trim', box((WING - 7.32, 0.1, 1.15), (s * (WING + 7.28) / 2, -46.63, BRIDGE + 0.6), WHITE), 40)
-        m.add('trim', box((0.1, 4.0, 1.15), (s * (WING - 0.07), -44.6, BRIDGE + 0.6), WHITE), 40)
+        m.add('trim', box((0.1, 3.96, 1.15), (s * (WING - 0.07), -44.6, BRIDGE + 0.6), WHITE), 40)
         for y in (-43.2, -46.0) if not few else (-44.6,):
             m.add('trim', bar((s * 7.3, y, BRIDGE - 4.6), (s * (WING - 0.4), y, BRIDGE - 0.1), 0.3, 0.5, WHITE), SOFT)
     # The funnel on the casing: tall, drawn in towards its top, dark but for a pale band, and its three pipes.

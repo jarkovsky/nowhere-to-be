@@ -272,10 +272,7 @@
     "gap-under at 130.1, 60.3, 1330.2": "The rowing boat floats on its keel and the turn of its bilges: the planking of its bow and its sides is clear of the water."
   },
   "landmark.iceharbour": {
-    "floating at 1485.1, 50.4, -561.5": "found when the checks first reached this place: not looked at yet",
-    "gap-under at 1512.8, 46.1, -556.4": "a block under the rail at the corner of the quay, which reaches a hand out over its edge",
-    "gap-under at 1507.3, 46.0, -557.7": "found when the checks first reached this place: not looked at yet",
-    "one-sided at 1486.0, 47.9, -561.5": "found when the checks first reached this place: not looked at yet"
+    "gap-under at 1512.8, 46.1, -556.4": "a block under the rail at the corner of the quay, which reaches a hand out over its edge"
   },
   "landmark.iceshore": {
     "floating at 1711.1, 48.6, -1271.4": "found when the checks first reached this place: not looked at yet",
@@ -641,8 +638,8 @@
   "landmark.island": {
     "gap-under at 1605.5, 46.1, 386.7": "the coping of the quay, which reaches a hand out over the face of the wall it lies on",
     "gap-under at 1605.5, 46.1, 414.8": "the coping of the quay, which reaches a hand out over the face of the wall it lies on",
-    "flicker at 1616.8, 52.9, 608.4": "found when the checks first reached this place: not looked at yet",
-    "flicker at 1616.8, 53.9, 617.1": "found when the checks first reached this place: not looked at yet"
+    "flicker at 1616.8, 52.9, 608.4": "the end of a gravel road or a track where it runs onto another: less than a metre where the two lie level, in nearly one colour",
+    "flicker at 1616.8, 53.9, 617.1": "the end of a gravel road or a track where it runs onto another: less than a metre where the two lie level, in nearly one colour"
   },
   "landmark.islandtown": {
     "gap-under at 1547.5, 51.1, 451.2": "The rowing boat laid up by the house lies on its keel and the turn of one bilge: the planking of its other side is clear of the grass.",
@@ -766,6 +763,50 @@
     "floating at -1.2, 3.9, 3.6": "What holds it is left out of the far shape, which is only seen from far off.",
     "flicker at 0.0, 2.3, 0.7": "Two flush parts of the far shape, which is only seen from far off."
   },
+  "model.file.container": {
+    "flicker at 0.0, 0.9, -6.2": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at 0.6, 1.3, -6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at -1.1, 1.3, 6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at 0.0, 1.3, 0.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at 1.1, 1.3, 6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at -1.2, 1.3, 6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at 0.0, 1.3, 6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at 0.1, 1.3, 6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at -1.1, 1.3, -6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at -1.2, 1.3, 3.3": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at -1.2, 2.0, 4.9": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at -1.2, 2.0, 4.3": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at -1.2, 1.3, 0.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at -0.5, 1.3, -6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game"
+  },
+  "model.file.container.far": {
+    "flicker at 0.0, 1.3, 6.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game",
+    "flicker at 0.0, 1.3, 0.0": "the backs of two parts of a wall, which look into the box where nobody sees them, or two pieces that never lie on the same box in the game"
+  },
+  "model.file.deckgear": {
+    "flicker at -13.5, 8.5, 0.7": "a rail and the post it ends at, cut flush, over a patch as wide as the tube",
+    "flicker at -18.5, 8.5, 2.5": "a rail and the post it ends at, cut flush, over a patch as wide as the tube",
+    "flicker at -29.1, 0.5, -0.4": "a rail and the post it ends at, cut flush, over a patch as wide as the tube",
+    "flicker at -29.1, 0.6, -0.4": "a rail and the post it ends at, cut flush, over a patch as wide as the tube",
+    "flicker at -30.9, 0.5, -0.4": "a rail and the post it ends at, cut flush, over a patch as wide as the tube",
+    "flicker at -30.9, 0.6, -0.4": "a rail and the post it ends at, cut flush, over a patch as wide as the tube",
+    "flicker at -16.0, 8.5, 2.9": "a rail and the post it ends at, cut flush, over a patch as wide as the tube"
+  },
+  "model.file.deckgear.far": {
+    "floating at -16.0, 14.0, -13.3": "the hook, whose rope is too thin to be drawn from as far as this"
+  },
+  "model.file.dockship": {
+    "flicker at 9.7, 13.9, 45.0": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at 7.8, 19.6, 47.4": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at 7.8, 22.4, 47.4": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at -7.8, 19.6, 47.4": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at -7.8, 22.4, 47.4": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at -9.8, 13.9, 45.0": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at 0.0, 23.4, 46.4": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at 0.0, 22.9, 46.4": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at 0.0, 20.6, 46.4": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres",
+    "flicker at 0.0, 20.1, 46.4": "the corner of two rails, or two flights of steps where they meet, flush over a few centimetres"
+  },
   "model.file.excavator.far": {
     "flicker at 0.0, 1.8, 0.1": "Two parts of the far shape lie in one face, much alike in colour, and are only seen from far off.",
     "flicker at 0.0, 1.6, 0.1": "Two parts of the far shape lie in one face, much alike in colour, and are only seen from far off."
@@ -864,6 +905,19 @@
   "model.file.picketfence.far": {
     "floating at -1.2, 0.6, 0.0": "the pales as one strip at the height of the rails: from as far off as this their feet are not seen in the grass"
   },
+  "model.file.portalcrane": {
+    "flicker at 0.0, 3.7, -26.6": "the cut ends of two plates or of a rail and its post, flush over a few centimetres",
+    "flicker at 0.0, 69.8, 21.0": "the cut ends of two plates or of a rail and its post, flush over a few centimetres",
+    "flicker at 0.0, 55.6, -22.0": "the cut ends of two plates or of a rail and its post, flush over a few centimetres",
+    "flicker at 0.0, 53.9, -22.0": "the cut ends of two plates or of a rail and its post, flush over a few centimetres",
+    "flicker at 0.6, 3.7, -26.6": "the cut ends of two plates or of a rail and its post, flush over a few centimetres"
+  },
+  "model.file.portcrane": {
+    "flicker at 0.0, 39.4, -64.5": "a rail and the post it ends at, or two bars of the bracing where they meet, cut flush",
+    "flicker at 0.0, 39.4, -64.0": "a rail and the post it ends at, or two bars of the bracing where they meet, cut flush",
+    "flicker at 0.0, 39.4, -65.1": "a rail and the post it ends at, or two bars of the bracing where they meet, cut flush",
+    "flicker at 0.0, 39.3, -9.4": "a rail and the post it ends at, or two bars of the bracing where they meet, cut flush"
+  },
   "model.file.portgarden.far": {
     "floating at -1.9, 1.4, 0.0": "the washing, whose line is too thin to be drawn from as far as this",
     "floating at 0.4, 1.3, 0.0": "the washing, whose line is too thin to be drawn from as far as this"
@@ -908,6 +962,34 @@
     "floating at 0.9, 0.8, 1.4": "What holds it is left out of the far shape, which is only seen from far off.",
     "floating at 0.9, 0.8, -1.4": "What holds it is left out of the far shape, which is only seen from far off."
   },
+  "model.file.slipship": {
+    "flicker at -8.8, 1.8, -10.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 8.8, 1.8, -10.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -9.3, 3.2, -8.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 9.3, 3.2, -8.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -9.5, 5.1, -6.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -9.5, 7.0, -3.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 9.5, 5.1, -6.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 9.5, 7.0, -3.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -9.5, 9.0, 0.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -8.0, 0.7, -10.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 8.0, 0.7, -10.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 9.5, 9.0, 0.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower"
+  },
+  "model.file.slipship.far": {
+    "flicker at -8.8, 1.8, -10.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 8.8, 1.8, -10.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -9.5, 5.1, -6.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -9.5, 7.0, -3.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -9.5, 9.0, 0.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 9.5, 5.1, -6.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 9.5, 7.0, -3.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 9.5, 9.0, 0.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -9.3, 3.2, -8.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at -8.0, 0.7, -10.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 8.0, 0.7, -10.0": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower",
+    "flicker at 9.3, 3.2, -8.5": "the cut ends of two strakes of plates where the upper laps five centimetres over the lower"
+  },
   "model.file.steamengine.far": {
     "floating at 0.0, 2.9, -3.3": "The head lamp's stand is left out of the far shape, which is only seen from far off."
   },
@@ -920,5 +1002,9 @@
   },
   "model.file.yardhall.far": {
     "floating at -30.0, 12.5, 0.0": "a part of the roof, a piece of its own that the game sets on the walls of the hall"
+  },
+  "model.file.yardwork.far": {
+    "floating at -9.1, 4.7, -0.3": "a flight of the staging's stairs, whose landings are too thin to be drawn from as far as this",
+    "floating at -8.9, 7.9, -0.3": "a flight of the staging's stairs, whose landings are too thin to be drawn from as far as this"
   }
 }

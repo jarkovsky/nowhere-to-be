@@ -1919,11 +1919,11 @@
     },
     "dockship": {
       "kind": "machine",
-      "source": "18896c898d791ca3",
-      "file": "23eefdca32551ae6",
+      "source": "6811895163605ea5",
+      "file": "0a0bd4934f6dccce",
       "blender": "5.2.1",
-      "bytes": 399868,
-      "triangles": 9070,
+      "bytes": 397708,
+      "triangles": 8998,
       "far": 1216,
       "nodes": [
         { "name": "far", "parent": null, "triangles": 1216 },
@@ -2066,7 +2066,7 @@
         { "name": "glow.9", "parent": null, "triangles": 12 },
         { "name": "pane.boat.0", "parent": null, "triangles": 80 },
         { "name": "pane.boat.1", "parent": null, "triangles": 80 },
-        { "name": "trim", "parent": null, "triangles": 4914 }
+        { "name": "trim", "parent": null, "triangles": 4842 }
       ]
     },
     "dog": {
