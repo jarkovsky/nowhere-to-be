@@ -300,8 +300,8 @@ const HELD = [
   { id: 'highlands-clay', from: 336, to: 350 },
 ];
 
-const BLACK = { worn: '#5d5857', ownRock: true };
-const ROAD = { strip: '#6f6967', worn: '#5a5553', ownRock: true };
+const BLACK = { worn: '#5d5857', ownRock: true, inward: true };
+const ROAD = { strip: '#6f6967', worn: '#5a5553', ownRock: true, inward: true };
 
 /** How far into the river's bed or the rill a point on the loop is: there it goes down into each branch and up over the bars between. */
 function ford(x, z) {
@@ -801,7 +801,7 @@ export const HIGHLANDS = layLand({
       id: 'highlands-ridge',
       kind: 'track',
       points: HARD,
-      tones: { worn: '#6d5f52', ownRock: true },
+      tones: { worn: '#6d5f52', ownRock: true, inward: true },
       keys: [
         [...HARD[0], PLAIN + 3],
         [...place([302, -152]), PLAIN + 9.5],
