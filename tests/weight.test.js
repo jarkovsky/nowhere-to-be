@@ -12,8 +12,10 @@ import { total, weighWorld } from '../scripts/weight.mjs';
  * land itself, and any one place. What it weighs now and a little more.
  */
 const LIMITS = {
-  everything: { card: 198, kept: 145 },
+  everything: { card: 210, kept: 154 },
   scenery: { card: 36, kept: 24 },
+  // The ambulances, the police cars and those parked by them are instances of the vehicles' own shapes, which aren't put in short.
+  newtownstation: { card: 15, kept: 14.5 },
   place: { card: 14, kept: 10 },
 };
 const WHAT_TO_DO =
