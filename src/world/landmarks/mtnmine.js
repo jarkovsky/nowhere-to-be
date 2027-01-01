@@ -801,6 +801,15 @@ function hallRockAt(corner, out) {
 function* buildHall(faces, openings) {
   const columns = hallColumns(openings, 0.06);
   const profile = hallProfile(columns);
+  const isUpright = (p, q) => Math.abs(p.angle - q.angle) < 1e-9;
+  // Over the upright edge of an opening the rock has one line up to the dome, whichever side of it the wall is on:
+  // the rough of two would stand apart and show the sky between them.
+  columns.forEach((p, i) => {
+    const n = (i + 1) % columns.length;
+    if (!isUpright(p, columns[n])) return;
+    const [low, high] = p.bottom < columns[n].bottom ? [i, n] : [n, i];
+    profile[low] = [profile[low][0], ...profile[high].slice(1)];
+  });
   yield 'hall';
   const middle = [HALL.x, F + 4, HALL.z];
   const top = [HALL.x, F + HALL.height, HALL.z];
@@ -808,8 +817,12 @@ function* buildHall(faces, openings) {
   for (let i = 0; i < columns.length; i++) {
     const [p, q] = [columns[i], columns[(i + 1) % columns.length]];
     const [a, b] = [profile[i], profile[(i + 1) % columns.length]];
-    // Two corners of an opening at the same angle, one above the other: no wall between them.
-    if (Math.abs(p.angle - q.angle) < 1e-9) continue;
+    // Two corners of an opening at the same angle, one above the other: no wall between them but what closes the edge.
+    if (isUpright(p, q)) {
+      const [low, high] = p.bottom < q.bottom ? [a, b] : [b, a];
+      faces.triangle(low[0], high[0], high[1], rock, { towards: middle });
+      continue;
+    }
     for (let j = 0; j < a.length - 1; j++) faces.quad(a[j], b[j], a[j + 1], b[j + 1], rock, { towards: middle });
     yield 'hall';
     faces.triangle(a.at(-1), b.at(-1), top, rock, { towards: middle });
