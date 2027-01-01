@@ -1,7 +1,7 @@
 """The lines of the two ships in the shipyard, one plan for both: a flat bottom that turns up into the sides over a round
 bilge, a full bow that leans out over its bulb, and a stern that draws in to a thin skeg before the propeller and hangs out
-over the rudder. The game has the same plan (`linesOf` in src/world/landmarks/shipyard.js), to know how high over the floor of
-the dock the hull is for a car under it: change both or neither.
+over the rudder. The game knows the round of the bilge too (`hullBottom` in src/world/landmarks/shipyard.js), for how high
+over the floor of the dock the hull is for a car under it: change both or neither.
 
 x across, y to the bow, z up from the keel.
 """

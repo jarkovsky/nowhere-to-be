@@ -1,185 +1,141 @@
-// The shipping containers of the harbour: the stacks on the quay, those on the container ship, and the
-// ones under the cranes. There are hundreds, so only the faces that can be seen are drawn. Near to,
-// the walls that show are corrugated in shape, within a frame of posts and rails, and the ends are a pair
-// of doors with their locking bars; walls close behind another container are plain, and further off all are.
+// The shipping containers of the harbour: the stacks on the quay, those on the container ship, and the ones under the cranes.
+// There are hundreds, all from one model (models/container.py), so each is a place in a few instanced meshes and none is a copy
+// of its shape. From far off a container is a plain box in its colour, all of them in one mesh, or two with those that have
+// bands painted round them. Near to, the walls of it that show are drawn over that box as they are, folded steel and doors with
+// their bars, each kind of wall in a mesh of its own; and the box, a little smaller there, stands in for those that are close
+// behind another container.
 import * as THREE from 'three';
-import { vertexColorMaterial } from '../build.js';
+import { PartsBuilder, smoothColorMaterial } from '../build.js';
+import { TINTED_COLOR } from '../detail.js';
+import { building } from './homes.js';
 
 /** A container's width, height and length. */
 export const BOX = { width: 2.44, height: 2.6, length: 12.2 };
-export const CONTAINERS = ['#9a4a3c', '#3f6688', '#5c7a52', '#b08a4a', '#7b8288', '#8a5a3e', '#4e5f73', '#a5643f'];
 
-/** How deep the corrugation goes, how many waves a long wall and an end have, and how wide the posts and rails round it are. */
-const DEEP = 0.09;
-const WAVES = { side: 8, end: 2 };
-const POST = 0.17;
-/** How far the sheeting stands back from the frame, and how far it reaches behind it. */
-const SET = 0.012;
-const TUCK = 0.03;
-const BARS = '#b9bcb6';
-
-const tint = new THREE.Color();
-const [corner, along, up, out] = [0, 1, 2, 3].map(() => new THREE.Vector3());
-
-/** Collects the four-cornered faces of containers, each in one colour. */
-class Faces {
-  positions = [];
-  colors = [];
-
-  /** Lays the faces that follow on a wall: from `at` along `along`, up `up`, both of length 1, facing the way they turn. */
-  wall(at, sideways) {
-    corner.copy(at);
-    along.copy(sideways);
-    up.set(0, 1, 0);
-    out.crossVectors(along, up);
-    return this;
-  }
-
-  /** A face through four places on the wall, each [along, up, out from it], in the order they go round seen from in front. */
-  face(places, color, shade = 1) {
-    tint.set(color).multiplyScalar(shade);
-    for (const k of [0, 1, 2, 0, 2, 3]) {
-      const [a, b, c] = places[k];
-      this.positions.push(
-        corner.x + along.x * a + up.x * b + out.x * c,
-        corner.y + along.y * a + up.y * b + out.y * c,
-        corner.z + along.z * a + up.z * b + out.z * c,
-      );
-      this.colors.push(tint.r, tint.g, tint.b);
-    }
-  }
-
-  /** An upright face from (a0, b0) to (a1, b1) on the wall, `c` out from it. */
-  flat(a0, a1, b0, b1, c, color, shade) {
-    this.face(
-      [
-        [a0, b0, c],
-        [a1, b0, c],
-        [a1, b1, c],
-        [a0, b1, c],
-      ],
-      color,
-      shade,
-    );
-  }
-
-  /** A corrugated wall, `wide` by `high`: its frame, and `waves` waves of sheeting set in behind it. */
-  ribbed(wide, high, waves, color) {
-    const [left, right, low, top] = [POST, wide - POST, POST, high - POST * 0.7];
-    this.flat(0, left, 0, high, 0, color, 0.94);
-    this.flat(right, wide, 0, high, 0, color, 0.94);
-    this.flat(left, right, 0, low, 0, color, 0.86);
-    this.flat(left, right, top, high, 0, color, 0.94);
-    // The undersides and tops of the rails, over the hollows.
-    this.face(
-      [
-        [left, low, 0],
-        [right, low, 0],
-        [right, low, -DEEP],
-        [left, low, -DEEP],
-      ],
-      color,
-    );
-    this.face(
-      [
-        [left, top, -DEEP],
-        [right, top, -DEEP],
-        [right, top, 0],
-        [left, top, 0],
-      ],
-      color,
-      0.7,
-    );
-    // The sheeting reaches a little way behind the frame all round, so that no crack shows between them.
-    const [foot, head] = [low - TUCK, top + TUCK];
-    const step = (right - left) / waves;
-    const slope = (from, to, c0, c1) =>
-      this.face(
-        [
-          [from, foot, c0],
-          [to, foot, c1],
-          [to, head, c1],
-          [from, head, c0],
-        ],
-        color,
-        0.95,
-      );
-    for (let k = 0; k < waves; k++) {
-      const a = left + k * step;
-      slope(k ? a : a - TUCK, a + step * 0.16, -SET, -DEEP);
-      this.flat(a + step * 0.16, a + step * 0.5, foot, head, -DEEP, color, 0.88);
-      slope(a + step * 0.5, a + step * 0.66, -DEEP, -SET);
-      this.flat(a + step * 0.66, k < waves - 1 ? a + step : right + TUCK, foot, head, -SET, color);
-    }
-  }
-
-  /** The end with the doors: two leaves with two bars each. */
-  doors(wide, high, color) {
-    this.flat(0, wide, 0, high, 0, color, 0.94);
-    this.flat(wide / 2 - 0.03, wide / 2 + 0.03, POST, high - POST, 0.012, color, 0.5);
-    for (const a of [0.26, 0.41, 0.59, 0.74]) {
-      this.flat(wide * a - 0.03, wide * a + 0.03, 0.08, high - 0.08, 0.035, BARS);
-    }
-  }
-
-  geometry() {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    geometry.computeVertexNormals();
-    geometry.computeBoundingSphere();
-    return geometry;
-  }
-}
-
-const spot = new THREE.Vector3();
-const sideways = new THREE.Vector3();
+/** What the containers are painted, the commoner ones more than once. */
+const LIVERIES = [
+  ...['#8c3f35', '#8c3f35', '#8a5843', '#8a5843', '#35608a', '#35608a', '#6f93a8', '#4f7560'],
+  ...['#b58a3a', '#ad6434', '#85898b', '#85898b', '#3d4b5f', '#d6d5cc'],
+];
+/** The one of them that those for cold goods have, which have a machine at one end. */
+const COLD = '#d6d5cc';
 
 /**
- * The shape of the containers in `boxes`, each { x, y, z, color, length, doors, hidden }: its middle, how long it is along z,
- * which end its doors are at (1 or -1), and which of its walls stand close behind another's
- * ('east', 'west', 'north', 'south', 'top', 'bottom'). With `plain`, all their walls are flat.
+ * How the next container that `random` gives looks: its `color`, whether it is `banded` or `cold`, and the way it is rusty, 0
+ * if it isn't.
  */
-export function containerGeometry(boxes, { plain = false } = {}) {
-  const faces = new Faces();
-  for (const { x, y, z, color, length = BOX.length, doors = 1, hidden = [] } of boxes) {
-    const { width, height } = BOX;
-    const [w, h, l] = [width / 2, height / 2, length / 2];
-    const walls = [
-      ['east', 1, 0, length],
-      ['west', -1, 0, length],
-      ['south', 0, 1, width],
-      ['north', 0, -1, width],
-    ];
-    for (const [name, nx, nz, wide] of walls) {
-      // Along the wall to the right, for whoever looks at it, from its left end.
-      sideways.set(nz, 0, -nx);
-      spot.set(x + nx * w - (sideways.x * wide) / 2, y - h, z + nz * l - (sideways.z * wide) / 2);
-      faces.wall(spot, sideways);
-      if (plain || hidden.includes(name)) faces.flat(0, wide, 0, height, 0, color, 0.94);
-      else if (nx) faces.ribbed(wide, height, WAVES.side, color);
-      else if (nz === doors) faces.doors(wide, height, color);
-      else faces.ribbed(wide, height, WAVES.end, color);
-    }
-    // The roof, and the floor of one that hangs from a crane: a level face is one on a wall laid down.
-    for (const [name, side] of [
-      ['top', 1],
-      ['bottom', -1],
-    ]) {
-      if (hidden.includes(name)) continue;
-      const level = side * h;
-      spot.set(x, y + level, z);
-      faces.wall(spot, sideways.set(1, 0, 0));
-      const ring = [
-        [-w, 0, l],
-        [w, 0, l],
-        [w, 0, -l],
-        [-w, 0, -l],
-      ];
-      faces.face(side > 0 ? ring : ring.reverse(), color, side > 0 ? 1.04 : 0.7);
-    }
+export function dressed(random) {
+  const color = LIVERIES[Math.floor(random() * LIVERIES.length)];
+  const [painted, rust] = [random(), random()];
+  const cold = color === COLD;
+  return { color, cold, banded: !cold && painted < 0.16, rust: cold || rust > 0.34 ? 0 : rust > 0.17 ? 2 : 1 };
+}
+
+/** Nearer to the camera than this, in metres, a container's walls are drawn as they are, unless it is this far behind it. */
+const WHOLE_WITHIN = 55;
+const BEHIND = 8;
+/** How much of its size the box of one that is near has: just behind the hollows of the folds. */
+const CORE = new THREE.Vector3(0.925, 0.977, 0.987);
+
+/**
+ * The walls of a container near to, as a place of [the nodes of the model, the first of which takes its colour; the ways it is
+ * turned for each wall it can be].
+ */
+const WALLS = {
+  side: [['side', 'marks'], { east: 0, west: Math.PI }],
+  banded: [['side', 'bands', 'marks'], { east: 0, west: Math.PI }],
+  rusty: [['side', 'marks', 'rust.a'], { east: 0, west: Math.PI }],
+  streaked: [['side', 'marks', 'rust.b'], { east: 0, west: Math.PI }],
+  doors: [['doors', 'gear'], { south: 0 }],
+  'rusty doors': [['doors', 'gear', 'rust.doors'], { south: 0 }],
+  end: [['end'], { north: 0 }],
+  cooler: [['cooler'], { north: 0 }],
+  roof: [['roof'], { top: 0 }],
+};
+
+/** Which of them the wall called `way` of `box` is, the way it lies with its doors to +Z. */
+function wallOf(box, way) {
+  if (way === 'top') return 'roof';
+  if (way === 'north') return box.cold ? 'cooler' : 'end';
+  if (way === 'south') return box.rust ? 'rusty doors' : 'doors';
+  return box.banded ? 'banded' : ['side', 'rusty', 'streaked'][box.rust];
+}
+
+/** The material of the models, with each container's own colour where its `tinted` corners are. */
+const paint = smoothColorMaterial.clone();
+paint.name = 'containers';
+paint.onBeforeCompile = shader => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float tinted;')
+    .replace('#include <color_vertex>', TINTED_COLOR);
+};
+paint.customProgramCacheKey = () => 'containers';
+
+const upright = new THREE.Vector3(0, 1, 0);
+const [still, outwards] = [new THREE.Matrix4(), new THREE.Vector3()];
+
+/** Adds the node `name` of the model to `parts`, which takes the container's colour or not. */
+function addNode(parts, name, tinted, at = still) {
+  building('container').addAt(parts, name, at);
+  const part = parts.parts.at(-1);
+  const all = new Float32Array(part.attributes.position.count).fill(tinted ? 1 : 0);
+  part.setAttribute('tinted', new THREE.BufferAttribute(all, 1));
+}
+
+/** Leaves of the last of the `parts`, a board, only the face that looks along (x, y, z). */
+function faceOnly(parts, x, y, z) {
+  const part = parts.parts.at(-1);
+  const { normal } = part.attributes;
+  const kept = [];
+  for (let i = 0; i < normal.count; i++) {
+    if (outwards.fromBufferAttribute(normal, i).dot({ x, y, z }) > 0.9) kept.push(i);
   }
-  return faces.geometry();
+  for (const [name, { array, itemSize }] of Object.entries(part.attributes)) {
+    const values = kept.flatMap(i => [...array.subarray(i * itemSize, (i + 1) * itemSize)]);
+    part.setAttribute(name, new THREE.Float32BufferAttribute(values, itemSize));
+  }
+  part.userData.shade = Float32Array.from(kept, i => part.userData.shade[i]);
+}
+
+/** A container from far off: the outer faces of its boards, and of its bands if it is `banded`. */
+function plainBox(banded) {
+  const parts = new PartsBuilder();
+  const about = new THREE.Matrix4().makeRotationY(Math.PI);
+  for (const [at, x] of [
+    [still, 1],
+    [about, -1],
+  ]) {
+    addNode(parts, 'far.side', true, at);
+    faceOnly(parts, x, 0, 0);
+    if (!banded) continue;
+    addNode(parts, 'far.bands', false, at);
+    faceOnly(parts, x, 0, 0);
+  }
+  for (const [name, ...way] of [
+    ['far.doors', 0, 0, 1],
+    ['far.end', 0, 0, -1],
+    ['far.roof', 0, 1, 0],
+  ]) {
+    addNode(parts, name, true);
+    faceOnly(parts, ...way);
+  }
+  return parts.geometry();
+}
+
+/** The shapes of the walls and of the plain boxes, made for the first place that has containers. */
+let shapes = null;
+
+function* shapeSlices() {
+  const made = new Map();
+  for (const [kind, [nodes]] of Object.entries(WALLS)) {
+    const parts = new PartsBuilder();
+    nodes.forEach((name, k) => addNode(parts, name, k === 0 && name !== 'cooler'));
+    made.set(kind, parts.geometry());
+    yield 'containers';
+  }
+  for (const banded of [false, true]) made.set(banded ? 'banded box' : 'box', plainBox(banded));
+  yield 'containers';
+  return made;
 }
 
 /**
@@ -197,35 +153,144 @@ export function hideInner(boxes, key) {
       north: [i, j - 1, t],
       top: [i, j, t + 1],
     };
-    box.hidden = ['bottom', ...Object.keys(next).filter(way => taken.has(next[way].join()))];
+    box.hidden = Object.keys(next).filter(way => taken.has(next[way].join()));
   }
   return boxes;
 }
 
-const mesh = geometry => {
-  const made = new THREE.Mesh(geometry, vertexColorMaterial);
-  made.castShadow = made.receiveShadow = true;
-  return made;
-};
+/** The wall on the other side: what a wall is called on a container turned half round. */
+const ACROSS = { east: 'west', west: 'east', south: 'north', north: 'south', top: 'top' };
 
-/** A block of containers, corrugated within `far` metres of its middle and plain beyond, made a slice at a time (see core/slices.js). */
-export function* containerBlockSlices(boxes, far) {
-  const middle = new THREE.Vector3();
-  for (const { x, y, z } of boxes) middle.add(spot.set(x, y, z));
-  middle.divideScalar(boxes.length);
-  const made = [];
-  for (const plain of [false, true]) {
-    const geometry = containerGeometry(boxes, { plain });
-    yield 'containers';
-    made.push(mesh(geometry.translate(-middle.x, -middle.y, -middle.z)));
-    yield 'containers';
+/** Every container of a place, near and far. It is a LOD that sees to its containers one by one. */
+class ContainerYard extends THREE.LOD {
+  constructor(boxes) {
+    super();
+    const sphere = new THREE.Box3().setFromPoints(boxes.map(({ at }) => at)).getBoundingSphere(new THREE.Sphere());
+    sphere.radius += BOX.length * 0.6;
+    const mesh = (kind, count, near) => {
+      const made = new THREE.InstancedMesh(shapes.get(kind), paint, count);
+      made.name = kind;
+      made.setColorAt(0, boxes[0].tint);
+      // Near to, its shadow is that of its plain box, which costs a small part of what its own would.
+      made.castShadow = !near;
+      made.receiveShadow = true;
+      made.boundingSphere = sphere;
+      return made;
+    };
+    // All of them are there all the time: what each of them holds is seen to below.
+    const all = new THREE.Group();
+    this.boxes = boxes;
+    this.plain = [false, true].map(banded => {
+      const list = boxes.filter(box => box.banded === banded);
+      const made = mesh(banded ? 'banded box' : 'box', Math.max(1, list.length), false);
+      list.forEach((box, k) => made.setColorAt(k, box.tint));
+      made.count = list.length;
+      all.add(made);
+      return { list, mesh: made };
+    });
+    /** For each kind of wall, its mesh, and every wall of that kind: which container's it is, and where. */
+    this.walls = Object.keys(WALLS).flatMap(kind => {
+      const list = boxes.flatMap(box => box.walls.filter(wall => wall.kind === kind));
+      if (!list.length) return [];
+      const made = mesh(kind, list.length, true);
+      all.add(made);
+      return [{ list, mesh: made }];
+    });
+    this.addLevel(all, 0);
+    this.sort(() => false);
   }
-  const [near, plain] = made;
-  plain.visible = false;
-  const block = new THREE.LOD().addLevel(near, 0).addLevel(plain, far);
-  block.position.copy(middle);
-  return block;
+
+  /** Draws the walls of those containers that are near, as `isNear(box)` says. */
+  sort(isNear) {
+    let changed = false;
+    for (const box of this.boxes) {
+      const near = isNear(box);
+      changed ||= box.near !== near;
+      box.near = near;
+    }
+    if (!changed) return;
+    for (const { list, mesh } of this.plain) {
+      list.forEach((box, k) => mesh.setMatrixAt(k, box.near ? box.core : box.matrix));
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const { list, mesh } of this.walls) {
+      mesh.count = 0;
+      for (const { box, matrix } of list) {
+        if (!box.near) continue;
+        mesh.setMatrixAt(mesh.count, matrix);
+        mesh.setColorAt(mesh.count, box.tint);
+        mesh.count += 1;
+      }
+      mesh.visible = mesh.count > 0;
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** Called as the scene is drawn (see THREE.LOD). A yard in the port is not moved, so its containers are where they say. */
+  update(camera) {
+    const e = camera.matrixWorld.elements;
+    this.sort(({ at }) => {
+      const [x, y, z] = [at.x - e[12], at.y - e[13], at.z - e[14]];
+      // The camera looks along its own -z.
+      return x * x + y * y + z * z < WHOLE_WITHIN ** 2 && x * e[8] + y * e[9] + z * e[10] < BEHIND;
+    });
+  }
 }
 
-/** One container as a mesh of its own, about its middle. */
-export const container = box => mesh(containerGeometry([box]));
+/** Puts a container down: works out where it and each of its walls are, for the meshes. */
+function setDown({ x, y, z, length = BOX.length, doors = 1, hidden = [], ...look }) {
+  const turn = new THREE.Quaternion().setFromAxisAngle(upright, doors > 0 ? 0 : Math.PI);
+  const size = new THREE.Vector3(1, 1, length / BOX.length);
+  const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), turn, size);
+  const box = {
+    ...look,
+    matrix,
+    at: new THREE.Vector3(x, y + BOX.height / 2, z),
+    tint: new THREE.Color(look.color),
+    core: matrix.clone().scale(CORE),
+  };
+  box.walls = Object.keys(ACROSS)
+    .filter(way => !hidden.includes(doors > 0 ? way : ACROSS[way]))
+    .map(way => {
+      const kind = wallOf(box, way);
+      const about = new THREE.Matrix4().makeRotationY(WALLS[kind][1][way]);
+      return { box, kind, matrix: matrix.clone().multiply(about) };
+    });
+  return box;
+}
+
+/**
+ * All the containers of a place, to add to the scene, made a slice at a time (see core/slices.js). `boxes` are
+ * { x, y, z, length, doors, hidden } each, with how it looks (see dressed): the middle of its floor, how long it is along z,
+ * which end its doors are at (1 or -1), and which of its walls are close behind another's ('east', 'west', 'north', 'south',
+ * 'top').
+ */
+export function* containerYardSlices(boxes) {
+  shapes ??= yield* shapeSlices();
+  yield 'containers';
+  const placed = boxes.map(setDown);
+  yield 'containers';
+  return new ContainerYard(placed);
+}
+
+/** One container that is moved about, in a mesh of its own about the middle of its roof: as it is, and from `far` metres on a plain box. */
+export function container({ color, rust = 0 }, far) {
+  const model = building('container');
+  const [near, plain] = [false, true].map(isPlain => {
+    const parts = new PartsBuilder();
+    // A model's front looks the other way.
+    const add = (name, tint, turn = Math.PI) =>
+      parts.add(model.shape(isPlain ? `far.${name}` : name), tint, { y: -BOX.height, ry: turn });
+    for (const turn of [Math.PI, 0]) {
+      add('side', color, turn);
+      if (isPlain) continue;
+      add('marks', null, turn);
+      if (rust) add('rust.a', null, turn);
+    }
+    for (const name of ['doors', 'end', 'roof']) add(name, color);
+    if (!isPlain) add('floor', color);
+    if (!isPlain) add('gear', null);
+    return parts.mesh();
+  });
+  return new THREE.LOD().addLevel(near, 0).addLevel(plain, far);
+}

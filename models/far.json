@@ -332,7 +332,7 @@
   "yardwork/bay": { "apart": 0.347, "outline": 0.174 },
   "yardwork/block": { "apart": 0.246, "outline": 0.205 },
   "yardwork/crib": { "apart": 0.333, "outline": 0.333 },
-  "yardwork/lamp": { "apart": 0.048, "outline": 0.048 },
+  "yardwork/lamp": { "apart": 0.036, "outline": 0.036 },
   "yardwork/shore": { "apart": 0.21, "outline": 0.21 },
   "yardwork/stairs": { "apart": 0.231, "outline": 0.231 },
   "youngster": { "apart": 0.127, "outline": 0.127 }

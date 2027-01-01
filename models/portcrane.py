@@ -216,6 +216,8 @@ def girders(m):
     # The trolley's cable, in loops from a rail along the girder.
     x = SIDE_BY + 1.35
     m.add('trim', bar((x, BACK + 0.4, GIRDER - 1.0), (x, 1.0, GIRDER - 1.0), 0.2, 0.3, IRON), SOFT, casts=False)
+    for y in (-30.0, -2.0):
+        m.add('trim', box((1.0, 0.2, 0.16), (x - 0.4, y, GIRDER - 0.8), IRON), SOFT, casts=False)
     drops = [2.9, 3.3, 3.1, 3.4, 3.0, 3.2, 2.6, 2.2, 1.7]
     for k, drop in enumerate(drops):
         y0, wide = BACK + 1.2 + k * 2.3, 2.1
@@ -342,7 +344,7 @@ def trolley(m):
         # The sheaves the ropes run over.
         for y in (-1.0, 1.0):
             join(solid, move(lathe([(0, -0.16), (0.55, -0.16), (0.55, 0.16), (0, 0.16)], 7, YELLOW, axis=0), (x * ROPES, y, 0.0)))
-    join(solid, soften(box((2.6, 2.6, 0.7), (0, 0, -0.1), STEEL), 0.08, 1))
+    join(solid, soften(box((3.3, 2.6, 0.7), (0, 0, -0.1), STEEL), 0.08, 1))
     # The landing beside the cab, with its rail.
     join(solid, railed([(-2.3, -3.6, -1.0), (2.3, -3.6, -1.0)], 2.2, posts=3, sides=(1,)))
     # The cab hangs behind the ropes, its floor glazed at the front, for he looks down past his knees.

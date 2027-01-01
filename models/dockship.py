@@ -100,7 +100,7 @@ def skin(m):
     for side in (1, -1):
         # The strokes lie in clusters, thickest at the stern.
         for k in range(25):
-            y = -2 - 56 * chance(k, side, 1) ** 0.75
+            y = max(-2 - 56 * chance(k, side, 1) ** 0.75, -54.6)
             on_side = k % 4 != 3
             z = (6.7 + 3.6 * chance(k, side, 2)) if on_side else (3.0 + 3.4 * chance(k, side, 2))
             if on_side and z < 8.7 and y > -28:
@@ -212,7 +212,7 @@ def deck(m):
     # The winches and the bollards behind the bow, and a hatch.
     for s in (-1, 1):
         m.add('trim', box((1.7, 1.5, 0.8), (s * 2.7, 45.6, FORE + 0.4), IRON), 40)
-        m.add('trim', move(lathe([(0, -1.0), (0.7, -1.0), (0.7, 1.0), (0, 1.0)], 8, DARK, axis=0), (s * 2.7, 47.2, FORE + 0.8)), 50)
+        m.add('trim', move(lathe([(0, -1.0), (0.7, -1.0), (0.7, 1.0), (0, 1.0)], 8, DARK, axis=0), (s * 2.7, 47.2, FORE + 0.68)), 50)
         for y in (41.4, 42.3):
             m.add('trim', move(lathe([(0, 0), (0.22, 0), (0.22, 0.8), (0, 0.8)], 6, DARK, axis=2), (s * 6.6, y, FORE)), 50)
         m.add('trim', bar((s * 5.2, STEP - 2.1, DEPTH), (s * 5.2, STEP - 0.1, FORE), 0.8, 0.14, SHADE), 40, casts=False)
@@ -247,9 +247,9 @@ def house(m):
     m.add('trim', sweep([bridge_ring(ROOF - 0.55, 0.05, 0.5), bridge_ring(ROOF, 0.15, 0.5)], WHITE), 30)
     for s in (-1, 1):
         # A wing: the breastwork round it, and the bracket it stands on.
-        m.add('trim', box((WING - 7.3, 0.1, 1.15), (s * (WING + 7.3) / 2, -42.55, BRIDGE + 0.6), WHITE), 40)
-        m.add('trim', box((WING - 7.3, 0.1, 1.15), (s * (WING + 7.3) / 2, -46.65, BRIDGE + 0.6), WHITE), 40)
-        m.add('trim', box((0.1, 4.0, 1.15), (s * (WING - 0.05), -44.6, BRIDGE + 0.6), WHITE), 40)
+        m.add('trim', box((WING - 7.32, 0.1, 1.15), (s * (WING + 7.28) / 2, -42.57, BRIDGE + 0.6), WHITE), 40)
+        m.add('trim', box((WING - 7.32, 0.1, 1.15), (s * (WING + 7.28) / 2, -46.63, BRIDGE + 0.6), WHITE), 40)
+        m.add('trim', box((0.1, 4.0, 1.15), (s * (WING - 0.07), -44.6, BRIDGE + 0.6), WHITE), 40)
         for y in (-43.2, -46.0) if not few else (-44.6,):
             m.add('trim', bar((s * 7.3, y, BRIDGE - 4.6), (s * (WING - 0.4), y, BRIDGE - 0.1), 0.3, 0.5, WHITE), SOFT)
     # The funnel on the casing: tall, drawn in towards its top, dark but for a pale band, and its three pipes.
@@ -264,7 +264,7 @@ def house(m):
     for s in (-1, 1):
         boat = (s * 9.35, -47.3, 18.1)
         if few:
-            m.add('trim', box((1.9, 5.6, 1.9), (boat[0], boat[1], boat[2] + 1.0), ORANGE), 40)
+            m.add('trim', box((2.1, 5.6, 1.9), (boat[0], boat[1], boat[2] + 1.0), ORANGE), 40)
     if few:
         return
     for z, wide in ((2.6, 3.6), (4.6, 2.2)):
@@ -280,12 +280,12 @@ def house(m):
         for y in (-49.2, -45.4):
             m.add('trim', pipe([(s * 8.2, y, 16.7), (s * 8.25, y, 20.2), (s * 9.5, y, 20.9)], 0.16, WHITE, 4), 60)
         # The rafts in their drums, a door to each storey, and the grilles of the casing.
-        m.add('trim', move(lathe([(0, -0.7), (0.3, -0.7), (0.4, -0.5), (0.4, 0.5), (0.3, 0.7), (0, 0.7)], 7, WHITE, axis=1), (s * 9.6, -42.3, 17.3)), 60)
+        m.add('trim', move(lathe([(0, -0.7), (0.3, -0.7), (0.4, -0.5), (0.4, 0.5), (0.3, 0.7), (0, 0.7)], 7, WHITE, axis=1), (s * 9.6, -42.3, 17.17)), 60)
         for z, half in ((DEPTH, 9.3), (13.93, 9.3), (16.78, 7.4), (19.58, 7.4)):
             m.add('trim', box((0.1, 0.86, 1.95), (s * half, -49.9 if half > 8 else -44.3, z + 1.1), '#8a979a'), SOFT, casts=False)
         m.add('trim', box((0.1, 2.6, 1.4), (s * 6.2, -55.4, 16.6), IRON), SOFT, casts=False)
         for k in range(4):
-            m.add('trim', box((0.16, 2.6, 0.12), (s * 6.22, -55.4, 16.1 + 0.34 * k), SHADE), SOFT, casts=False)
+            m.add('trim', box((0.16, 2.52, 0.12), (s * 6.22, -55.4, 16.1 + 0.34 * k), SHADE), SOFT, casts=False)
         for z, half, y0, y1 in ((16.78, 10.1, -52.6, -40.6), (19.58, 8.2, -50.8, -42.1), (22.38, 8.2, -50.8, -42.1)):
             railing(m, [(s * half, y0, z), (s * half, y1, z), (0, y1, z)], every=4.5)
     railing(m, [(-6.0, -52.7, CASING[4]), (-6.0, -58.4, CASING[4]), (6.0, -58.4, CASING[4]), (6.0, -52.7, CASING[4])], every=4.5)

@@ -92,7 +92,7 @@ def side_plates(m):
 
 def frame(y, few=False):
     """A frame: up both sides, with a deep floor across the bottom, cut from one plate."""
-    heights = [0.0, 1.3, 3.4, 7.0, DEPTH] if few else [0.0, 0.4, 1.3, 2.2, 3.4, 5.0, 7.0, 9.0, DEPTH]
+    heights = [0.0, 1.3, 3.4, DEPTH] if few else [0.0, 0.4, 1.3, 2.2, 3.4, 5.0, 7.0, 9.0, DEPTH]
     heights = [z for z in heights if y < lines.front(z) - 0.25]
     if len(heights) < 2:
         return None
@@ -190,8 +190,8 @@ def details(m):
         m.add('trim', box((0.1, 0.1, 3.0), (x, y, DEPTH + 1.5), STEEL), 40)
         m.add('trim', box((0.7, 0.34, 0.14), (x, y, z + 0.1), STEEL), 40)
         m.add('glow', box((0.6, 0.26, 0.1), (x, y, z - 0.02), LAMP), SOFT, casts=False)
-    for y in (3.4, 13.8, 24.2):
-        m.add('glow', box((0.5, 0.3, 0.16), (0, y, DEPTH - 0.58), LAMP), SOFT, casts=False)
+    for y in (0.8, 11.2, 21.6):
+        m.add('glow', box((0.5, 0.3, 0.16), (0, y, DEPTH - 0.55), LAMP), SOFT, casts=False)
 
 
 def build(m):

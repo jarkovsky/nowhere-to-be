@@ -140,6 +140,7 @@ def lamp(house):
 
 def lamp_far(house):
     house.beam((0, 0.0, 0), (0, 2.0, 0), 0.06, 0.06, POLE, up=(0, 0, 1))
+    house.beam((0, 1.95, 0), (0, 2.0, -0.7), 0.05, 0.05, POLE)
     house.box((-0.34, 1.82, -1.0), (0.34, 2.06, -0.6), ARM)
 
 

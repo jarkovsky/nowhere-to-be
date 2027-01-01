@@ -247,7 +247,7 @@ def block(m):
         for x in (-2.9, -0.9, 1.1, 3.0):
             pieces.append(box((0.09, 0.22, 4.3), (x, y * (deep - 0.02), -3.4), GREY))
     # The beam with an eye at either end, and the slings down to the steel.
-    pieces.append(box((8.4, 0.6, 0.8), (0, 0, 0.1), YELLOW))
+    pieces.append(box((8.36, 0.6, 0.8), (0, 0, 0.1), YELLOW))
     for s in (-1, 1):
         pieces.append(box((0.5, 1.0, 1.2), (s * ROPES, 0, 0.35), IRON))
         for y in (-2.2, 2.2):

@@ -176,8 +176,8 @@ def crane(house):
     house.beam((-x - 0.15, y, z), (x + 0.15, y, z), 0.34, 0.34, OCHRE)
     jib(house, 12)
     hook(house)
-    # Two lamps under the jib, for work at night.
-    for t in (0.34, 0.62):
+    # Two lamps under the cross pieces of the jib, for work at night.
+    for t in (0.44, 0.68):
         a, b, c = (p + (q - p) * t for p, q in zip(HINGE, TIP))
         house.box((-0.3, b - 0.95, c - 0.16), (0.3, b - 0.72, c + 0.2), DARK)
         house.box((-0.24, b - 1.02, c - 0.1), (0.24, b - 0.94, c + 0.14), LAMP)
