@@ -11,9 +11,9 @@ import { PartsBuilder } from '../build.js';
 import { boulderGeometry, rockMaterial } from '../rocks.js';
 import { terrainHeight } from '../terrain.js';
 import { TIDE, along, bedColor, bedsOf, cutTo, rockSlices, roundMax, stackSlices } from './seastone.js';
-import { rowingBoat } from './boats.js';
 import { framer } from './frame.js';
-import { cord, sweep } from './timber.js';
+import { building } from './homes.js';
+import { lying, setDown, stretched } from './setdown.js';
 
 const { onShore, finds } = BEACH;
 
@@ -366,194 +366,33 @@ function* reef(parts, obstacles, random) {
   }
 }
 
-const TIMBER = ['#6d6153', '#7c6f5f', '#5d5347', '#8a7d6b'];
-
-/** The wreck: a keel and its ribs, leaning over and deep in the sand at the stern, a few planks still on one side. */
-function* wreck(parts, obstacles, random) {
-  const spot = finds.wreck;
-  const ground = terrainHeight(spot.x, spot.z);
-  const { at, local } = framer(spot, ground);
-  const lean = 0.2;
-  const length = 19;
-  const wood = () => TIMBER[Math.floor(random() * TIMBER.length)];
-  const [cos, sin] = [Math.cos(lean), Math.sin(lean)];
-  /** A point of the hull: `along` it, `across` and `up` in its own leaning frame, sinking towards the stern. */
-  const hull = (along, across, up) => at(across * cos - up * sin, across * sin + up * cos - 0.56 + along * 0.07, along);
-  const half = along => 2.55 * Math.sqrt(Math.max(0.05, 1 - (Math.abs(along) / (length / 2 + 0.8)) ** 2.4));
-  /** Up one side of the hull at `along`: t from the keel to the rail. */
-  const rib = (along, side, t) => {
-    const w = half(along);
-    return hull(along, side * w * Math.sin(Math.min(1, t * 1.25) * (Math.PI / 2)), 3.5 * t ** 1.7);
-  };
-  // The keel, and in one with it the stem, curving up at the bow; and the broken sternpost.
-  const bow = [0, 0.7, 1.05, 1.4].map((out, k) => hull(length / 2 - 0.4 + out, 0, [0, 0.9, 2.2, 4.1][k]));
-  parts.add(
-    sweep([-9.5, -4, 1, 6].map(along => hull(along, 0, 0)).concat(bow), {
-      radius: i =>
-        i < 5
-          ? [0.23, 0.27]
-          : [
-              [0.21, 0.23],
-              [0.19, 0.2],
-              [0.11, 0.13],
-            ][i - 5],
-      sides: 4,
-      color: TIMBER[2],
-      end: TIMBER[3],
-      worn: 0.2,
-      crease: 40,
-    }),
-  );
-  parts.add(
-    sweep([hull(-length / 2 + 0.1, 0, 0), hull(-length / 2 - 0.5, 0, 2.1)], {
-      radius: [0.21, 0.15],
-      sides: 4,
-      color: TIMBER[0],
-      end: TIMBER[3],
-    }),
-  );
-  yield 'arch';
-  // The keelson along the inside of it, iron bolts standing out of it where the timber has gone.
-  parts.add(
-    sweep(
-      [-8.6, -3, 3, 7.5].map(along => hull(along, 0, 0.42)),
-      { radius: () => [0.13, 0.12], sides: 4, color: TIMBER[1], worn: 0.2, crease: 40 },
-    ),
-  );
-  for (let k = 0; k < 9; k++) {
-    const along = -7.8 + k * 1.75;
-    parts.add(
-      sweep([hull(along, 0.05, 0.5), hull(along + 0.02, 0.07, 0.74)], { radius: 0.022, sides: 5, color: '#6b4130' }),
-    );
-  }
-  const STEPS = 5;
-  for (let k = 0; k < 13; k++) {
-    const along = -length / 2 + 0.9 + k * 1.43;
-    for (const side of [-1, 1]) {
-      // Broken off at different heights, more of them on the side turned up to the weather.
-      const tall = side > 0 ? 0.35 + random() * 0.4 : 0.6 + random() * 0.4;
-      const color = wood();
-      // Each bent in one, worn thin and pale to its broken end.
-      parts.add(
-        sweep(
-          Array.from({ length: STEPS + 2 }, (_, i) => rib(along, side, Math.min(1.02, i / STEPS) * tall)),
-          {
-            radius: i => (i <= STEPS - 1 ? [0.14 - i * 0.008, 0.125] : i === STEPS ? [0.09, 0.09] : [0.03, 0.05]),
-            sides: 4,
-            color,
-            end: TIMBER[3],
-            worn: 0.22,
-            seed: k * 2 + side,
-            crease: 40,
-          },
-        ),
-      );
-      yield 'arch';
-    }
-  }
-  // The planks that have held, low down on the lee side, and one hanging loose.
-  for (const [t, from, to] of [
-    [0.3, 1, 11],
-    [0.42, 2, 9],
-    [0.54, 3, 8],
-    [0.66, 5, 8],
-    [0.78, 5, 7],
-  ]) {
-    // Each strake of two lengths, butted on a rib.
-    const butt = Math.round((from + to) / 2);
-    for (const [first, last] of [
-      [from - 0.3, butt - 0.03],
-      [butt + 0.03, to + 0.35],
-    ]) {
-      const count = Math.ceil(last - first) + 1;
-      const run = Array.from({ length: count }, (_, i) => {
-        const n = first + ((last - first) * i) / (count - 1);
-        return rib(-length / 2 + 0.9 + n * 1.43, -1.045, t);
-      });
-      parts.add(
-        sweep(run, {
-          radius: () => [0.045, 0.2],
-          sides: 4,
-          color: wood(),
-          end: TIMBER[3],
-          worn: 0.18,
-          seed: t * 40 + first,
-          crease: 40,
-        }),
-      );
-    }
-  }
-  // The stump of the mast, and a few timbers that lie about in the hull's lee.
-  parts.add(
-    sweep(
-      [0, 1.2, 2.6, 3.3, 3.75].map((up, k) => hull(2.2 - up * 0.05, up * 0.07, up + 0.1 + k * 0)),
-      { radius: [0.24, 0.23, 0.21, 0.17, 0.05], sides: 9, color: TIMBER[1], end: TIMBER[3], worn: 0.2, crease: 50 },
-    ),
-  );
-  yield 'arch';
-  parts.add(
-    sweep([hull(-3.5, -1.2, 0.35), hull(0.6, 0.9, 0.3)], { radius: 0.12, sides: 4, color: TIMBER[3], worn: 0.2 }),
-  );
-  // Weed and old rope hanging off the ribs that the tide still reaches.
-  parts.add(cord(rib(-3.4, 1, 0.42), rib(1.2, 1, 0.4), { sag: 0.5, thick: 0.03, color: '#8f8a6c' }));
-  const [a, b] = [local(0, -length / 2 + 0.5), local(0, length / 2)];
+/** The wreck: the stem and the stumps of its ribs, lying as the sand does (models/shipwreck.py). */
+function wreck(parts, obstacles) {
+  const { x, z, rotation } = finds.wreck;
+  const { local } = framer(finds.wreck);
+  setDown(parts, building('shipwreck'), lying(x, z, rotation, { halfX: 2.4, halfZ: 8, most: 0.12 }));
+  const [a, b] = [local(0, -9), local(0, 9.5)];
   obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 2.9 });
 }
 
-/** The rowing boat, over on its side a little, its oars shipped and the sand blown up against it. */
-function* boat(parts, obstacles) {
-  const spot = finds.boat;
-  const { local } = framer(spot);
-  const matrix = new THREE.Matrix4().compose(
-    new THREE.Vector3(spot.x, terrainHeight(spot.x, spot.z) - 0.3, spot.z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0.04, spot.rotation, 0.2, 'YXZ')),
-    new THREE.Vector3(1.1, 1.1, 1.1),
-  );
-  rowingBoat(parts, matrix, { sand: '#dcc890' });
-  yield 'arch';
-  // The sand has drifted up round it, most along the side it leans to.
-  const drift = local(-0.25, 0.15);
-  parts.add(new THREE.SphereGeometry(1, 12, 6), '#dcc48e', {
-    ...drift,
-    y: terrainHeight(drift.x, drift.z) - 0.1,
-    ry: spot.rotation,
-    sx: 1.3,
-    sy: 0.4,
-    sz: 2.5,
-  });
+/**
+ * The rowing boat, over on its side a little, its rope still fast to the ring on a post half buried, and the sand
+ * blown up against it, most along the side it leans to (models/rowingboat.py and models/boatpost.py).
+ */
+function boat(parts, obstacles) {
+  const { x, z, rotation } = finds.boat;
+  const { local } = framer(finds.boat);
+  // Its bow is towards the post, which stands behind the spot's own front.
+  const lies = lying(x, z, rotation + Math.PI, { halfZ: 1.9, lift: -0.08 });
+  const over = new THREE.Matrix4().makeRotationZ(0.2);
+  setDown(parts, building('rowingboat'), lies.multiply(over), null, { painted: '#8f4636' });
+  setDown(parts, building('boatpost'), lying(x, z, rotation + Math.PI, { halfX: 1, halfZ: 2.4 }));
   const [a, b] = [local(0, -1.9), local(0, 1.7)];
   obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 1.05 });
-  // The iron ring its rope was tied to, on a post half buried.
-  const post = local(1.1, -3.1);
-  const postY = terrainHeight(post.x, post.z);
-  parts.add(
-    sweep(
-      [-0.3, 0.45, 0.58].map(up => [post.x - up * 0.12, postY + up, post.z]),
-      { radius: [0.13, 0.12, 0.07], sides: 8, color: '#8b7d69', end: '#a99b83', worn: 0.2, crease: 50 },
-    ),
-  );
-  parts.add(new THREE.TorusGeometry(0.1, 0.018, 5, 12), '#6b4130', {
-    x: post.x + 0.09,
-    y: postY + 0.3,
-    z: post.z + 0.03,
-    ry: 0.6,
-  });
-  // Its rope, still made fast to the ring and lying over the sand to the stem.
-  const stem = local(0, -2.4);
-  parts.add(
-    sweep(
-      [0, 0.25, 0.5, 0.75, 1].map(t => {
-        const [px, pz] = [post.x + (stem.x - post.x) * t + Math.sin(t * 6) * 0.12, post.z + (stem.z - post.z) * t];
-        const low = terrainHeight(px, pz) + 0.02;
-        return [px, t === 0 ? postY + 0.24 : t === 1 ? low + 0.7 : low, pz];
-      }),
-      { radius: 0.02, sides: 4, color: '#cbbd97', worn: 0.1 },
-    ),
-  );
-  obstacles.push({ ...post, radius: 0.2 });
+  obstacles.push({ ...local(1.1, -3.1), radius: 0.2 });
 }
 
-/** Bleached trunks, each { z, d, length, turn }: with the stubs of their branches and a torn plate of roots. */
+/** Bleached trunks, each { z, d, length, turn }, with the stubs of their branches and a torn plate of roots (models/drifttrunk.py). */
 const TRUNKS = [
   { z: 1112, d: 36, length: 6.5, turn: 0.5 },
   { z: 1249, d: 30, length: 5, turn: 2.4 },
@@ -562,90 +401,14 @@ const TRUNKS = [
   { z: 1548, d: 63, length: 5.5, turn: 1.9 },
   { z: 1686, d: 60, length: 7, turn: 2.8 },
 ];
-function* trunks(parts, obstacles, random) {
+function trunks(parts, obstacles) {
   for (const { z, d, length, turn } of TRUNKS) {
     const { x } = onShore(z, d);
-    const [dx, dz] = [Math.sin(turn), Math.cos(turn)];
-    const end = t => {
-      const [px, pz] = [x + dx * t, z + dz * t];
-      return { x: px, y: terrainHeight(px, pz) + 0.24, z: pz };
-    };
+    const size = length / 6;
+    const lies = lying(x, z, turn, { halfX: 0.8, halfZ: length * 0.45, lift: -0.06 });
+    setDown(parts, building('drifttrunk'), lies.multiply(stretched(size)));
+    const end = t => ({ x: x + Math.sin(turn) * t, z: z + Math.cos(turn) * t });
     const [a, b] = [end(-length / 2), end(length / 2)];
-    const pale = ['#c4b9a6', '#b5a994', '#cfc6b5'][Math.floor(random() * 3)];
-    // Not quite straight, thick at the root and swelling where its boughs were, silver on top.
-    const bend = (random() - 0.5) * 0.5;
-    const stem = Array.from({ length: 7 }, (_, k) => {
-      const t = k / 6;
-      const off = bend * Math.sin(t * Math.PI) + 0.06 * Math.sin(k * 2.4 + z);
-      const [px, pz] = [a.x + (b.x - a.x) * t + dz * off, a.z + (b.z - a.z) * t - dx * off];
-      return [px, terrainHeight(px, pz) + 0.1 + 0.12 * Math.sin(t * 2.6) - 0.1 * t, pz];
-    });
-    parts.add(
-      sweep(stem, {
-        radius: [0.44, 0.37, 0.33, 0.33, 0.27, 0.24, 0.1],
-        sides: 7,
-        color: pale,
-        end: '#d9cdb6',
-        worn: 0.17,
-        seed: z,
-        crease: 55,
-      }),
-    );
-    yield 'arch';
-    // The torn plate of its roots, each bent and drawn out thin.
-    for (let k = 0; k < 6; k++) {
-      const angle = (k / 6) * Math.PI * 2 + random() * 0.7;
-      const out = 0.6 + random() * 0.6;
-      const reach = (from, back, lift = 0) => [
-        stem[0][0] - dx * back + dz * Math.cos(angle) * from,
-        stem[0][1] + Math.max(-0.35, Math.sin(angle) * from * 0.9) + lift,
-        stem[0][2] - dz * back - dx * Math.cos(angle) * from,
-      ];
-      parts.add(
-        sweep(
-          [reach(0.12, -0.25), reach(out * 0.55, 0.12), reach(out * 0.9, 0.3, 0.05), reach(out * 1.15, 0.28, 0.14)],
-          {
-            radius: [0.16, 0.1, 0.06, 0.02],
-            sides: 4,
-            color: pale,
-            worn: 0.15,
-            crease: 75,
-          },
-        ),
-      );
-    }
-    // The stubs of its boughs, forked and broken.
-    for (const [t, tall] of [
-      [0.42, 0.95],
-      [0.62, 1.25],
-      [0.8, 0.7],
-    ]) {
-      const from = stem[Math.round(t * 6)];
-      const lean = random() < 0.5 ? 1 : -1;
-      const point = (up, on) => [
-        from[0] + dz * lean * up * 0.7 + dx * on,
-        from[1] + up * tall,
-        from[2] - dx * lean * up * 0.7 + dz * on,
-      ];
-      parts.add(
-        sweep([point(0, 0), point(0.5, 0.12), point(0.85, 0.4), point(1.05, 0.7)], {
-          radius: [0.12, 0.085, 0.055, 0.02],
-          sides: 5,
-          color: pale,
-          worn: 0.15,
-          crease: 65,
-        }),
-      );
-      parts.add(
-        sweep([point(0.5, 0.12), point(0.75, -0.05), point(0.95, -0.3)], {
-          radius: [0.06, 0.04, 0.015],
-          sides: 5,
-          color: pale,
-          worn: 0.15,
-          crease: 75,
-        }),
-      );
-    }
     obstacles.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, radius: 0.5 });
   }
 }
@@ -671,10 +434,10 @@ export function* beachRockSlices(group, obstacles) {
   group.add(rocks.mesh({ material: rockMaterial }));
   yield 'reef';
   const old = new PartsBuilder({ bevel: 0.03 });
-  yield* wreck(old, obstacles, random);
+  wreck(old, obstacles);
   yield 'wreck';
-  yield* boat(old, obstacles);
-  yield* trunks(old, obstacles, random);
+  boat(old, obstacles);
+  trunks(old, obstacles);
   yield 'trunks';
   group.add(old.mesh());
 }

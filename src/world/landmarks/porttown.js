@@ -12,6 +12,7 @@ import { HARBOUR, SEA } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { fileOf } from '../../vehicles/modelled.js';
 import { drawCraft, lightsOf, pointOf } from './craft.js';
+import { copiesSlices } from './copies.js';
 import { createGulls } from '../gulls.js';
 import { ROPE, bollard, rope } from './port.js';
 import { townHouseSlices } from './porthouses.js';
@@ -63,8 +64,9 @@ function boat(kind, color) {
 function* fishMarket(parts, obstacles, random) {
   const free = yield* quayShed(parts, obstacles, MARKET, {
     spans: 2,
-    paint: { walls: '#4f8a6b', roof: '#3f7a5c' },
+    paint: { walls: '#4f8a6b', roof: '#45745c' },
     dock: true,
+    ajar: true,
     pillars: true,
   });
   for (const at of free) goodsOn(parts, at, 'fish', random);
@@ -154,7 +156,7 @@ export function* portTownSlices(group, obstacles) {
   };
   yield* loaded(
     parts,
-    yield* quayShed(parts, obstacles, first, { paint: { walls: '#a5493a', roof: '#6d6a66' }, dock: true }),
+    yield* quayShed(parts, obstacles, first, { paint: { walls: '#a5493a', roof: '#6d6a66' }, dock: true, ajar: true }),
   );
   yield* quayShed(parts, obstacles, hut, { paint: { walls: '#5b7f93', roof: '#56646b' } });
   for (const [k, spot] of [...rest, store].entries()) {
@@ -188,14 +190,14 @@ export function* portTownSlices(group, obstacles) {
     group.add(mesh);
   }
   yield 'boats';
-  const posts = [];
+  const [posts, bollards] = [[], []];
   for (const { berth, mesh, line } of boats.slice(0, HARBOUR.fish.berths.length)) {
     for (const end of [-1, 1]) {
       const post = { x: HARBOUR.fishFront - 1.05, z: berth.z + end * (berth.length / 2 + 2) };
       // The model says where its lines come out: on the side that lies to the quay.
       mesh.updateMatrix();
       const at = line(end).applyMatrix4(mesh.matrix);
-      bollard(parts, obstacles, post.x, post.z);
+      bollard(bollards, obstacles, post.x, post.z);
       posts.push(post);
       // Over the rail along the quay's edge, a little in from it, and down to the boat.
       const over = { x: HARBOUR.fishFront - 0.4, y: SEA.quay + 0.6 };
@@ -209,7 +211,7 @@ export function* portTownSlices(group, obstacles) {
   for (const { berth, mesh } of boats.slice(HARBOUR.fish.berths.length)) {
     mesh.updateMatrix();
     const post = { x: HARBOUR.front - 1.05, z: berth.z + 0.6 };
-    bollard(parts, obstacles, post.x, post.z);
+    bollard(bollards, obstacles, post.x, post.z);
     for (const side of [-1, 1]) {
       const at = new THREE.Vector3(side * 3.3, 2.15, 0.2 - berth.length / 2).applyMatrix4(mesh.matrix);
       const over = { x: HARBOUR.front - 0.4, y: SEA.quay + 0.6, z: post.z + (at.z - post.z) * 0.2 };
@@ -218,6 +220,7 @@ export function* portTownSlices(group, obstacles) {
     }
   }
   yield 'ropes';
+  group.add(yield* copiesSlices('quayline', 'bollard', bollards));
   group.add(yield* parts.meshSlices());
   yield 'ropes';
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });

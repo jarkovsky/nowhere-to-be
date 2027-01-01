@@ -145,6 +145,7 @@ import {
 import { lakelandTakes } from './lakeland.js';
 import { rocktownIsClear, rocktownTakes } from './rocktown.js';
 import { rockTaken } from './rockplan.js';
+import { rockPlants } from './rockplants.js';
 import { foothillsIsClear, foothillsTakes } from './foothills.js';
 import { mountainsIsClear, mountainsTakes } from './mountains.js';
 import { MOUNTAINS as NORTH, inMountains } from './layout.js';
@@ -2717,6 +2718,35 @@ function* buildLakelandScenery(scatter, obstacles) {
   });
 }
 
+/** What grows on the rock town's sandstone and at its feet (see rockplants.js), for scatter.add: a list for each kind, with numbers of their own. */
+function growthOnRocks() {
+  const random = createRandom(8811);
+  const grown = { pine: [], birch: [], bush: [], fern: [] };
+  const tints = {
+    pine: ['pine'],
+    birch: ['yellow', 'birch', 'birch'],
+    bush: ['bush', 'green'],
+    fern: ['fern', 'bracken'],
+  };
+  for (const { kind, x, y, z, scale, rotation } of rockPlants()) {
+    const names = tints[kind];
+    const [h, s, l, dh, ds, dl] = TINTS[names[Math.floor(random() * names.length)]];
+    const [a, b, c] = [random() * 2 - 1, random() * 2 - 1, random() * 2 - 1];
+    placement.position.set(x, y, z);
+    placement.rotation.set(0, rotation, 0);
+    // A pine in a crack of a rock is an old bent one, broad for its height.
+    const broad = kind === 'pine' ? 1.2 : 1;
+    placement.scale.set(scale * broad, scale, scale * broad);
+    placement.updateMatrix();
+    grown[kind].push({
+      matrix: placement.matrix.clone(),
+      color: new THREE.Color().setHSL(h + a * dh, s + b * ds, l + c * dl),
+      ...(kind === 'pine' && { pine: true }),
+    });
+  }
+  return grown;
+}
+
 /**
  * The rock town's own trees and rocks, wherever it has cleared the valley's away (see
  * rocktownTakes): open stands of pine on the plateau, on the heath and up the mountains round it,
@@ -2783,12 +2813,19 @@ function buildRocktownScenery(scatter, obstacles) {
     color: tinted(typeof name === 'function' ? name() : name),
   });
   const outside = trees => trees.filter(tree => !byFence(tree));
-  addConifers(scatter, outside(pines).map(item('pine')), leaves, { pines: 0.7 });
+  const conifers = outside(pines).map(item('pine'));
+  const leafy = outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch')));
+  const onRocks = growthOnRocks();
+  addConifers(scatter, [...conifers, ...onRocks.pine], leaves, { pines: 0.7 });
+  scatter.add({ ...inItsShapes(birchGeometry), material: leaves, items: [...leafy, ...onRocks.birch] });
   scatter.add({
-    ...inItsShapes(birchGeometry),
+    geometry: bushGeometry(),
+    near: UNDERGROWTH_RANGE,
+    shadows: false,
     material: leaves,
-    items: outside(birches).map(item(() => (landRandom() < 0.7 ? 'yellow' : 'birch'))),
+    items: onRocks.bush,
   });
+  scatter.add({ geometry: fernGeometry(), near: FERN_RANGE, shadows: false, material: leaves, items: onRocks.fern });
   for (const tree of [...pines, ...birches]) {
     if (!byFence(tree) && inRocktown(tree.x, tree.z, -5))
       obstacles.push({ x: tree.x, z: tree.z, radius: 0.3 * tree.scale });

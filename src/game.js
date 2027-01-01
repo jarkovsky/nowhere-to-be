@@ -982,6 +982,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
   let showroom = false;
   function setShowroom(on) {
     showroom = on;
+    car.setDriven(!on && pausedFrom === 'driving');
     chase.setMode(on ? 'showroom' : pausedFrom === 'camping' ? 'camp' : 'chase');
     frameShowroom();
     needsRender = true;
@@ -1831,6 +1832,8 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
     car.setLampReach(ferry.lampReach(state));
     car.clearBack(backBusy());
     car.animate(clock, driving ? { speed: state.speed, yawRate: state.yawRate, impact: state.impact } : undefined);
+    // An open car has somebody at the wheel while it is out, and stands empty before the start, at camp and in the garage.
+    car.setDriven(driving);
     updateTent(dt, night);
     const tail = trailerPoints();
     friends.update(dt, {

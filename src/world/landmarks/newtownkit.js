@@ -15,9 +15,6 @@ export const ROOF = '#53585c';
 /** Orange clay tiles, and larch boards, as the new houses have here and there. */
 export const TILES = '#c2643c';
 export const LARCH = '#b98b5c';
-/** The red clay blocks the new walls are laid in, and their mortar. */
-export const BLOCK = '#b8583c';
-export const BLOCK_DARK = '#9e4a33';
 export const CONCRETE = '#b9b6ad';
 export const HEDGE = '#4f6b38';
 export const HI_VIS = '#d6e04a';

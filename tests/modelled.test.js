@@ -21,6 +21,7 @@ import { createFriends } from '../src/vehicles/friends.js';
 import { createVehicle, offRoader, rapidResponse } from '../src/vehicles/traffic.js';
 import { baseColorAt } from '../src/world/build.js';
 import { model } from '../src/world/models.js';
+import { colourOf } from '../src/world/shades.js';
 import { shadowOnly } from '../src/world/shadows.js';
 import { createTowJobs } from '../src/world/towjobs.js';
 import { TOW_JOBS } from '../src/world/towspots.js';
@@ -489,7 +490,10 @@ test('parked as a friend’s it is one shape lit by its own normals, and far off
     const { index } = far;
     const tinted = Array.from({ length: (index ?? color).count }, (_, i) =>
       new THREE.Color().fromBufferAttribute(color, index ? index.getX(i) : i),
-    ).filter(({ r, g, b }) => Math.abs(r - FAR_GLASS.r) + Math.abs(g - FAR_GLASS.g) + Math.abs(b - FAR_GLASS.b) < 1e-4);
+    ).filter(shade =>
+      // A number is kept as a byte (see shades.js).
+      ['r', 'g', 'b'].every(k => Math.abs(colourOf(shade[k]) - FAR_GLASS[k]) < 0.004),
+    );
     // One with its windows painted on already gets no panes on top of them.
     const own = file.far.reduce((sum, node) => sum + node.triangles, 0);
     // What it carries is drawn whole, and a digger is more than a load of logs.

@@ -111,15 +111,21 @@ function platform({ bay, bays, half, across, ground, set, middle, onMap }, obsta
 /**
  * A shed of corrugated iron, a slice at a time: `spans` spans side by side, a gate in the front gable of each, `paint` the
  * colours of its walls and its roof. With `dock` a platform runs along its right side; elsewhere every third bay has a gate to
- * the ground, and a lamp. `pillars` puts a granite pillar at either side of the front. Returns the free places on its platform.
+ * the ground, and a lamp. `pillars` puts a granite pillar at either side of the front, and with `ajar` the gate of the first span
+ * stands a metre open, with the light on inside. Returns the free places on its platform.
  */
-export function* quayShed(parts, obstacles, plot, { spans = 1, turned, paint, dock = false, pillars = false }) {
+export function* quayShed(
+  parts,
+  obstacles,
+  plot,
+  { spans = 1, turned, paint, dock = false, pillars = false, ajar = false },
+) {
   const frame = frameOf(parts, 'quayshed', plot, { spans, turned });
   const { bays, half, across, set, middle, spanAt } = frame;
   const [walls, roof] = [{ paint: paint.walls }, { paint: paint.roof }];
   for (let s = 0; s < spans; s++) {
     for (let k = 0; k < bays; k++) set('roof', spanAt(s), middle(k) + PAST, 0, roof);
-    set('end', spanAt(s), half, 0, walls);
+    set(ajar && s === 0 ? 'ajar' : 'end', spanAt(s), half, 0, walls);
     set('blind', spanAt(s), -half, Math.PI, walls);
     set('lamp', spanAt(s), half + 0.06, 0, { y: 4.35 });
     yield 'halls';

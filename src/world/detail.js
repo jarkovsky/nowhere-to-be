@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { createRandom } from '../core/math.js';
 import { pulled } from './dots.js';
+import './shades.js';
 import { TRAMPLE_PARS, trampleUniforms } from './trample.js';
 
 const SIZE = 128;

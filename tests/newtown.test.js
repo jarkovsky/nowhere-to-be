@@ -415,7 +415,10 @@ test('the town is a few draw calls and its buildings are left for after the star
   // the sidecar and the hay pickup are among those parked at the shop, some 8,000 each.
   const parked = landmarks.places.newtownstation.group.children.filter(object => object.isLOD);
   const per = level =>
-    parked.reduce((sum, lod) => sum + lod.levels[level].object.geometry.attributes.position.count / 3, 0);
+    parked.reduce((sum, { levels }) => {
+      const { geometry, count } = levels[level].object;
+      return sum + (count * (geometry.index ?? geometry.attributes.position).count) / 3;
+    }, 0);
   assert.equal(parked.length, 2);
   assert.ok(per(0) < 95000, `${per(0)} triangles of responders near`);
   assert.ok(per(1) < 6500, `${per(1)} triangles of responders far off`);
@@ -423,12 +426,18 @@ test('the town is a few draw calls and its buildings are left for after the star
   // the diggers and the two mixer lorries.
   // The residents' cars are one more in each part of the town: 48 of them in their far shapes, some
   // 60,000 of the triangles, until the camera is near.
-  assert.ok(calls <= 50, `${calls} meshes`);
+  // The lamps, the benches, the bins, the young trees' guards and the mats of the police's fence are each one shape
+  // kept once and drawn for all of its kind: four more.
+  assert.ok(calls <= 54, `${calls} meshes`);
   assert.ok(machines < 135000, `${machines} triangles of machines on the plots, were they all near`);
   // 268,000 with people of plain boxes. The modelled ones add 49,326, near and far shapes counted
   // together though only one of them is drawn: 48 builders, buyers and gardeners are in the meshes of
   // their place and take 29,500 fewer from 90 m, and the children and whoever walks about are the rest.
-  assert.ok(triangles - per(0) + per(1) < 317326, `${Math.round(triangles - per(0) + per(1))} triangles`);
+  // The building sites modelled on real ones are another 95,000, near and far shapes together: every panel of
+  // their fences, every pallet and every bay of scaffold is counted in both.
+  // The police station, the hospital and what stands about them are some 19,000 more than they were as boxes, the
+  // far shapes of the vehicles parked at the shop among them, and the streets' lamps, benches and bins 3,000.
+  assert.ok(triangles - per(0) + per(1) < 440000, `${Math.round(triangles - per(0) + per(1))} triangles`);
   // A roof over the emergency entrance's bay, for the camera.
   const { canopy } = NEWTOWN.hospital;
   const under = landmarks.roofs.some(roof => {
@@ -464,9 +473,14 @@ test('nothing of another mesh lies flat just over the asphalt and the pavements,
     if (!object.isMesh) return;
     const { index, attributes } = object.geometry;
     const list = object.material.polygonOffset ? laid.asphalt : laid.others;
+    // Of what stands there many times the first will do: they all stand on the same level ground.
+    const place = new THREE.Matrix4();
+    // Those further off than that are another mesh of the same shape, or of a plainer one.
+    if (object.isInstancedMesh)
+      (object.count ? object : object.parent.children.find(o => o.count)).getMatrixAt(0, place);
     for (let i = 0; i < (index ?? attributes.position).count; i += 3) {
       [a, b, c].forEach((corner, k) =>
-        corner.fromBufferAttribute(attributes.position, index ? index.getX(i + k) : i + k),
+        corner.fromBufferAttribute(attributes.position, index ? index.getX(i + k) : i + k).applyMatrix4(place),
       );
       normal.crossVectors(b.clone().sub(a), c.clone().sub(a));
       const twice = normal.length();

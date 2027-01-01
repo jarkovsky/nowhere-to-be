@@ -2,8 +2,8 @@
 // the sea itself, out past the edge of the world to the haze; the quays' concrete walls with a
 // timber rail at bumper height along every edge; the dry dock's stepped sides, the parapet along
 // its ramp and its gates; the slipway with its rails; the breakwater's rock and the low walls along
-// its road; the rails the cranes run on; the container stacks; the ferry quay; the petrol station's
-// pump; and what lies flat on the quays (see quayground.js). The ships, the cranes, most of what
+// its road; the rails the cranes run on; the ferry quay; the petrol station's
+// pump; and what lies flat on the quays (see quayground.js). The ships, the cranes, the containers, most of what
 // stands about on the quays (see quaystores.js), the buildings and the ferry that sails to the island are not built here.
 import * as THREE from 'three';
 import { createRandom, lerp } from '../../core/math.js';
@@ -14,7 +14,6 @@ import { PartsBuilder, flatMaterial } from '../build.js';
 import { WATER_MIRROR, reflectSky } from '../reflection.js';
 import { harbourRoadSlices } from '../scenery.js';
 import { standPump } from '../pumps.js';
-import { BOX, CONTAINERS, containerBlockSlices, hideInner } from './containers.js';
 import { framer } from './frame.js';
 import { ferryQuay } from './fjord.js';
 import { quayGroundSlices } from './quayground.js';
@@ -26,8 +25,6 @@ const COPING = '#bdb9ae';
 const STEEL = '#5b6266';
 const RUST = '#7a5a46';
 const ROCK = ['#5f6061', '#6b6b68', '#56585a', '#74716b'];
-/** Further from the camera than this, in metres, a block of containers is drawn with plain walls. */
-const BLOCK_FAR = 75;
 
 /** How far in from a quay's edge the line that holds a car runs, with whatever stands along it. */
 const KERB_IN = 0.4;
@@ -391,47 +388,6 @@ function* breakwater(parts, obstacles) {
   }
 }
 
-/**
- * The container stacks: rows of boxes four long and ten across in each block, stacked one to four
- * high, each block solid.
- */
-function* containers(group, obstacles) {
-  const random = createRandom(9047);
-  const [{ width, height }, length] = [BOX, 11.6];
-  for (const stack of HARBOUR.containers.stacks) {
-    const across = Math.round((stack.halfX * 2) / (width + 0.06));
-    const along = Math.round((stack.halfZ * 2) / (length + 0.4));
-    const boxes = [];
-    for (let i = 0; i < across; i++) {
-      for (let j = 0; j < along; j++) {
-        const tiers = 1 + Math.floor(random() * 4);
-        const x = stack.x - stack.halfX + (i + 0.5) * (width + 0.06);
-        const z = stack.z - stack.halfZ + (j + 0.5) * (length + 0.4);
-        for (let t = 0; t < tiers; t++) {
-          const color = CONTAINERS[Math.floor(random() * CONTAINERS.length)];
-          boxes.push({
-            x,
-            y: SEA.quay + height * (t + 0.5),
-            z,
-            length,
-            color,
-            doors: (i + j) % 3 ? 1 : -1,
-            key: [i, j, t],
-          });
-        }
-      }
-    }
-    group.add(
-      yield* containerBlockSlices(
-        hideInner(boxes, box => box.key),
-        BLOCK_FAR,
-      ),
-    );
-    yield 'containers';
-    obstacles.push({ x: stack.x, z: stack.z, halfX: stack.halfX, halfZ: stack.halfZ, rotation: 0, radius: 0.1 });
-  }
-}
-
 /** The petrol station's pump on its island, as the other stations have, beside the bay the car stops in. */
 function pump(parts, obstacles) {
   const entry = PUMPS.find(({ id }) => id === 'harbour garage');
@@ -464,8 +420,6 @@ export function* harbourSlices(group, obstacles) {
   yield 'rails';
   yield* breakwater(parts, obstacles);
   yield 'breakwater';
-  yield* containers(group, obstacles);
-  yield 'containers';
   pump(parts, obstacles);
   ferryQuay(parts, obstacles, HARBOUR_QUAY);
   standMasts(parts, obstacles);

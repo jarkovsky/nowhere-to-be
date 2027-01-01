@@ -33,8 +33,9 @@ test('the port, the shipyard and the town are landmarks of their own, each a han
     return shown.reduce((sum, child) => sum + drawn(child), node.isMesh ? 1 : 0);
   };
   // The town has two quarters of houses, whose windows light, and the shapes that cast their shadows.
-  // And the forklift on its quay, which is drawn by itself.
-  for (const [name, most] of Object.entries({ port: 22, shipyard: 14, porttown: 19 })) {
+  // And the forklift on its quay, which is drawn by itself. What stands in numbers has a mesh for the whole shape and one for the
+  // far one, and the containers' walls have nine between them, which are empty unless the camera is among the stacks.
+  for (const [name, most] of Object.entries({ port: 32, shipyard: 14, porttown: 20 })) {
     const meshes = drawn(landmarks.places[name].group);
     assert.ok(meshes > 0 && meshes <= most, `${name}: ${meshes} meshes`);
   }
@@ -80,15 +81,13 @@ test('the lanes between the cranes’ feet, the waiting containers and the stack
 test('a crane’s container is only ever over the ship, high up, or on the container waiting under it, never in a car’s way', () => {
   const group = new THREE.Group();
   const port = buildPort(group, []);
-  const meshes = [];
-  group.traverse(m => m.isMesh && meshes.push(m));
-  // The carried containers are the last mesh of each working crane's four moving ones.
   const working = CRANES.filter(c => c.working).length;
-  const movers = meshes.slice(-working * 4);
+  const [spreaders, boxes] = ['spreader', 'carried'].map(name => group.children.filter(child => child.name === name));
+  assert.ok(spreaders.length === working && boxes.length === working);
   for (let t = 0; t < 140; t += 0.25) {
     port.update(0.25, 0);
     for (let k = 0; k < working; k++) {
-      const [, , spreader, carried] = movers.slice(k * 4, k * 4 + 4);
+      const [spreader, carried] = [spreaders[k], boxes[k]];
       for (const mesh of [spreader, carried]) {
         const { x, y } = mesh.position;
         const bottom = mesh === carried ? y - BOX.height : y;

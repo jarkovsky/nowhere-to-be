@@ -5,6 +5,7 @@
 #   body               the dark fittings: the tracks, the arms, the platform, the screed, on the ground
 #   painted            the hopper and the engine's covers, which take the paint
 #   glass              the windscreen
+#   driver             who works it, in hard hat and overalls: left out of one that stands parked
 #   track.left, track.right   the tracks, which draw one shape
 #   load               the tarmac in the hopper, heaped as when it is full: sinks as it is laid
 #   far, far.*         the simple shape: far.<name> stands for the node <name>
@@ -19,6 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Matrix
 
 from kit.yard.shapes import bent, rod
+from kit.people.builds import WOMAN
+from kit.people.seated import seat_in
 from kit.works.base import add_copy, add_mesh, bake_shade, darken_low, export, start
 from kit.works.plant import CHROME, DARK, GLASS, LENS, RED, STEEL, WORN, beacon, nub, track
 from kit.works.solids import ABOVE, FRONT, SIDE, Shape, arc, rounded
@@ -250,6 +253,10 @@ standing = [body, painted, panes, load] + lamps
 bake_shade(standing, standing + belts)
 bake_shade([belt], standing + belts)
 darken_low(painted, 0.6, 1.2, 0.07)
+# Who works it is shaded by the machine and leaves no shade on it.
+someone = Shape()
+seat_in(someone, (-0.5, -1.35, 1.925), hands=((-0.8, -0.98, 2.03), (-0.155, -1.0, 2.13)), feet=((-0.62, -0.86, 1.645), (-0.4, -0.86, 1.645)), lean=-24, build=WOMAN, top='#c8642a', bottom='#c8642a', skin='#e0ad84', gloves='#3b3f3c', hat='hardhat', hat_colour='#f1ece0', hairstyle='short', hair='#7b5634')
+bake_shade([add_mesh('driver', someone, parent=body)], standing)
 
 # The far shape.
 paint, trim, tar = (Shape(simple=True) for _ in range(3))

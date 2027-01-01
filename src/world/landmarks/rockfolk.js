@@ -6,15 +6,18 @@ import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { smoothstep } from '../../core/math.js';
 import { ROCKTOWN } from '../layout.js';
-import { LANES, ROCK_PIECES, STREET, TOWER_HEIGHT, TOWER_RADIUS } from '../rockplan.js';
+import { LANES, ROCK_PIECES, STREET, TOWER_HEIGHT, TOWER_RADIUS, ropeBridgeTowers } from '../rockplan.js';
 import { PartsBuilder } from '../build.js';
 import { POSES, otherWay } from '../people.js';
 import { handsOfPerson, inPlace, person } from './footfolk.js';
 import { terrainHeight } from '../terrain.js';
+import { building } from './homes.js';
+import { faceOf } from './rocktowers.js';
+import { setDown, standing, stretched } from './setdown.js';
 
 const LOOP = ROCKTOWN.paths.loop;
-const TIMBER = '#8a6540';
-const PLANK = '#a8875f';
+/** How long the rope bridge is made. */
+const BRIDGE = 16.13;
 const ROPE = '#d6c397';
 
 const towerTop = piece => terrainHeight(piece.x, piece.z) + TOWER_HEIGHT[piece.shape] * piece.sy;
@@ -57,17 +60,20 @@ export function* rockFolkSlices(group) {
     const { piece, foot } = chosen;
     const ground = terrainHeight(piece.x, piece.z);
     const height = chosen.top - ground;
-    const wall = towerRadius(piece) + 0.1;
+    const face = faceOf(piece, foot.dx, foot.dz);
     const yaw = Math.atan2(-foot.dx, -foot.dz);
-    const wallAt = (y, push = 0) =>
-      new THREE.Vector3(piece.x + foot.dx * (wall + push), y, piece.z + foot.dz * (wall + push));
+    const wallAt = (y, out) => new THREE.Vector3(piece.x + foot.dx * out, y, piece.z + foot.dz * out);
+    /** How far out a climber hangs with their feet at `y`: clear of whatever stands out furthest before their body. */
+    const hang = y => Math.max(...[0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1].map(up => face(y + up))) + 0.24;
     const climber = (call, fraction, rise, phase) => {
       const mesh = person({ ...ROPED, ...call }).mesh();
-      const base = wallAt(ground + height * fraction, 0.3);
-      mesh.position.copy(base);
+      const y = ground + height * fraction;
+      // The way up follows the face, a step in the rock at a time.
+      const way = [0, 0.25, 0.5, 0.75, 1].map(t => wallAt(y + rise * t, hang(y + rise * t)));
+      mesh.position.copy(way[0]);
       mesh.rotation.y = yaw;
       group.add(mesh);
-      climbers.push({ mesh, base: base.y, rise, phase });
+      climbers.push({ mesh, way, phase });
     };
     yield 'rockfolk';
     climber({ jacket: '#d2492f', hat: '#f0c030', trousers: '#4a4f45', pose: POSES.climb }, 0.84, 1, 0);
@@ -91,74 +97,64 @@ export function* rockFolkSlices(group) {
     holder.position.set(stood.x, stood.y, stood.z);
     holder.rotation.y = stood.ry;
     group.add(holder);
-    // The rope: from a bolt near the top down the face to the hands of the one at the foot.
+    // The rope: from a bolt near the top down to the hands of the one at the foot, over whatever stands out of the face on its way.
     const rope = new PartsBuilder();
     const hand = handsOfPerson({ ...holding, pose: POSES.belay }).l;
     const held = hand.y
       ? inPlace(hand, stood)
       : { x: foot.x - foot.dx * 0.15, y: stood.y + 1.25, z: foot.z - foot.dz * 0.15 };
-    const [from, to] = [wallAt(ground + height * 0.9, 0.45), new THREE.Vector3(held.x, held.y, held.z)];
-    rope.beam(from, to, 0.05, ROPE);
+    const hands = { out: (held.x - piece.x) * foot.dx + (held.z - piece.z) * foot.dz, y: held.y };
+    const over = [];
+    for (let y = chosen.top - height * 0.06; y > hands.y; y -= 0.4) over.push({ out: face(y) + 0.06, y });
+    const line = [over[0]];
+    for (const p of [...over.slice(1), hands]) {
+      // A point the rope passes clear of, from the one before it to this one, is none that holds it out.
+      while (line.length > 1) {
+        const [a, b] = line.slice(-2);
+        if (b.out - a.out > ((p.out - a.out) * (a.y - b.y)) / (a.y - p.y)) break;
+        line.pop();
+      }
+      line.push(p);
+    }
+    for (let k = 1; k < line.length; k++) {
+      const to = line[k] === hands ? new THREE.Vector3(held.x, held.y, held.z) : wallAt(line[k].y, line[k].out);
+      rope.beam(wallAt(line[k - 1].y, line[k - 1].out), to, 0.05, ROPE);
+    }
     group.add(rope.mesh());
   }
 
   // The rope bridge: between the tops of two towers, one either side of the street, near its middle.
-  let best = null;
-  for (const a of towers) {
-    for (const b of towers) {
-      if (a === b || nearStreet(a).side < 0 || nearStreet(b).side > 0) continue;
-      const apart = Math.hypot(a.x - b.x, a.z - b.z);
-      const along = Math.abs(nearStreet(a).s - nearStreet(b).s);
-      const [ta, tb] = [towerTop(a), towerTop(b)];
-      if (apart < 15 || apart > 24 || along > 5 || Math.min(ta, tb) < terrainHeight(a.x, a.z) + 15) continue;
-      const score = Math.min(ta, tb) - Math.abs(ta - tb) * 2 - apart * 0.3;
-      if (!best || score > best.score) best = { a, b, score };
-    }
-    yield 'rockfolk';
-  }
-  if (best) {
-    const { a, b } = best;
+  const [a, b] = ropeBridgeTowers();
+  yield 'rockfolk';
+  if (a) {
     const y = Math.min(towerTop(a), towerTop(b)) - 2.3;
     const yaw = Math.atan2(b.x - a.x, b.z - a.z);
     const [ux, uz] = [Math.sin(yaw), Math.cos(yaw)];
-    const start = { x: a.x + ux * (towerRadius(a) * 0.82), z: a.z + uz * (towerRadius(a) * 0.82) };
-    const end = { x: b.x - ux * (towerRadius(b) * 0.82), z: b.z - uz * (towerRadius(b) * 0.82) };
+    /** How far out of a tower's axis an end of the bridge is: a little way into the rock there. */
+    const ending = (piece, way) => {
+      const face = faceOf(piece, ux * way, uz * way);
+      return Math.min(...[-0.5, 0, 0.5, 1].map(up => face(y + up))) - 0.08;
+    };
+    const [from, to] = [ending(a, 1), ending(b, -1)];
+    const start = { x: a.x + ux * from, z: a.z + uz * from };
+    const end = { x: b.x - ux * to, z: b.z - uz * to };
     const length = Math.hypot(end.x - start.x, end.z - start.z);
-    const sag = 0.9;
-    const pointAt = (t, lift = 0) => ({
-      x: start.x + (end.x - start.x) * t,
-      y: y - sag * 4 * t * (1 - t) + lift,
-      z: start.z + (end.z - start.z) * t,
-    });
-    const timber = new PartsBuilder({ bevel: 0.03 });
-    const planks = Math.round(length / 0.62);
-    for (let k = 0; k < planks; k++) {
-      const p = pointAt((k + 0.5) / planks);
-      timber.box(1.15, 0.07, 0.44, k % 3 ? PLANK : '#97764f', { ...p, ry: yaw });
-    }
-    const side = { x: Math.cos(yaw), z: -Math.sin(yaw) };
-    for (const across of [-0.62, 0.62]) {
-      const line = (t, lift) => {
-        const p = pointAt(t, lift);
-        return { x: p.x + side.x * across, y: p.y, z: p.z + side.z * across };
-      };
-      for (const lift of [-0.05, 1.0]) {
-        for (let k = 0; k < 14; k++) timber.beam(line(k / 14, lift), line((k + 1) / 14, lift), 0.045, ROPE);
-      }
-      for (const t of [0, 0.25, 0.5, 0.75, 1]) timber.beam(line(t, 0), line(t, 1), 0.04, ROPE);
-      yield 'rockfolk';
-    }
-    for (const at of [start, end]) timber.box(1.9, 0.4, 0.56, TIMBER, { x: at.x, y: y + 0.02, z: at.z, ry: yaw });
-    group.add(timber.mesh());
+    // Made in Blender for two towers this far apart (models/ropebridge.py), and stretched a hair to fit.
+    const middle = { x: (start.x + end.x) / 2, y: y + 0.035, z: (start.z + end.z) / 2, ry: yaw };
+    const bridge = new PartsBuilder();
+    setDown(bridge, building('ropebridge'), standing(middle).multiply(stretched(1, 1, length / BRIDGE)));
+    group.add(bridge.mesh());
   }
 
   return {
     update(time) {
-      for (const { mesh, base, rise, phase } of climbers) {
+      for (const { mesh, way, phase } of climbers) {
         // Gains a metre over eight seconds, rests, is lowered a little at a time, rests again.
         const t = ((time + phase) % 28) / 28;
         const lift = smoothstep(t, 0, 0.3) - smoothstep(t, 0.5, 0.95);
-        mesh.position.y = base + rise * lift;
+        const at = lift * (way.length - 1);
+        const k = Math.min(Math.floor(at), way.length - 2);
+        mesh.position.lerpVectors(way[k], way[k + 1], at - k);
       }
     },
   };

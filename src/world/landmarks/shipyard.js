@@ -5,39 +5,39 @@
 // stern plated and its bow still bare ribs, with scaffolding along its sides; a portal crane
 // striding the slipway at its seaward end, whose trolley slowly carries a block of hull from the
 // quay beside the slipway up and over to the ship and back; and the yard's workshops with their
-// big doors.
+// big doors. The ships, the crane and what they stand among are models made in Blender.
 import * as THREE from 'three';
 import { smoothstep } from '../../core/math.js';
 import { runToEnd } from '../../core/slices.js';
 import { HARBOUR, SEA } from '../layout.js';
 import { PartsBuilder } from '../build.js';
 import { roofOverBox } from '../roofs.js';
-import { CRANE, inFrame } from './port.js';
-import { shadowOnly } from './harbourkit.js';
+import { fileOf } from '../../vehicles/modelled.js';
+import { copiesSlices } from './copies.js';
+import { drawCraft, lightsOf } from './craft.js';
+import { piece } from './portgardens.js';
 import { yardHall } from './quayhalls.js';
 import { layYardGoods } from './quaystores.js';
-import { buildingShipShapes, cribShape, dockedShipShapes, linesOf, stagingShape } from './yardships.js';
+import { raise } from './raised.js';
 
-const STEEL = '#5b6266';
-const TIMBER = '#8a6a48';
-const CONCRETE = '#a9a69c';
-const PRIMER = '#9a6a52';
+/** Further from the camera than this, in metres, a ship and the crane are drawn plainer. */
+const SHIP_FAR = 220;
+const CRANE_FAR = 220;
+
+/** A matrix that puts a thing with its front along +Z at (x, y, z), turned by `ry`. */
+const at = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
 
 /**
  * The ship in the dry dock: its middle, the height of its keel, and its size. It lies along the
- * dock with its bow to the dock's head and its stern to the gates; its frame is turned so its own
- * +z (its bow) points west, and its own +x south.
+ * dock with its bow, to the west, at the dock's head and its stern to the gates.
  */
 export const DOCKED = (() => {
   const { dock } = HARBOUR;
   return {
     x: 1184,
     z: (dock.floorZ0 + dock.floorZ1) / 2,
-    rotation: -Math.PI / 2,
     keel: dock.floor + 7.5,
-    length: 121,
     beam: 22.2,
-    depth: 11,
   };
 })();
 
@@ -46,39 +46,51 @@ export const DOCK_BLOCKS = [1140, 1154, 1168, 1196, 1208, 1220].flatMap(x =>
   [-5, 5].map(side => ({ x, z: DOCKED.z + side, half: 1 })),
 );
 
-const DOCKED_LINES = linesOf(DOCKED);
+/** How far the flat of its bottom is from its side, and how high up the round of the bilge between them goes: as models/kit/port/hulls.py draws it. */
+const BILGE = { wide: 2.6, high: 3.2 };
 
 /** How high the underside of the docked ship's hull is `across` metres out from its middle line. */
 export const hullBottom = across => {
-  const out = Math.abs(across);
-  // Up the turn of the bilge, a step at a time.
-  let y = 0;
-  while (y < 3.2 && DOCKED_LINES.half(y, 0) < out) y += 0.05;
-  return DOCKED.keel + y;
+  const flat = DOCKED.beam / 2 - BILGE.wide;
+  const t = Math.min(1, Math.max(0, (Math.abs(across) - flat) / BILGE.wide));
+  return DOCKED.keel + BILGE.high * (1 - Math.sqrt(1 - t * t));
 };
 
+/** One of the two ships, a model whose keel is at the height `keel` at (x, z), its bow to the west. */
+function shipAt(group, lit, name, { x, z, keel }) {
+  const found = fileOf(name);
+  const ship = drawCraft(found, { glazed: false, far: SHIP_FAR });
+  ship.position.set(x, keel, z);
+  ship.rotation.y = Math.PI / 2;
+  group.add(ship);
+  lightsOf(found, ship, lit);
+}
+
+/** How long a shore of the model is. */
+const SHORE = 8.3;
+
 /** The ship in the dry dock, its blocks, the shores from the steps to its side, and the roof under it for the camera. */
-function* dockedShip(parts, solid, obstacles) {
+function* dockedShip(group, parts, lit, obstacles) {
   const { dock } = HARBOUR;
-  const { x, z, rotation, keel } = DOCKED;
-  const [frame, small] = [solid, parts].map(into => inFrame(into, x, keel, z, rotation));
-  for (const [shape, casting] of dockedShipShapes(DOCKED)) {
-    (casting ? frame : small).add(shape, null);
-    yield 'docked';
-  }
-  // The blocks: a timber cap on a steel post on a concrete foot, each up to the hull's flat bottom.
-  for (const block of DOCK_BLOCKS) {
-    const height = keel - dock.floor;
-    solid.box(2.2, 0.6, 2.2, CONCRETE, { x: block.x, y: dock.floor + 0.3, z: block.z });
-    solid.box(1.4, height - 1.4, 1.4, STEEL, { x: block.x, y: dock.floor + 0.6 + (height - 1.4) / 2, z: block.z });
-    yield 'docked';
-    solid.box(2, 0.8, 2, TIMBER, { x: block.x, y: keel - 0.4, z: block.z });
-    obstacles.push({ x: block.x, z: block.z, halfX: block.half, halfZ: block.half, rotation: 0, radius: 0.1 });
-  }
-  // Timber shores from the steps on the north side to the hull, high over the floor.
-  for (const sx of [1158, 1174, 1190, 1206]) {
-    solid.beam({ x: sx, y: dock.top - 4.4, z: dock.z0 + 4.2 }, { x: sx, y: keel + 5, z: z - 11 }, 0.5, TIMBER);
-  }
+  const { x, z, keel } = DOCKED;
+  shipAt(group, lit, 'dockship', DOCKED);
+  yield 'docked';
+  group.add(
+    yield* copiesSlices(
+      'yardwork',
+      'block',
+      DOCK_BLOCKS.map(block => at(block.x, dock.floor, block.z)),
+    ),
+  );
+  for (const { x, z, half } of DOCK_BLOCKS)
+    obstacles.push({ x, z, halfX: half, halfZ: half, rotation: 0, radius: 0.1 });
+  // Timber shores from the steps on the north side to the hull, high over the floor, clear of the painters' stage.
+  const foot = { y: dock.top - 4.4, z: dock.z0 + 4.2 };
+  const [rise, run] = [keel + 5 - foot.y, z - 11 - foot.z];
+  const shore = new THREE.Matrix4().makeRotationX(-Math.atan2(rise, run));
+  shore.multiply(new THREE.Matrix4().makeScale(1, 1, Math.hypot(rise, run) / SHORE));
+  for (const sx of [1158, 1174, 1200, 1212]) piece(parts, 'yardwork', 'shore', at(sx, foot.y, foot.z).multiply(shore));
+  yield 'docked';
   // The roof the camera keeps under: the hull's underside over the dock's floor.
   return roofOverBox({
     x,
@@ -96,94 +108,103 @@ export const BUILDING = (() => {
   return {
     x: 1190,
     z: (slipway.z0 + slipway.z1) / 2,
-    rotation: -Math.PI / 2,
     keel: slipway.top + 1,
     length: 110,
     beam: 19,
   };
 })();
 
-/** The ship being built on the slipway: plated aft, frames forward, on blocks, with staging along both sides. */
-function* buildingShip(parts, obstacles) {
-  const { slipway } = HARBOUR;
-  const { x, z, rotation, keel, length, beam } = BUILDING;
-  const frame = inFrame(parts, x, keel, z, rotation);
-  for (const shape of buildingShipShapes(BUILDING)) {
-    frame.add(shape, null);
-    yield 'building';
-  }
-  // How far down the slipway is under it, from its keel.
-  const ground = lz => slipway.height(frame.world(0, 0, lz).x) - keel;
+/** The staging beside it: how far from the ship's middle line its floors are, where it ends towards the bow and how long a bay and the stairs at that end are. */
+const STAGING = { out: 10.15, end: 28, bay: 8, stairs: 4, bays: 9, floor: 9.58 };
+
+/** The ship being built on the slipway: plated aft, frames forward, on piles of timber, with staging along both sides. */
+function* buildingShip(group, parts, lit, obstacles) {
+  const { x, z, keel, length } = BUILDING;
+  shipAt(group, lit, 'slipship', BUILDING);
+  yield 'building';
+  // So far towards the bow and to the south of its middle, each from the slipway up to its bottom.
   const under = [];
-  for (let lz = -40; lz <= 44; lz += 7) under.push([0, lz]);
-  for (const side of [-5.6, 5.6]) for (const lz of [-26, -12, 2, 16, 30]) under.push([side, lz]);
-  frame.add(cribShape(under, ground), null);
+  for (let k = -40; k <= 44; k += 7) under.push([k, 0]);
+  for (const side of [-5.6, 5.6]) for (const k of [-26, -12, 2, 16, 30]) under.push([k, side]);
+  group.add(
+    yield* copiesSlices(
+      'yardwork',
+      'crib',
+      under.map(([k, side]) => at(x - k, keel, z + side)),
+    ),
+  );
   yield 'cribs';
-  const outside = beam / 2 + 1.2;
-  frame.add(yield* stagingShape(outside, -52, 28, ground), null);
+  const { out, end, bay, stairs, bays, floor } = STAGING;
+  const places = [];
+  for (const side of [-1, 1]) {
+    const turn = side > 0 ? 0 : Math.PI;
+    piece(parts, 'yardwork', 'stairs', at(x - end + stairs / 2, keel, z + side * out, turn));
+    for (let k = 0; k < bays; k++) {
+      const middle = x - end + stairs + bay * (k + 0.5);
+      places.push(at(middle, keel, z + side * out, turn));
+      if (k % 2 === 0) piece(parts, 'yardwork', 'lamp', at(middle, keel + floor, z + side * (out + 0.55), turn));
+    }
+  }
+  group.add(yield* copiesSlices('yardwork', 'bay', places));
   yield 'staging';
   // The whole of it is solid, scaffolding and all.
-  obstacles.push({ x, z, halfX: length / 2 + 0.5, halfZ: outside + 0.4, rotation: 0, radius: 0.1 });
+  obstacles.push({ x, z, halfX: length / 2 + 0.5, halfZ: out + 0.95, rotation: 0, radius: 0.1 });
 }
 
 /** The portal crane over the slipway: where its middle stands along the slipway, and the height of its girder. */
 export const PORTAL = (() => {
   const { slipway, front } = HARBOUR;
   const [north, south] = slipway.rails.map(rail => rail.from.z);
-  return { x: 1236, north, south, girder: SEA.quay + 56, legs: [1228, 1244], plinth: { x0: 1225, x1: front - 0.65 } };
+  return { x: 1236, north, south, girder: SEA.quay + 56, plinth: { x0: 1225, x1: front - 0.65 } };
 })();
 
-/** The portal crane's frame: its legs on plinths either side of the slipway, the girder across, its cab. */
-function portalFrame(parts, lit, obstacles) {
+/** The portal crane: its legs on plinths either side of the slipway, which are solid, and the girder across. */
+function portalCrane(group, lit, obstacles) {
   const { slipway, dock } = HARBOUR;
-  const { north, south, girder, legs, plinth } = PORTAL;
-  const base = SEA.quay;
-  // The plinths the legs stand on: from the kerb along the slipway out to the kerb along the dock
-  // on the south side, and to the edge of the yard on the north, so no slot is left either side.
-  const plinths = [
-    { z0: -416.5, z1: slipway.z0 - 0.75 },
-    { z0: slipway.z1 + 0.75, z1: dock.z0 - 0.75 },
-  ];
-  for (const { z0, z1 } of plinths) {
-    const [mx, mz] = [(plinth.x0 + plinth.x1) / 2, (z0 + z1) / 2];
-    parts.box(plinth.x1 - plinth.x0, 1.2, z1 - z0, CONCRETE, { x: mx, y: base + 0.6, z: mz });
+  const { north, south, plinth } = PORTAL;
+  // The plinths go from the kerb along the slipway out to the kerb along the dock on the south side, and to the edge of
+  // the yard on the north, so no slot is left either side.
+  for (const [z0, z1] of [
+    [-416.5, slipway.z0 - 0.75],
+    [slipway.z1 + 0.75, dock.z0 - 0.75],
+  ]) {
     obstacles.push({
-      x: mx,
-      z: mz,
+      x: (plinth.x0 + plinth.x1) / 2,
+      z: (z0 + z1) / 2,
       halfX: (plinth.x1 - plinth.x0) / 2,
       halfZ: (z1 - z0) / 2,
       rotation: 0,
       radius: 0.05,
     });
   }
-  const foot = base + 1.2;
-  for (const rz of [north, south]) {
-    // The bogies on the rail, the sill along it, and two legs leaning in to the girder.
-    parts.box(legs[1] - legs[0] + 6, 1.6, 2.2, '#4a4f52', { x: PORTAL.x, y: foot + 0.8, z: rz });
-    parts.box(legs[1] - legs[0] + 4, 2.4, 2.6, CRANE, { x: PORTAL.x, y: foot + 2.8, z: rz });
-    for (const lx of legs) {
-      parts.beam(
-        { x: lx, y: foot + 3.5, z: rz },
-        { x: PORTAL.x + (lx - PORTAL.x) * 0.75, y: girder, z: rz },
-        2.2,
-        CRANE,
-      );
-    }
-  }
-  // The girder across, with a walkway and rails along its top, and the hoist house at one end.
-  const span = south - north + 16;
-  parts.box(6, 7, span, CRANE, { x: PORTAL.x, y: girder + 3.5, z: (north + south) / 2 });
-  parts.box(6.6, 0.3, span + 0.6, '#9e3b2f', { x: PORTAL.x, y: girder + 7.15, z: (north + south) / 2 });
-  parts.box(7, 5, 8, '#d8d3c6', { x: PORTAL.x, y: girder + 9.6, z: south + 1 });
-  parts.box(3, 2.8, 3, '#d8d3c6', { x: PORTAL.x + 3.4, y: girder - 1.4, z: north + 6 });
-  lit.box(3.04, 1, 2.6, '#3c4a52', { x: PORTAL.x + 3.4, y: girder - 1.1, z: north + 6 });
-  for (const lz of [north + 2, (north + south) / 2, south - 2]) {
-    lit.box(1.2, 0.3, 1.2, '#fff3d0', { x: PORTAL.x, y: girder - 0.2, z: lz });
-  }
+  const found = fileOf('portalcrane');
+  const still = { leave: ({ name }) => /^(trolley|block|glow\.cab)$/.test(name) };
+  const crane = drawCraft(found, { ...still, far: CRANE_FAR });
+  crane.position.set(PORTAL.x, SEA.quay, (north + south) / 2);
+  group.add(crane);
+  lightsOf(found, crane, lit, still);
 }
 
-/** The block the portal crane carries: where it rests on the north plinth and where it is set down on the ship. */
-const BLOCK = { width: 7, height: 5, depth: 6 };
+/** What moves of it: the trolley with its cab, on the girder; the ropes, `ROPES` to both sides of its middle and along it; and the block. */
+const ROPES = [3.95, 0.75];
+function portalMovers(group) {
+  const found = fileOf('portalcrane');
+  const [trolley, block] = [['trolley', 'glow.cab'], ['block']].map(only => {
+    const parts = new PartsBuilder();
+    raise(found, { parts }, { x: 0, y: 0, z: 0, ry: Math.PI }, { only });
+    return parts.mesh();
+  });
+  const ropes = new PartsBuilder();
+  for (const dx of [-ROPES[0], ROPES[0]])
+    for (const dz of [-ROPES[1], ROPES[1]]) ropes.box(0.1, 1, 0.1, '#2e3133', { x: dx, y: -0.5, z: dz });
+  const rope = ropes.mesh({ castShadow: false });
+  for (const mesh of [trolley, rope, block]) group.add(mesh);
+  return { trolley, rope, block, rail: SEA.quay + found.node('trolley').modelPosition.y };
+}
+
+/** How high the sheaves of the trolley are over the rail it runs on, and how high the block it carries is, which hangs a metre under the ropes' end. */
+const SHEAVES = 1.9;
+const BLOCK = 5;
 
 /** The portal crane's round: [seconds, where the trolley is from 0 (over the plinth) to 1 (over the ship), how far down from 0 (high) to 1 (set down)]. */
 const PORTAL_ROUND = [
@@ -218,29 +239,17 @@ export const buildShipyard = (group, obstacles) => runToEnd(shipyardSlices(group
  * It yields between its parts, so the game can build it a slice at a time (see core/slices.js).
  */
 export function* shipyardSlices(group, obstacles) {
-  const parts = new PartsBuilder({ bevel: 0.05 });
-  // What the shadows are cast by: all but the halls' and the ships' small work, and no edge of it bevelled.
-  const casts = new PartsBuilder();
-  const solid = Object.fromEntries(
-    ['box', 'beam', 'add'].map(what => [
-      what,
-      (...how) => {
-        parts[what](...how);
-        casts[what](...how);
-      },
-    ]),
-  );
+  const parts = new PartsBuilder();
   const lit = new PartsBuilder();
-  const roof = yield* dockedShip(parts, solid, obstacles);
+  const roof = yield* dockedShip(group, parts, lit, obstacles);
   yield 'docked';
-  yield* buildingShip(solid, obstacles);
+  yield* buildingShip(group, parts, lit, obstacles);
   yield 'building';
-  portalFrame(solid, lit, obstacles);
+  portalCrane(group, lit, obstacles);
   yield 'portal';
   // The workshops: the plate shop of two spans, and the fitting shop and the stores, each with its gates to the yard.
-  const shops = new PartsBuilder();
   for (const [k, spot] of HARBOUR.workshops.entries())
-    yield* yardHall(shops, obstacles, spot, {
+    yield* yardHall(parts, obstacles, spot, {
       spans: k ? 1 : 2,
       turned: k === 2,
       doors: ['#b7852f', '#4c6a7c', '#3f6688'][k],
@@ -250,34 +259,17 @@ export function* shipyardSlices(group, obstacles) {
         [2, 4],
       ][k],
     });
-  layYardGoods(shops, obstacles);
-  group.add(yield* shops.meshSlices());
+  layYardGoods(parts, obstacles);
+  group.add(yield* parts.meshSlices());
   yield 'workshops';
-  group.add(yield* parts.meshSlices({ castShadow: false }));
-  yield 'meshes';
-  group.add(shadowOnly(yield* casts.geometrySlices()));
-  yield 'meshes';
   const lamps = new THREE.MeshLambertMaterial({ color: '#4a5660', emissive: '#ffd890', emissiveIntensity: 0 });
   group.add(lit.mesh({ material: lamps, castShadow: false }));
   yield 'meshes';
 
-  // The portal crane's trolley, its ropes and the block it carries.
-  const trolley = new PartsBuilder({ bevel: 0.05 })
-    .box(7, 2.6, 6, '#d8d3c6')
-    .box(7.4, 0.4, 6.4, '#4a4f52', { y: 1.4 })
-    .mesh();
-  const ropes = new PartsBuilder();
-  for (const dx of [-2, 2]) for (const dz of [-1.6, 1.6]) ropes.box(0.1, 1, 0.1, '#2e3133', { x: dx, y: -0.5, z: dz });
-  const rope = ropes.mesh({ castShadow: false });
-  const block = new PartsBuilder({ bevel: 0.05 })
-    .box(BLOCK.width, BLOCK.height, BLOCK.depth, PRIMER, { y: -BLOCK.height / 2 - 1 })
-    .box(BLOCK.width - 1, 0.3, BLOCK.depth - 1, '#7a8a8e', { y: -0.85 })
-    .box(3, 1, 0.4, '#4a4f52', { y: -0.5 })
-    .mesh();
-  for (const mesh of [trolley, rope, block]) group.add(mesh);
+  const { trolley, rope, block, rail } = portalMovers(group);
   const shipDeck = BUILDING.keel + 11.2;
-  const rest = { z: PORTAL.north - 4.6, y: SEA.quay + 1.2 + BLOCK.height + 1 };
-  const set = { z: BUILDING.z, y: shipDeck + BLOCK.height + 1 };
+  const rest = { z: PORTAL.north - 4.6, y: SEA.quay + 1.2 + BLOCK + 1 };
+  const set = { z: BUILDING.z, y: shipDeck + BLOCK + 1 };
   const high = PORTAL.girder - 4;
   let time = 0;
   const place = () => {
@@ -285,9 +277,9 @@ export function* shipyardSlices(group, obstacles) {
     const z = rest.z + (set.z - rest.z) * along;
     const low = along > 0.5 ? set.y : rest.y;
     const y = high + (low - high) * down;
-    trolley.position.set(PORTAL.x, PORTAL.girder + 8.3, z);
-    rope.position.set(PORTAL.x, PORTAL.girder, z);
-    rope.scale.y = PORTAL.girder - y;
+    trolley.position.set(PORTAL.x, rail, z);
+    rope.position.set(PORTAL.x, rail + SHEAVES, z);
+    rope.scale.y = rail + SHEAVES - y;
     block.position.set(PORTAL.x, y, z);
   };
   place();

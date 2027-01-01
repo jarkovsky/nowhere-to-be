@@ -8,21 +8,25 @@ import { runToEnd } from '../../core/slices.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createRandom } from '../../core/math.js';
 import { BEACH, NEWTOWN, ROAD_HALF_WIDTH } from '../layout.js';
-import { lampHearths } from '../hearths.js';
 import { youngCrownGeometry } from '../trees.js';
 import { PartsBuilder } from '../build.js';
+import { glassMaterial } from '../../vehicles/modelled.js';
 import { ASPHALT, NEWTOWN_ROAD_SPLIT, newtownRoadSlices, ribbonMesh, ribbonSlices, unverged } from '../scenery.js';
-import { createGlowMaterial, glowParts } from './footkit.js';
-import { Faces, toned } from './house.js';
-import { addSeat } from './newtownwalls.js';
+import { copiesOf, rowOf } from './copies.js';
+import { building } from './homes.js';
+import { toned } from './house.js';
 import { KERB, LEVEL, PAVING, WHOLE_PLOTS, boxSolid, gapTo, roomy } from './newtownkit.js';
 
 const GRAVEL = '#b3a68c';
 const LINE = '#ecebe4';
 const BARK = '#846c55';
-const POLE = '#6c7176';
 /** Where the bus stop is along the avenue, and how far its middle stands from the middle of the street. */
 const BUS_STOP = { x: 1150, off: 5.75 };
+/** From further off than this, in metres, the panes of its shelter are not made out. */
+const GLASS_SEEN = 110;
+/** What a young tree's leaves are in autumn and in summer, and how high the paving is that all this stands on. */
+const LEAVES = ['#7d9a45', '#8ea24c'];
+const PAVED = LEVEL + 0.1;
 
 /** The town's streets, each with how it meets the others at its ends, and whether it is paved. */
 function streets() {
@@ -94,127 +98,24 @@ function pavingJoints(walks) {
   return geometry;
 }
 
-/** A street lamp: a slim pole that narrows as it goes up, on a stouter foot with its door in it, and an arm that carries a flat head out over the street, which glows at night. */
-function lamp(parts, fine, glow, x, z, toward) {
-  const y = LEVEL;
-  const [dx, dz] = toward;
-  const ry = Math.atan2(dx, dz);
-  /** `out` over the street from the pole, `up` from the ground. */
-  const at = (out, up) => ({ x: x + dx * out, y: y + up, z: z + dz * out });
-  parts.add(new THREE.CylinderGeometry(0.055, 0.085, 5.3, 6), POLE, at(0, 3.65));
-  parts.add(new THREE.CylinderGeometry(0.115, 0.125, 1.12, 6), POLE, at(0, 0.5));
-  fine.box(0.12, 0.34, 0.02, '#565b60', { ...at(-0.112, 0.62), ry });
-  // The arm leaves the pole on a slant, and the head hangs level from the end of it.
-  fine.beam(at(-0.02, 6.2), at(0.5, 6.5), 0.09, POLE);
-  fine.beam(at(0.45, 6.48), at(0.95, 6.53), 0.08, POLE);
-  fine.box(0.3, 0.09, 0.82, POLE, { ...at(1.25, 6.51), ry });
-  fine.box(0.2, 0.05, 0.4, '#565b60', { ...at(1.1, 6.575), ry });
-  glow.box(0.22, 0.03, 0.62, '#ffffff', { ...at(1.28, 6.455), ry });
-}
+/** How high the middle of a young tree's crown is over the ground. The trunk in its guard ends at 2.9 m (see models/streetgear.py). */
+const CROWN = 3.1;
 
-const [BENCH, STEEL, GREEN] = ['#b98b5c', '#4a4f55', '#4f7d5a'];
-
-/** A bin on a post for what people have in their hands, at (x, z) in the frame of `faces`: a drum of slats under a small roof. */
-function litterBin(faces, x, z) {
-  const ring = (r, y) =>
-    Array.from({ length: 8 }, (_, k) => {
-      const a = ((k + 0.5) / 8) * Math.PI * 2;
-      return [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
-    });
-  /** What is between two rings, one over the other, closed above and below. */
-  const drum = (low, high, color, other = color) => {
-    low.forEach((p, k) => {
-      const n = (k + 1) % 8;
-      const out = [p[0] + low[n][0] - 2 * x, 0, p[2] + low[n][2] - 2 * z];
-      faces.face([[...p, 0.8], [...low[n], 0.8], high[n], high[k]], out, k % 2 ? color : other);
-    });
-    faces.face(low, [0, -1, 0], color).face(high, [0, 1, 0], color);
-  };
-  drum(ring(0.19, 0.3), ring(0.21, 0.86), GREEN, toned(GREEN, 0.86));
-  drum(ring(0.25, 1.02), ring(0.2, 1.08), STEEL);
-  // The post behind it, which carries both.
-  faces.box([x - 0.03, 0, z - 0.27], [x + 0.03, 1.04, z - 0.2], STEEL);
-}
-
-/** The bus stop: a shelter of glass in a dark frame, `wide` along the street, under a flat roof that reaches out over the kerb's side, a bench along its back; at its end the post with the sign, and a bin. */
-function busStop(parts, glow, at) {
-  const faces = new Faces();
-  const [half, back, front] = [1.7, -0.62, 0.45];
-  for (const x of [-half, 0, half]) faces.box([x - 0.04, 0, back - 0.04], [x + 0.04, 2.35, back + 0.04], STEEL);
-  for (const x of [-half, half]) faces.box([x - 0.04, 0, front - 0.04], [x + 0.04, 2.35, front + 0.04], STEEL);
-  // Its roof, a little deeper than its walls, pale below and edged in yellow towards the street.
-  faces.box([-half - 0.15, 2.35, back - 0.12], [half + 0.15, 2.47, front + 0.35], STEEL);
-  faces.box([-half - 0.16, 2.37, front + 0.33], [half + 0.16, 2.45, front + 0.37], '#e0b23c');
-  // Panes of milky glass, three at the back and one at each end, set off the ground in rails.
-  const pane = (from, to) => {
-    const long = to[0] - from[0] > 0.1;
-    const [px, pz] = long ? [0, 0.012] : [0.012, 0];
-    faces.box([from[0] - px, 0.28, from[1] - pz], [to[0] + px, 2.2, to[1] + pz], '#a9c2c6', {
-      shade: y => (y < 1 ? 0.86 : 1.06),
-    });
-    faces.box([from[0] - px * 2, 0.2, from[1] - pz * 2], [to[0] + px * 2, 0.28, to[1] + pz * 2], STEEL);
-    faces.box([from[0] - px * 2, 2.2, from[1] - pz * 2], [to[0] + px * 2, 2.28, to[1] + pz * 2], STEEL);
-  };
-  pane([-half + 0.04, back], [-0.04, back]);
-  pane([0.04, back], [half - 0.04, back]);
-  for (const x of [-half, half]) pane([x, back + 0.04], [x, front - 0.04]);
-  // The bench, on arms from the posts behind, and the timetable: a sheet with lines on it.
-  for (const z of [-0.5, -0.34, -0.18]) faces.box([-half + 0.12, 0.44, z], [half - 0.9, 0.49, z + 0.13], BENCH);
-  for (const x of [-1.2, 0.4]) faces.box([x - 0.03, 0, -0.42], [x + 0.03, 0.44, -0.12], STEEL);
-  faces.box([half - 0.76, 1, back + 0.01], [half - 0.12, 1.9, back + 0.06], '#2f5f9e');
-  faces.box([half - 0.7, 1.06, back + 0.03], [half - 0.18, 1.72, back + 0.075], '#f2efe6');
-  // The post with the stop's round sign: a bus, drawn plainly, in white on blue.
-  const post = half + 0.62;
-  faces.box([post - 0.035, 0, 0.24], [post + 0.035, 2.75, 0.31], STEEL);
-  faces.box([post - 0.3, 2.1, 0.255], [post + 0.3, 2.7, 0.295], '#2f5f9e');
-  for (const side of [-1, 1]) {
-    const z = 0.275 + side * 0.026;
-    const sheet = (x0, y0, x1, y1, color, d = 0) =>
-      faces.face(
-        [
-          [post + x0, y0, z + side * d],
-          [post + x1, y0, z + side * d],
-          [post + x1, y1, z + side * d],
-          [post + x0, y1, z + side * d],
-        ],
-        [0, 0, side],
-        color,
-      );
-    sheet(-0.21, 2.26, 0.21, 2.56, '#f2efe6');
-    sheet(-0.17, 2.4, 0.17, 2.52, '#2f5f9e', 0.006);
-    for (const x of [-0.11, 0.11]) sheet(x - 0.045, 2.2, x + 0.045, 2.27, '#f2efe6', 0.006);
-  }
-  litterBin(faces, -half - 0.55, -0.2);
-  parts.add(faces.geometry(), null, at);
-  // The strip of light under its roof.
-  const over = new THREE.Vector3(0, 2.33, -0.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.ry);
-  glow.box(2.4, 0.03, 0.12, '#ffffff', { x: at.x + over.x, y: at.y + over.y, z: at.z + over.z, ry: at.ry });
-}
-
-/**
- * A young tree on stakes: a thin trunk tied to three stakes, and a small crown of leaves. The square of bark round
- * its foot goes to `flat`, with the pavement it lies in (see newtownStreetSlices).
- */
-function sapling(parts, flat, x, z, random, leaves) {
-  const y = LEVEL;
-  const height = 3.6 + random() * 0.8;
-  parts.add(new THREE.CylinderGeometry(0.06, 0.08, height - 1, 5), '#6e5642', { x, y: y + (height - 1) / 2, z });
-  const size = 1.1 + random() * 0.3;
-  parts.add(youngCrownGeometry(leaves), null, {
-    x,
-    y: y + height - 0.6,
-    z,
-    sx: size,
-    sy: size * 1.1,
-    sz: size,
-    ry: random() * 3,
-  });
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2 + 0.4;
-    parts.box(0.06, 1.8, 0.06, '#b8a17a', { x: x + Math.cos(a) * 0.35, y: y + 0.9, z: z + Math.sin(a) * 0.35 });
-  }
-  parts.box(0.72, 0.05, 0.05, '#b8a17a', { x, y: y + 1.6, z: z - 0.18 });
-  flat.push(slab({ x0: x - 0.55, x1: x + 0.55, z0: z - 0.55, z1: z + 0.55 }, BARK, 0.106));
+/** The bus stop's shelter at `at`: all but its panes goes to `parts`, and those, which are seen through, are a mesh that is there while they are near. */
+function busStop(parts, at) {
+  const model = building('busshelter');
+  const panes = new PartsBuilder();
+  model.add(parts, at, ['shelter']);
+  model.add(panes, at, ['glass']);
+  const glass = panes.mesh({ material: glassMaterial, castShadow: false });
+  const { center } = glass.geometry.boundingSphere;
+  glass.position.copy(center).negate();
+  const near = new THREE.LOD().addLevel(glass, 0).addLevel(new THREE.Object3D(), GLASS_SEEN);
+  near.position.copy(center);
+  // Nobody is near it at the start.
+  glass.visible = false;
+  near.updateMatrixWorld(true);
+  return near;
 }
 
 /** Builds the streets all at once (see newtownStreetSlices). */
@@ -274,9 +175,8 @@ export function* newtownStreetSlices(group, obstacles) {
   geometries.push(pavingJoints(walks));
   yield 'yards';
 
-  const parts = new PartsBuilder({ bevel: 0.03 });
-  const fine = new PartsBuilder();
-  const glow = glowParts();
+  /** Where each of the things that stand in numbers stands (see copies.js). */
+  const [lamps, benches, bins, trees] = [[], [], [], []];
   const random = createRandom(4131);
   const solids = WHOLE_PLOTS.map(({ solid }) => solid);
   for (const box of [
@@ -301,7 +201,9 @@ export function* newtownStreetSlices(group, obstacles) {
   // The bus stop, on the pavement of the avenue before the flats' car park, facing the street. It goes
   // first, for the lamps and the trees to find their places round it.
   const stop = { x: BUS_STOP.x, y: LEVEL + 0.075, z: NEWTOWN.circus.z - BUS_STOP.off };
-  busStop(parts, glow, { ...stop, ry: 0 });
+  const parts = new PartsBuilder();
+  group.add(busStop(parts, stop));
+  bins.push({ x: stop.x - 2.25, y: stop.y, z: stop.z - 0.2 });
   placed.push({ ax: stop.x - 2.1, az: stop.z - 0.1, bx: stop.x + 2.2, bz: stop.z - 0.1, radius: 0.55 });
   // Lamps along the asphalt streets and the road in, every 26 m or so, on either side in turn, at
   // the back of the pavement; young lime trees between them along the avenue and the road in.
@@ -324,16 +226,19 @@ export function* newtownStreetSlices(group, obstacles) {
       yield 'yards';
       const way = [p.x - path.at(s).x, p.z - path.at(s).z].map(v => -v / 6);
       if (!tree && !road && k % 4 === 2) restful.push({ path, x: p.x, z: p.z, dx: way[0], dz: way[1] });
-      if (tree) sapling(parts, geometries, p.x, p.z, random, random() < 0.5 ? '#7d9a45' : '#8ea24c');
-      else lamp(parts, fine, glow, p.x, p.z, way);
+      const at = { x: p.x, z: p.z, ry: Math.atan2(way[0], way[1]) };
+      if (!tree) {
+        lamps.push({ ...at, y: LEVEL });
+        continue;
+      }
+      trees.push(at);
+      // The square of bark round its foot, in the pavement and of its mesh.
+      geometries.push(slab({ x0: p.x - 0.58, x1: p.x + 0.58, z0: p.z - 0.58, z1: p.z + 0.58 }, BARK, 0.106));
     }
   }
   // Benches with a bin beside them at the back of the pavement, by some of the town's
   // lamps. They stand against the lamp's foot, so that nothing can get in between.
   for (const { path, x, z, dx, dz } of restful) {
-    const faces = new Faces();
-    addSeat(faces, 0, 0, 0, 1);
-    litterBin(faces, 1.35, 0);
     const at = { x: x + dz * 1.25, z: z - dx * 1.25, ry: Math.atan2(dx, dz) };
     // Along the bench: the way of its own X in the world.
     const [ax, az] = [Math.cos(at.ry), -Math.sin(at.ry)];
@@ -343,11 +248,15 @@ export function* newtownStreetSlices(group, obstacles) {
     const gaps = [...solids, ...placed].map(o => Math.min(...row.map(([rx, rz]) => gapTo(o, rx, rz))) - 0.32);
     yield 'yards';
     if (gaps.some(gap => gap >= 1 && gap <= 5.6) || row.some(([rx, rz]) => keepOff(rx, rz, path))) continue;
-    parts.add(faces.geometry(), null, { ...at, y: LEVEL + 0.075 });
+    benches.push({ ...at, y: LEVEL + 0.075 });
+    bins.push({ x: at.x + ax * 1.35, y: LEVEL + 0.075, z: at.z + az * 1.35, ry: at.ry });
     placed.push(solid);
   }
   // The young lime in the middle of the roundabout.
-  sapling(parts, geometries, circus.x, circus.z, random, '#7d9a45');
+  trees.push({ x: circus.x, z: circus.z, ry: 0, y: LEVEL + 0.04 });
+  // It stands in the grass, with bark round its foot over the grate that the others have in the paving.
+  const [west, north] = [circus.x - 0.62, circus.z - 0.62];
+  geometries.push(slab({ x0: west, x1: west + 1.24, z0: north, z1: north + 1.24 }, BARK, 0.106));
   placed.push({ x: circus.x, z: circus.z, radius: 0.3 });
   // White lines round the bays in the car parks, the police yard's bay and the bay by the
   // emergency entrance.
@@ -379,20 +288,37 @@ export function* newtownStreetSlices(group, obstacles) {
   for (let x = hospital.visitors.x0; x <= hospital.visitors.x1 + 0.01; x += 2.6)
     line(x, hospital.visitors.z0 - 0.4, x, hospital.visitors.z1);
   yield 'yards';
-  // All that lies flat is one mesh, the lines and the squares of bark with the asphalt and the pavement under them:
+  // All that lies flat is one mesh, the lines with the asphalt and the pavement under them:
   // that is drawn a little nearer than it is (see RIBBON in scenery.js), and would hide them if they were not.
   group.add(ribbonMesh(mergeGeometries(geometries)));
   yield 'yards';
-  parts.parts.push(...fine.parts);
-  group.add(parts.mesh());
-  const lamps = createGlowMaterial();
+  group.add(copiesOf('streetgear', 'lamp', lamps));
   yield 'yards';
-  group.add(lampHearths(glow.mesh({ material: lamps, castShadow: false })));
+  for (const [piece, spots] of Object.entries({ bench: benches, bin: bins })) {
+    group.add(rowOf('streetgear', piece, spots));
+    yield 'yards';
+  }
+  group.add(
+    copiesOf(
+      'streetgear',
+      'guard',
+      trees.map(at => ({ y: PAVED, ...at })),
+    ),
+  );
+  yield 'yards';
+  for (const { x, z } of trees) {
+    const size = 1.1 + random() * 0.3;
+    parts.add(youngCrownGeometry(LEAVES[Number(random() < 0.5)]), null, {
+      x,
+      y: LEVEL + CROWN + size * 0.3,
+      z,
+      sx: size,
+      sy: size * 1.1,
+      sz: size,
+      ry: random() * 3,
+    });
+  }
+  group.add(yield* parts.meshSlices());
   for (const o of placed) obstacles.push(o);
   yield 'lamps';
-  return {
-    update(night) {
-      lamps.emissiveIntensity = night * 1.5;
-    },
-  };
 }

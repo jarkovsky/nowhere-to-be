@@ -38,6 +38,7 @@ place by place. [The record of typed shapes](#the-record-of-typed-shapes) says w
 | `kit/swamp/`       | What the wading birds share: necks, beaks, folded and spread wings.                                                    |
 | `kit/wild/`        | What the horned animals of the mountains share: thin legs on narrow hoofs, ears, eyes and noses.                       |
 | `kit/yard/`        | What the paver, the forklift, the mixer lorry and the mower share, and a clean front for a lorry seen from far off.    |
+| `kit/site/`        | What is going up is made with: walls of blocks with their holes and unfinished tops, and tubes.                        |
 | `kit/works/`       | What the works machines are made with: tracks, rams, lamps and solids of their own.                                    |
 | `kit/wayside/`     | What stands by the ways: posts packed round with stones, boards with rounded corners, iron straps, moss and snow.      |
 | `swatch.py`        | A calibration model, and a complete example of a script. It is not in the game.                                        |
@@ -133,6 +134,9 @@ The file also says what kind of thing it is, which sets its budget:
 
 One wheel takes 700 triangles at most, and the far shape 1,500 on top of the rest. Spend triangles where the eye goes: the outline,
 the wheels and their arches, the front. A flat panel needs two.
+
+What is built into a place's one mesh is copied there for every time it stands: 1,000 triangles are some 30 kB on the graphics card
+each time, so the plainest ones belong in what stands by the dozen. `npm run weight -- <place>` says what a place weighs.
 
 ## Writing a script
 

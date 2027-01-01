@@ -3,6 +3,7 @@
 #
 #   body               the dark fittings, on the ground
 #   painted            the yoke, the engine cover, the platform and the canopy's roof
+#   driver             who works it, in hard hat and overalls: left out of one that stands parked
 #   drum               the drum: turns about X on its axle
 #   wheel.rl, wheel.rr the two back wheels, which draw one shape
 #   far, far.*         the simple shape: far.<name> stands for the node <name>
@@ -16,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from mathutils import Matrix
 
+from kit.people.seated import on_the_rim, seat_in
 from kit.works.base import add_copy, add_mesh, bake_shade, darken_low, export, start
 from kit.works.plant import DARK, RED, RUBBER, STEEL, beacon, lamp, slats, wheel
 from kit.works.solids import ABOVE, SIDE, Shape, ink, rounded
@@ -125,6 +127,10 @@ bake_shade(standing, standing + [drum] + wheels)
 bake_shade([drum], [drum, painted])
 bake_shade([left], floor=False)
 darken_low(painted, 0.6, 1.3, 0.07)
+# Who works it is shaded by the machine and leaves no shade on it.
+someone = Shape()
+seat_in(someone, (0, -0.44, 1.75), hands=on_the_rim((0, -0.035, 2.15), 0.18, 75), feet=((-0.3, 0.06, 1.55), (0.3, 0.06, 1.55)), lean=8, top='#c8642a', bottom='#c8642a', skin='#b57f58', hat='hardhat', hat_colour='#f0c53a')
+bake_shade([add_mesh('driver', someone, parent=body)], standing)
 
 # The far shape.
 paint, trim = Shape(simple=True), Shape(simple=True)

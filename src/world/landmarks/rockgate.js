@@ -1,21 +1,26 @@
 // A natural arch of rock over the outer road, below the rocky hill: wide and high enough
-// for the rescue helicopter to fly through. It is a half ring of rock, lumpy and banded,
-// with its feet sunk into the ground on either side of the road and a flat top. A fin of
-// the same rock runs out to it from the side of the hill and on down the other side, and the
+// for the rescue helicopter to fly through. Its feet are sunk into the ground on either
+// side of the road and its top is flat. A fin of the same rock runs out to it from the side of the hill and on down the other side, and the
 // top of the fin is a rough causeway: the car can drive along it, over the top of the arch high
 // above the road and down the far side to the gravel road, between rims of boulders that keep
-// it from going over the edge.
+// it from going over the edge. What is built here is plain, for it is seen from all over the
+// land; near by, the arch has the face made for it in Blender (models/rockarch.py), which stands
+// round it and waits till the car comes near.
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, createRandom, fractalNoise, lerp, smoothstep } from '../../core/math.js';
 import { ROCK_FIN, ROCK_GATE } from '../layout.js';
 import { GATE_GROUND, finLevel, terrainHeight } from '../terrain.js';
+import { model } from '../models.js';
 import { boulderGeometry, rockMaterial, softenRock } from '../rocks.js';
+import { sandstoneMaterial, stoneMesh } from './rockstone.js';
 
-const BANDS = ['#b9ad95', '#a99d86', '#c2b69c', '#9f947f'];
+const BANDS = ['#bdb5a6', '#aea594', '#c4bdaf', '#a9a191'];
 const TOP = new THREE.Color('#c9bea4');
-/** How much thicker than round the opening the rock is along the road, so its top is wide enough to drive on. */
-const DEPTH = 1.35;
+/** The arch's own colour from far off: what its face near by comes to. */
+const STONE = '#b4ac9d';
+/** Half of how deep it is along the road, so its top is wide enough to drive on. */
+const DEEP = 6;
 
 /** Bands of paler and darker stone, as in sandstone, by height above the arch's ground. */
 function band(y) {
@@ -39,36 +44,54 @@ function paintRock(geometry, { level = Infinity } = {}) {
   return geometry;
 }
 
-/** The arch, in the world: its own X across the road, its feet on the ground and its top cut flat. */
+/**
+ * The outline of the arch, a little inside the face it has near by (see models/rockarch.py): half of the outside from the
+ * foot to the top, and the opening from one foot to the other, each [across the road, up from it].
+ */
+const OUTSIDE = [
+  [22, -7],
+  [21.6, 8],
+  [20.6, 15.2],
+  [18.4, 16.8],
+  [17.6, 20.3],
+  [16.6, 23.3],
+  [15.7, 26.27],
+];
+const OPENING = [
+  [12.9, -7],
+  [12.6, 0],
+  [11.8, 3.9],
+  [10.2, 8],
+  [8.5, 10.4],
+  [6.8, 12.3],
+  [3.6, 14.3],
+  [0.2, 15.1],
+  [-3.9, 14.2],
+  [-6.9, 12.2],
+  [-8.9, 10.1],
+  [-10.3, 7.9],
+  [-11.7, 4.2],
+  [-12.6, 0],
+  [-12.9, -7],
+];
+
+/** The arch, in the world: its own X across the road, its feet in the ground and its top cut flat. */
 function archGeometry() {
-  const { x, z, dx, dz, span, height, thickness, crown } = ROCK_GATE;
-  const radius = span / 2 + thickness;
-  // A half ring standing on end in its own XY plane, then stretched up to the arch's height.
-  let geometry = new THREE.TorusGeometry(radius, thickness, 8, 20, Math.PI);
-  geometry.deleteAttribute('normal');
+  const { x, z, dx, dz } = ROCK_GATE;
+  const left = OUTSIDE.map(([across, up]) => [-across, up]);
+  const around = [...left, ...OUTSIDE.toReversed(), ...OPENING];
+  const shape = new THREE.Shape(around.map(([across, up]) => new THREE.Vector2(across, up)));
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: DEEP * 2, bevelEnabled: false, curveSegments: 1 });
   geometry.deleteAttribute('uv');
-  geometry = mergeVertices(geometry);
-  const position = geometry.attributes.position;
-  const rise = height / (radius - thickness);
-  for (let i = 0; i < position.count; i++) {
-    const px = position.getX(i);
-    const py = position.getY(i);
-    const pz = position.getZ(i);
-    // Knobs and hollows all over, and a little more bulk low down.
-    const lump = (fractalNoise(px / 5 + 3.1, py / 5 + pz / 7, 2, 47) - 0.5) * 3.2;
-    const scale = 1 + lump / thickness + Math.max(0, 1 - py / 10) * 0.25;
-    const along = Math.hypot(px, py);
-    const cx = (px / along) * radius;
-    const cy = (py / along) * radius;
-    // The top is worn flat a little below the fin's causeway, which lies over it.
-    const y = Math.min((cy + (py - cy) * scale) * rise - 3, crown - 0.25);
-    position.setXYZ(i, cx + (px - cx) * scale, y, pz * scale * DEPTH);
-  }
-  geometry = geometry.toNonIndexed();
-  geometry.rotateY(Math.atan2(-dx, -dz));
+  geometry.translate(0, 0, -DEEP);
+  geometry.rotateY(Math.atan2(dx, dz));
   geometry.translate(x, GATE_GROUND, z);
   geometry.computeVertexNormals();
-  return paintRock(geometry);
+  const color = new THREE.Color(STONE);
+  const colors = new Float32Array(geometry.attributes.position.count * 3);
+  for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geometry;
 }
 
 /** Height of the outside of the arch, without its lumps, `u` metres across the road from its middle. */
@@ -127,7 +150,9 @@ function finGeometry() {
             : 0;
         // Ledges: each row's points sit a little higher or lower, so the faces don't line up.
         const ledge = down > 0.1 && down < 1 ? (fractalNoise(p.s / 3 + 7.7, k * 2.1, 2, 93) - 0.5) * 1.6 : 0;
-        const out = side + Math.sign(across) * rough;
+        // And upright clefts, each at a place of its own on either side.
+        const cleft = down > 0.1 ? 1.5 * smoothstep(fractalNoise(p.s / 4.2 + across * 31, 5.5, 1, 97), 0.6, 0.8) : 0;
+        const out = side + Math.sign(across) * (rough - cleft);
         return [p.x - p.dz * out, top - depth + ledge, p.z + p.dx * out];
       }),
     );
@@ -200,7 +225,16 @@ function footings(obstacles) {
   for (const side of [-1, 1]) {
     const foot = { x: x - dz * side * reach, z: z + dx * side * reach };
     const { s } = path.nearest(foot.x, foot.z).sample;
-    obstacles.push({ ...foot, radius, top: under(s - radius, s + radius) });
+    // As broad and as deep as the rock is there.
+    const rotation = Math.atan2(dx, dz);
+    obstacles.push({
+      ...foot,
+      halfX: radius,
+      halfZ: DEEP + 0.7,
+      rotation,
+      radius: 0,
+      top: under(s - radius, s + radius),
+    });
   }
   for (let s = 0; s + 4 <= path.length; s += 4) {
     if (s + 4 > arch - 8 && s < archEnd + 8) continue;
@@ -213,9 +247,28 @@ function footings(obstacles) {
   }
 }
 
+/** The arch's face near by, built once the car is not far from it (see ONLY_NEAR in index.js). */
+export function buildRockArch(group) {
+  const { x, z, dx, dz } = ROCK_GATE;
+  const middle = new THREE.Vector3(x, GATE_GROUND, z);
+  const { geometry } = model('rockarch').node('arch');
+  const mesh = stoneMesh(
+    [
+      {
+        geometry,
+        place: new THREE.Matrix4().makeRotationY(Math.atan2(dx, dz)),
+        tint: new THREE.Color(1.07, 1.025, 0.975),
+      },
+    ],
+    middle,
+  );
+  mesh.position.copy(middle);
+  group.add(mesh);
+}
+
 export function buildRockGate(scene, obstacles) {
-  const gate = new THREE.Mesh(softenRock(archGeometry()), rockMaterial);
-  const fin = new THREE.Mesh(softenRock(finGeometry()), rockMaterial);
+  const gate = new THREE.Mesh(archGeometry(), sandstoneMaterial);
+  const fin = new THREE.Mesh(softenRock(finGeometry()), sandstoneMaterial);
   const boulders = new THREE.Mesh(rims(obstacles), rockMaterial);
   for (const mesh of [gate, fin, boulders]) {
     mesh.castShadow = mesh.receiveShadow = true;

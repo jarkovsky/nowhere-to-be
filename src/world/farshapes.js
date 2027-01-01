@@ -99,8 +99,7 @@ export function drawnFarOff(mesh) {
     show();
   };
   mesh.onBeforeShadow = (renderer, object, camera, light, drawn) => {
-    // Where only some blocks of a big shape are drawn into the near map (see drawBlocks), those are of its near shapes.
-    if (drawn === geometry) geometry.setDrawRange(...(geometry.groups.length ? [0, near] : castRun(geometry)));
+    if (drawn === geometry) geometry.setDrawRange(...castRun(geometry));
   };
   mesh.onAfterShadow = (renderer, object, camera, light, drawn) => {
     if (drawn === geometry) show();

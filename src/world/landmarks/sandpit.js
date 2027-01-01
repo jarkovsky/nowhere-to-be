@@ -10,6 +10,7 @@ import { ROCKCAMP } from '../layout.js';
 import { terrainHeight } from '../terrain.js';
 import { building } from './homes.js';
 import { excavator, showBucketful } from './roadworks.js';
+import { addHeap } from './siteground.js';
 
 const { pit } = ROCKCAMP;
 const BEVEL = 0.03;
@@ -42,16 +43,20 @@ export const buildSandPit = (group, obstacles) => runToEnd(sandPitSlices(group, 
 export function* sandPitSlices(group, obstacles) {
   const parts = new PartsBuilder({ bevel: BEVEL });
   const base = terrainHeight(pit.x, pit.z);
-  const heap = (r, h, lx, lz, color = SAND) => {
-    const p = local(lx, lz);
-    const y = terrainHeight(p.x, p.z);
-    parts.add(new THREE.ConeGeometry(r, h, 9), color, { x: p.x, y: y + h / 2 - 0.05, z: p.z, ry: lx });
+  const heap = (lx, lz, color, shape) => {
+    const { x, z } = local(lx, lz);
+    addHeap(parts, { x, y: terrainHeight(x, z), z }, color, shape);
   };
   // The bank the excavator stands on, and the heap it digs from in front of it.
-  const bank = local(0, 0);
-  parts.add(new THREE.CylinderGeometry(2.4, 3.0, 0.6, 10), SAND, { x: bank.x, y: base + 0.25, z: bank.z });
-  heap(HEAP.radius, HEAP.height, HEAP.x, HEAP.z, SAND_DARK);
-  heap(1.2, 0.5, 1.4, -2.4);
+  heap(0, 0, SAND, { radius: 3.3, height: 0.55, slid: null });
+  heap(HEAP.x, HEAP.z, SAND_DARK, {
+    radius: HEAP.radius,
+    height: HEAP.height,
+    steep: HEAP.height / HEAP.radius,
+    slid: null,
+    seed: 2,
+  });
+  heap(1.4, -2.4, SAND, { radius: 0.9, seed: 5 });
 
   // The hopper the bucket tips its load into, and the belt that carries it from there to over the cone.
   const hopper = { x: -4.4, z: 0.6 };
@@ -59,10 +64,10 @@ export function* sandPitSlices(group, obstacles) {
   const hy = terrainHeight(h.x, h.z);
   const model = building('sandfeeder');
   model.add(parts, { x: h.x, y: hy, z: h.z, ry: pit.rotation + Math.PI }, ['hopper', 'belt']);
-  const cone = local(hopper.x - 4.8, hopper.z);
-  const cy = terrainHeight(cone.x, cone.z);
-  parts.add(new THREE.ConeGeometry(1.9, 1.9, 10), SAND, { x: cone.x, y: cy + 0.9, z: cone.z });
-  parts.add(new THREE.ConeGeometry(1.1, 1.1, 8), SAND_DARK, { x: cone.x + 0.5, y: cy + 0.5, z: cone.z + 0.4 });
+  // Under the belt's end the sand lies as it falls, and some of it has slid down towards the bank.
+  const fallen = [hopper.x - 4.8, hopper.z];
+  const cone = local(...fallen);
+  heap(...fallen, SAND, { radius: 2.3, height: 1.42, slid: 0.9, seed: 3 });
 
   // The rail round the working ground: posts and two rails, in a rectangle.
   const corners = [
@@ -92,13 +97,15 @@ export function* sandPitSlices(group, obstacles) {
   const statics = parts.mesh();
   group.add(statics);
 
-  // What is solid inside it: the excavator, the hopper, the conveyor and the cone.
+  // What is solid inside it: the excavator and the bank it stands on, the hopper, the conveyor and the cone.
   const e = local(0, 0.1);
-  obstacles.push({ x: e.x, z: e.z, radius: 1.6 });
+  obstacles.push({ x: e.x, z: e.z, radius: 2.9 });
   obstacles.push({ x: h.x, z: h.z, radius: 1.2 });
   const [c0, c1] = [local(hopper.x - 1.2, hopper.z), local(hopper.x - 3.8, hopper.z)];
   obstacles.push({ ax: c0.x, az: c0.z, bx: c1.x, bz: c1.z, radius: 0.5 });
   obstacles.push({ x: cone.x, z: cone.z, radius: 1.9 });
+
+  const bank = local(0, 0);
 
   // --- The excavator itself, the roadworks' own model, small, on the bank. --------------------------
   const digger = excavator({ fill: SAND_DARK });
@@ -131,7 +138,8 @@ export function* sandPitSlices(group, obstacles) {
   const digging = createDigging(arm, {
     rest,
     digs: [-0.35, 0.3].map(aside => ({
-      into: arm.aim(onHeap(HEAP.x + aside, HEAP.z - 0.9, -0.3), leans.dig),
+      // No deeper: the foot of the bank runs on under the heap there.
+      into: arm.aim(onHeap(HEAP.x + aside, HEAP.z - 0.9, -0.26), leans.dig),
       full: arm.aim(onHeap(HEAP.x + aside, HEAP.z + 0.1, 0.2), leans.carry),
     })),
     over,

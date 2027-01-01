@@ -20,12 +20,12 @@ const WORTH = 2048;
 /** With more corners than this a number takes four bytes and not two. The last two-byte number means no corner at all. */
 const SHORT = 65535;
 
-/** An attribute's numbers as whole ones of four bytes, and how many of those each corner has; or null if it has no round number of them. */
-function wordsOf(attribute) {
-  const { array, itemSize, stride = itemSize } = attribute.data ?? attribute;
+/** The numbers of `list`, an attribute or what some attributes have theirs in, as whole ones of four bytes, and how many of those each corner has; or null if it has no round number of them. */
+function wordsOf(list) {
+  const { array, itemSize, stride = itemSize } = list;
   const each = (stride * array.BYTES_PER_ELEMENT) / 4;
   if (!Number.isInteger(each) || array.byteOffset % 4) return null;
-  return { words: new Uint32Array(array.buffer, array.byteOffset, attribute.count * each), each };
+  return { words: new Uint32Array(array.buffer, array.byteOffset, list.count * each), each };
 }
 
 /** The corners `from` to `to` of `words`, `each` to a corner, into `few`: those that `first` lists. */
@@ -35,21 +35,17 @@ function pick(words, each, first, few, from, to) {
   }
 }
 
-/** The attribute made of those corners of `attribute` that `first` lists, `made` of them, in slices. */
-function* picking(attribute, { words, each }, first, made) {
-  const own = attribute.data ?? attribute;
+/** The numbers of `list`, an attribute or what some attributes have theirs in, for those corners alone that `first` lists, `made` of them, in slices. */
+function* picking(list, { words, each }, first, made) {
   const few = new Uint32Array(made * each);
   for (let from = 0; from < made; from += AT_A_TIME * 4) {
     yield 'indexing';
     pick(words, each, first, few, from, Math.min(made, from + AT_A_TIME * 4));
   }
-  const array = new own.array.constructor(few.buffer);
-  const { itemSize, normalized, offset, gpuType } = attribute;
-  if (attribute.data) {
-    const buffer = new THREE.InterleavedBuffer(array, own.stride);
-    return new THREE.InterleavedBufferAttribute(buffer, itemSize, offset, normalized);
-  }
-  return Object.assign(new THREE.BufferAttribute(array, itemSize, normalized), { gpuType });
+  const array = new list.array.constructor(few.buffer);
+  if (list.isInterleavedBuffer) return new THREE.InterleavedBuffer(array, list.stride);
+  const { itemSize, normalized, gpuType } = list;
+  return Object.assign(new list.constructor(array, itemSize, normalized), { gpuType });
 }
 
 /** Mixes the `words` of the corners `from` to `to`, `each` to a corner, into their `hashes`. */
@@ -114,8 +110,9 @@ function canBe({ index, attributes, morphAttributes, isInstancedBufferGeometry }
 export function* indexing(geometry) {
   if (!canBe(geometry)) return;
   const { attributes } = geometry;
-  const names = Object.keys(attributes);
-  const lists = names.map(name => wordsOf(attributes[name]));
+  // Two attributes may have their numbers in one list.
+  const own = [...new Set(Object.values(attributes).map(attribute => attribute.data ?? attribute))];
+  const lists = own.map(wordsOf);
   if (lists.includes(null)) return;
   const { count } = attributes.position;
   const bytes = lists.reduce((sum, { each }) => sum + each * 4, 0);
@@ -130,10 +127,15 @@ export function* indexing(geometry) {
     made = number(lists, known, from, Math.min(count, from + AT_A_TIME), made);
   }
   if ((count - made) * bytes - count * (made > SHORT ? 4 : 2) < WORTH) return;
-  const kept = [];
-  for (const [l, name] of names.entries()) kept.push(yield* picking(attributes[name], lists[l], first, made));
+  const kept = new Map();
+  for (const [l, list] of own.entries()) kept.set(list, yield* picking(list, lists[l], first, made));
   yield 'indexing';
   // All of it at once: between two slices the shape is whole, in the old form or in the new one.
-  for (const [l, name] of names.entries()) geometry.setAttribute(name, kept[l]);
+  for (const [name, attribute] of Object.entries(attributes)) {
+    const { data, itemSize, offset, normalized } = attribute;
+    const list = kept.get(data ?? attribute);
+    const now = data ? new THREE.InterleavedBufferAttribute(list, itemSize, offset, normalized) : list;
+    geometry.setAttribute(name, now);
+  }
   geometry.setIndex(new THREE.BufferAttribute(made > SHORT ? order : new Uint16Array(order), 1));
 }

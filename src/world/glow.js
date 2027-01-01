@@ -190,6 +190,22 @@ function lightsIn({ attributes: { position, glow }, userData }) {
   return lights;
 }
 
+/** The lit panes of `shape` alone, once for every one of `matrices`, as one shape: what the glow round them is worked out from. */
+export function litPanesOf(shape, matrices) {
+  const { position, glow } = shape.attributes;
+  const lit = [];
+  for (let i = 0; i < position.count; i++) if (glow.array[i] > 0) lit.push(i);
+  const corner = new THREE.Vector3();
+  const positions = matrices.flatMap(matrix =>
+    lit.flatMap(i => corner.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray()),
+  );
+  const panes = new THREE.BufferGeometry();
+  panes.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  const lights = matrices.flatMap(() => lit.map(i => glow.array[i]));
+  panes.setAttribute('glow', new THREE.Float32BufferAttribute(lights, 1));
+  return panes;
+}
+
 /** The glows of the lit panes in `geometry`, each in front of its pane and a good deal wider. */
 export function windowGlow(geometry) {
   const panes = lightsIn(geometry);

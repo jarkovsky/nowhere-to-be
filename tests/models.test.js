@@ -24,6 +24,7 @@ import {
   tintable,
   vertexColorMaterial,
 } from '../src/world/build.js';
+import { colourOf } from '../src/world/shades.js';
 import { readGlb } from '../src/world/glb.js';
 import { expandJoints, expandMesh, packModel, packModels, unpackModels } from '../src/world/modelpack.js';
 
@@ -46,16 +47,27 @@ const names = readdirSync(folder)
 /** What is longer in one piece than any lorry: the ships, the lighthouse, the footbridge, the balloon, arches of rock, buildings with a front of 20 m and more, and a tree as tall. */
 const LONG = [
   ...['baobab', 'cablebridge', 'chateau', 'fjordferry', 'icebreaker', 'islandferry', 'lighthouse'],
-  ...['policestation', 'supermarket', 'towercrane', 'trawler', 'tug'],
+  ...['policestation', 'policeyard', 'supermarket', 'towercrane', 'trawler', 'tug'],
   ...['cliffhouse', 'dawnballoon', 'finarch', 'greatarch', 'naturalbridge'],
   ...['copperbeech', 'firestation', 'firestationtower', 'firestationwing', 'schoolhouse'],
   ...['loghotel', 'mountainhut'],
-  ...['craggate', 'cragkeep', 'cragpalace', 'damcrest'],
-  // The gables and the roofs of two halls, 20 and 25 m across.
-  ...['goodsshed', 'yardhall'],
+  ...[
+    'craggate',
+    'cragkeep',
+    'cragpalace',
+    'damcrest',
+    'rocktowers',
+    'rockwalls',
+    'rockarch',
+    'rockpassage',
+    'shipwreck',
+  ],
+  // The gables and the roofs of two halls, 20 and 25 m across, and a ship's hatch with the crane beside it.
+  ...['goodsshed', 'yardhall', 'deckgear'],
+  ...['risingflats', 'risingtop'],
 ];
-/** And what is a hundred metres and more: the container ship and the quay's gantry crane. */
-const GIANTS = ['boxship', 'portcrane'];
+/** And what is eighty metres and more: the ships of the port, the cranes over them and the main building of a hospital. */
+const GIANTS = ['boxship', 'dockship', 'hospitalblock', 'portalcrane', 'portcrane', 'slipship'];
 
 /** The linear value of each level of an sRGB byte, as a Color set from '#rrggbb' holds it. */
 const LINEAR = Float32Array.from(
@@ -254,7 +266,7 @@ test('the file a page starts with, the far lands’ packs and those that come af
         for (let k = 0; k < 3; k++) {
           // A place to within half a step of the 65,535 along its mesh's box: a step is under a
           // tenth of a millimetre in a car, under a third in the longest lorry and the hangar (19 m), and
-          // under one in what is longer than those, and under two and a half in what is a hundred metres and more.
+          // under one in what is longer than those, and under two and a half in what is eighty metres and more.
           const step = (box[k + 3] - box[k]) / 65535;
           const at = box[k] + position[i * 3 + k] * step;
           assert.ok(Math.abs(at - mesh.position[i * 3 + k]) <= step * 0.5 + 1e-6, `${name}: a corner moved`);
@@ -619,7 +631,7 @@ test("a model's shapes outlive whatever draws them", () => {
   letGoOfShades(new THREE.Group().add(block));
   for (const [name, off] of [
     ['normal', 0.005],
-    ['color', 1e-5],
+    ['color', 0.004],
   ]) {
     const { attributes, index } = block.geometry;
     const short = attributes[name];
@@ -627,7 +639,11 @@ test("a model's shapes outlive whatever draws them", () => {
     // Corners that are the same are kept once.
     for (let i = 0; i < index.count; i++) {
       const k = index.getX(i);
-      for (const at of ['getX', 'getY', 'getZ']) assert.ok(Math.abs(short[at](k) - before[name][at](i)) < off, name);
+      for (const at of ['getX', 'getY', 'getZ']) {
+        const value = short[at](k);
+        const now = name === 'color' ? colourOf(value) : value;
+        assert.ok(Math.abs(now - before[name][at](i)) < off, name);
+      }
     }
   }
   // And a builder can still be given the shape afterwards.
@@ -663,7 +679,13 @@ test('a vehicle the game builds from a model draws all its file holds and little
     assert.ok(['garage', 'livery'].includes(row.kind), file);
     const car = createCar();
     car.customize('orange', [], id);
+    // Whoever sits in an open one is there while it is driven.
+    const empty = drawn(car.root).triangles;
+    car.setDriven(true);
     const plain = drawn(car.root);
+    const driver = row.nodes.find(node => node.name === 'driver')?.triangles ?? 0;
+    assert.equal(plain.triangles - empty, driver, `${id} stands empty until it is driven`);
+    assert.ok(driver <= 900, `${id}'s driver has ${driver} triangles`);
     // Its number plates, its winch and its tow ball are the game's, as is what stands on a flat bed,
     // and its far shape is not drawn.
     const added = bed ? 2500 : 500;

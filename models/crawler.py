@@ -10,6 +10,7 @@ import sys
 # The kit is in the folder beside this script; a build leaves nothing behind but the model.
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit.people.seated import at_the_wheel, on_the_rim  # noqa: E402
 from kit.vehicle import *  # noqa: E402,F403
 from kit.vehicle.fourbyfour import CHASSIS, HOLE, SOFT, axle, rails, seat, steering_wheel, tubes, wing  # noqa: E402
 from kit.vehicle.opentop import leaf_spring, sections, sheet  # noqa: E402
@@ -259,6 +260,11 @@ def inside(m):
         m.add('trim', stood(box((0.035, 0.035, 0.045), (x, y, top), BLACK)), SOFT)
 
 
+def driver(m):
+    """Whoever drives it, in overalls and a climber's helmet: drawn only while somebody does."""
+    at_the_wheel(m, (-0.39, -0.465, 1.205), None, hands=on_the_rim(P(-0.36, -0.055, 1.235), 0.19, 32), feet=((-0.49, 0.20, 0.96), (-0.28, 0.20, 0.96)), lean=14, casts=False, top='#4f6a72', bottom='#4f6a72', skin='#cc976c', shoes='#3a2e26', gloves='#3b3f3c', hat='climbing', hat_colour='#d9752e', hairstyle='bald', beard=True, hair='#4c3627')
+
+
 def under(m):
     """The frame, the axles on their long leaf springs, shafts, dampers, and a bar to slide on."""
     far = m.far
@@ -327,6 +333,7 @@ def build(m):
     screen(m)
     cage(m)
     inside(m)
+    driver(m)
     under(m)
     bumpers(m)
     lamps(m)

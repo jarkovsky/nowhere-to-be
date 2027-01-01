@@ -89,7 +89,7 @@ import { buildSummit } from './summit.js';
 import { buildFarmsteadYard, buildFields } from './fields.js';
 import { buildSigns } from './signs.js';
 import { buildAirfield } from './airfield.js';
-import { buildRockGate } from './rockgate.js';
+import { buildRockArch, buildRockGate } from './rockgate.js';
 import { buildFjord } from './fjord.js';
 import { lofotenSlices } from './lofoten.js';
 import { buildFarm as buildOutlandFarm } from './farms.js';
@@ -189,6 +189,7 @@ const LATER = new Set([
   'footmill',
   'rockcastle',
   'rocktunnel',
+  'rockarch',
   'rockfalls',
   'rockfolk',
   'rockcamp',
@@ -270,6 +271,12 @@ export const BEHIND_HILLS = new Set([
   'forestsites',
 ]);
 
+/**
+ * These lie nearer the start as well, and in plain sight of it, but are drawn only from nearer by than the start is:
+ * they stand over something plain that is there from the beginning (held in tests/later.test.js).
+ */
+export const ONLY_NEAR = new Set(['rockarch']);
+
 /** How far a sphere from the census (see landmarkCensus) lies from the nearer of the two places the game starts at. */
 export const fromStart = ({ x, z, radius }) =>
   Math.min(...[SPAWN, CAMP].map(start => Math.hypot(x - start.x, z - start.z))) - radius;
@@ -280,7 +287,7 @@ export const fromStart = ({ x, z, radius }) =>
  * the game can be played (see modelsThatWait), so this is asked wherever either is decided.
  */
 export const waitsForPlay = (name, known) =>
-  !(known.returns && !laterByName(name)) && (fromStart(known) >= FAR || BEHIND_HILLS.has(name));
+  !(known.returns && !laterByName(name)) && (fromStart(known) >= FAR || BEHIND_HILLS.has(name) || ONLY_NEAR.has(name));
 
 /**
  * The sphere a group's meshes lie in, with how high they reach as its `top`, and `room` to spare
@@ -494,6 +501,7 @@ function* landmarkSlices(
   yield 'fields';
   const airfield = own('airfield', buildAirfield);
   const gate = own('rockgate', buildRockGate);
+  own('rockarch', buildRockArch, 0, 340);
   const fjord = own('fjord', buildFjord);
   yield 'airfield';
   const lofoten = own('lofoten', lofotenSlices);
@@ -644,7 +652,7 @@ function* landmarkSlices(
   const gorgeSites = own('gorgesites', gorgeSitesSlices, 30, 900);
   // The new town: its streets, its finished houses and flats and the people about them, its
   // building sites with their cranes, and the police station, the hospital and the supermarket.
-  const newtownStreets = own('newtownstreets', newtownStreetSlices, 0, 900);
+  own('newtownstreets', newtownStreetSlices, 0, 900);
   const newtownHouses = own('newtownhouses', newtownHouseSlices, 10, 900);
   const newtownSites = own('newtownsites', newtownSiteSlices, 30, 1100);
   const newtownStation = own('newtownstation', newtownStationSlices, 0, 900);
@@ -937,7 +945,6 @@ function* landmarkSlices(
       if (due(near.forestcanal)) forestCanal.update(owed);
       if (due(near.forestsites)) forestSites.update(time, night, owed, player);
       if (due(near.gorgesites)) gorgeSites.update(time);
-      if (due(near.newtownstreets)) newtownStreets.update?.(night);
       if (due(near.newtownhouses)) newtownHouses.update?.(time, night, player);
       if (due(near.newtownsites)) newtownSites.update?.(owed, night);
       if (due(near.newtownstation)) newtownStation.update?.(owed, night, player);
