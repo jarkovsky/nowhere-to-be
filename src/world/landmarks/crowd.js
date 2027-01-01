@@ -92,8 +92,9 @@ export function striding(person, phase, reach = 0.46) {
 
 /**
  * A crowd of the people whose looks are `looks` (see lookOf in ../people.js; with `drawn` where
- * the place draws that person at a scale, as it does a child), and after them the geometries
- * `others`, each round its own joint. The result has:
+ * the place draws that person at a scale, as it does a child, and `farFrom` where their far shape
+ * takes over nearer than FAR, as it does for one all of whom moves in every frame), and after them
+ * the geometries `others`, each round its own joint. The result has:
  *
  *   mesh, rig      the one mesh, and its rig, in which the others are parts `first` and up
  *   people         each person's joints, hands and measures (see limbsOf)
@@ -110,9 +111,10 @@ export function striding(person, phase, reach = 0.46) {
  *   flush(), settle()   the rig's
  */
 export function createCrowd(looks, { others = [], ...options } = {}) {
-  const people = looks.map(({ drawn = 1, ...look }) => ({
+  const people = looks.map(({ drawn = 1, farFrom = FAR, ...look }) => ({
     ...limbsOf(look, drawn),
     drawn,
+    farFrom,
     distant: false,
     shown: null,
   }));
@@ -132,7 +134,7 @@ export function createCrowd(looks, { others = [], ...options } = {}) {
       if (eye) {
         const m = matrix.elements;
         const away = Math.hypot(m[12] - eye.x, m[14] - eye.z);
-        person.distant = away > FAR * (person.distant ? 1 - LEEWAY : 1 + LEEWAY);
+        person.distant = away > person.farFrom * (person.distant ? 1 - LEEWAY : 1 + LEEWAY);
       } else person.distant = false;
       if (person.distant) {
         if (person.shown !== 'far') NAMES.forEach((_, k) => rig.hide(base + k));

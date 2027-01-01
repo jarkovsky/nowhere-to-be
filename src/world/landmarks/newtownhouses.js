@@ -1170,7 +1170,8 @@ function scooterGeometry(rider) {
 function townsfolk(bouncers, round, scooterRound) {
   const man = lookFrom({ jacket: '#3f6688', trousers: '#4a4f55', hair: '#9a9a96', headgear: 'cap', hat: '#5a5f55' });
   const rider = child(0, { jacket: '#c4553f', trousers: '#2f3a48', headgear: 'climbing', hat: '#e8e2d2' });
-  const looks = [man, lookFrom(rider), ...bouncers.map((_, k) => lookFrom(child(k + 1)))];
+  // A child in the air is moved whole in every frame, which a far shape makes cheap: theirs takes over sooner.
+  const looks = [man, lookFrom(rider), ...bouncers.map((_, k) => ({ ...lookFrom(child(k + 1)), farFrom: 60 }))];
   const [MAN, RIDER, FIRST] = [0, 1, 2];
   // Drawn wherever in the town any of them is in view.
   const spots = [...round, ...scooterRound, ...bouncers].map(p => new THREE.Vector3(p.x, LEVEL + 1, p.z));
