@@ -41,6 +41,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector  # noqa: E402
 
 from kit import export, start  # noqa: E402
+from kit.coast import lantern  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import House, Place, toned  # noqa: E402
 from kit.works.base import bake_shade, darken_low  # noqa: E402
 
@@ -142,7 +144,7 @@ for side in (-1, 1):
     house.pipe([Vector((reach, TOP - 0.8, OUT)), Vector((reach, 3.9, OUT))], 0.095, BARREL, sides=6)
     house.pipe([Vector((reach, 4.0, OUT)), Vector((reach, HIGH + 0.1, OUT))], 0.045, ROD, sides=6)
     # A lamp on it, over the ramp's end.
-    house.lamp(Place((x - side * 0.34, 0, OUT), (0, 0, side)), 0, 5.4, IRON)
+    lantern(house, Place((x - side * 0.34, 0, OUT), (0, 0, side)), 0, 5.4, IRON)
 # The beam the ramp's end comes down on.
 house.box((-TOWER, HIGH - 0.66, TO - 0.36), (TOWER, HIGH - 0.325, TO + 0.08), BLACK, top=toned(BLACK, 1.15))
 towers = house.node('towers')
@@ -168,14 +170,45 @@ bake_shade(nodes, reach=1.2, darkest=0.5)
 for node in (abutment, towers, piles, footing, legs, driven):
     darken_low(node, -0.2, 0.9, 0.14)
 
-# --- From far away: the fjord's, whole -------------------------------------------------------------------------------
+# --- From far away: each of the pieces that stand out of the water by itself, without its rails and hinges ------------
 simple = House()
-simple.box((-half - 0.8, BED, FROM - 1.5), (half + 0.8, LOW - 0.12, FROM + 0.45), CONCRETE[0])
-simple.box((-half - 0.3, -0.3, 0), (half + 0.3, 0.0, LENGTH), PLATES[0], ramp)
+simple.box((-half - 0.8, BED, FROM - 2.5), (half + 0.8, LOW - 0.12, FROM + 0.45), CONCRETE[0], top=CONCRETE[1])
 for side in (-1, 1):
-    simple.lathe((side * TOWER, 0, OUT), [(0.48, BED), (0.4, TOP)], BLACK, 5, 80)
-    for z in PILES:
-        simple.lathe((side * ROW, 0, z), [(0.26, BED), (0.22, 2.45)], TIMBER[0], 4, 100)
-bake_shade([simple.node('far')], among=nodes, reach=1.2, darkest=0.5)
+    block = sorted((side * (half + 0.28), side * (half + 1.1)))
+    simple.box((block[0], BED, FROM - 1.3), (block[1], LOW + 0.3, FROM + 0.62), CONCRETE[2], top=CONCRETE[1])
+simple.box((post.x - 0.26, LOW + 0.28, post.z - 0.24), (post.x + 0.26, LOW + 1.42, post.z + 0.24), CABINET)
+simple.beam(tuple(post + Vector((0.3, 0, 0))), tuple(post + Vector((0.3, 0, 0)) + lean * 5.0), 0.1, 0.1, WHITE, up=(0, 0, 1))
+simple.box((-0.4, LOW + 1.1, 0.04), (0.4, LOW + 1.9, 0.15), ORANGE, buoy)
+simple.box((-0.045, LOW + 0.28, -0.045), (0.045, LOW + 1.2, 0.06), RAIL, buoy)
+seen_as([far_node(simple, 'far.abutment')], [abutment], reach=0.6, proud=0.15)
+
+simple.box((-half, -0.12, 0), (half, 0.0, LENGTH), PLATES[0], ramp)
+for side in (-1, 1):
+    inner, outer = sorted((side * half, side * (half + 0.3)))
+    simple.loft([[ramp(inner, low, d), ramp(outer, low, d), ramp(outer, 0.28, d), ramp(inner, 0.28, d)] for d, low in ((0, -0.5), (LENGTH, -0.3))], GIRDER)
+    simple.pipe([ramp(side * (half + 0.47), -0.13, 0.35), ramp(side * (half + 0.47), -0.13, LENGTH - 0.25)], 0.19, TUBE, sides=4)
+    x = side * (half + 0.15)
+    simple.beam(tuple(ramp(x, 1.22, 0.2)), tuple(ramp(x, 1.22, LENGTH - 1.25)), 0.06, 0.06, RAIL, up=tuple(ramp.up))
+    for d in (0.35, LENGTH - 1.4):
+        simple.box((x - 0.035, 0.2, d - 0.035), (x + 0.035, 1.24, d + 0.035), RAIL, ramp)
+for d, deep in ((0.02, 0.4), (2.5, 0.34), (5.0, 0.3), (LENGTH - 0.3, 0.28)):
+    simple.box((-half + 0.02, -deep, d), (half - 0.02, -0.06, d + 0.28), toned(GIRDER, 0.8), ramp)
+seen_as([far_node(simple, 'far.ramp', origin=(0, LOW, FROM))], [deck], reach=0.6, proud=0.15)
+
+for side in (-1, 1):
+    x, reach = side * TOWER, side * (half + 0.15)
+    simple.lathe((x, 0, OUT), [(0.5, BED, JACKET), (0.5, 0.8), (0.45, 0.8, BLACK), (0.45, 4.2), (0.36, 4.65), (0.36, TOP)], BLACK, 7, 40)
+    arm = sorted((x + side * 0.1, reach - side * 0.2))
+    simple.box((arm[0], TOP - 0.62, OUT - 0.2), (arm[1], TOP - 0.22, OUT + 0.2), ARM)
+    simple.pipe([Vector((reach, TOP - 0.7, OUT)), Vector((reach, 3.9, OUT))], 0.1, BARREL, sides=4)
+    simple.pipe([Vector((reach, 4.0, OUT)), Vector((reach, HIGH + 0.1, OUT))], 0.045, ROD, sides=3)
+simple.box((-TOWER, HIGH - 0.66, TO - 0.36), (TOWER, HIGH - 0.325, TO + 0.08), BLACK)
+seen_as([far_node(simple, 'far.towers')], [towers], reach=0.6, proud=0.15)
+
+for k, z in enumerate(PILES):
+    simple.lathe((ROW + 0.02 * ((k * 3) % 3 - 1), 0, z), [(0.26, BED, WET), (0.26, 0.5, TIMBER[k % 3]), (0.24, 2.4 + 0.07 * ((k * 5) % 3))], TIMBER[0], 5, 55, phase=k)
+for y, tone in ((1.85, TIMBER[1]), (0.95, TIMBER[2])):
+    simple.beam((ROW - 0.36, y, PILES[0] - 0.5), (ROW - 0.36, y, PILES[-1] + 0.5), 0.26, 0.3, tone)
+seen_as([far_node(simple, 'far.piles', origin=(ROW, 0, 0))], [piles], reach=0.6, proud=0.15)
 
 export('prop', __file__)

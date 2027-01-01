@@ -212,12 +212,12 @@ test('every model is within the budget of its kind', () => {
   }
 });
 
-test('the file a page starts with, the far lands’ packs and those that come after it hold the same shapes as the model files, to within what they keep, under 3.4 MB', async t => {
+test('the file a page starts with, the far lands’ packs and those that come after it hold the same shapes as the model files, to within what they keep, under 2.77 MB', async t => {
   const packed = await packedModels();
   t.diagnostic(`the models' file is ${packed.length} bytes gzipped, ${gunzipSync(packed).length} unpacked`);
   // Only what is built before the game can be played, or is seen or driven at the very start, counts towards this
   // (see placepacks.test.js and vehiclepacks.test.js).
-  assert.ok(packed.length < 3.4e6, `${packed.length} bytes`);
+  assert.ok(packed.length < 2.77e6, `${packed.length} bytes`);
   const kept = unpackModels(gunzipSync(packed));
   const atStart = Object.keys(kept);
   // Those only far lands use are in their packs instead (see landpacks.test.js), one that several use in each of them, and those only places built after the start use in theirs, as the vehicles that come later are.
@@ -408,23 +408,7 @@ test('the swatch reads as it was made: its nodes, their places, its colours and 
  * further off than it should, and one that cannot stand in is drawn near from any distance; either way its place
  * costs more from afar. No new model goes on this list, and one that is mended comes off it.
  */
-const ROUGH_FAR = [
-  'boatshed',
-  'cablebridge',
-  'cottageyard',
-  'emergencyhut',
-  'ferryquay',
-  'hipcottage',
-  'landingstage',
-  'logcottage',
-  'ringwall',
-  'roundtower',
-  'silverplane',
-  'stonewall',
-  'trolls/one',
-  'turfhut',
-  'winchpost',
-];
+const ROUGH_FAR = ['boatshed', 'cottageyard', 'hipcottage', 'logcottage', 'ringwall', 'roundtower'];
 
 test('the far shape of a model set down as a building can stand in for it, and is as near to it as the readme asks: the whole of it, or each piece of a kit', async () => {
   const { farRowsOf } = await import('../src/world/landmarks/homes.js');
