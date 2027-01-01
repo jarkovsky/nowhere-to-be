@@ -1,4 +1,5 @@
 // Every landmark's builder by name, for the object viewer and the geometry checks.
+import * as THREE from 'three';
 import { buildBridge } from '../world/landmarks/bridge.js';
 import { buildTunnel } from '../world/landmarks/tunnel.js';
 import { runToEnd } from '../core/slices.js';
@@ -100,6 +101,19 @@ import { buildHeaps } from '../world/heaps.js';
 import { buildMountainMine } from '../world/landmarks/mtnmine.js';
 import { buildMountainYard } from '../world/landmarks/mtnyard.js';
 import { CRITTER_HOMES } from '../world/landmarks/critterhomes.js';
+import { buildSigns } from '../world/landmarks/signs.js';
+import { buildRockCamp } from '../world/landmarks/rockcamp.js';
+import { buildRockBeach } from '../world/landmarks/rockbeach.js';
+import { buildSandPit } from '../world/landmarks/sandpit.js';
+import { buildQuarry } from '../world/landmarks/quarry.js';
+import { buildFootFarm } from '../world/landmarks/footfarm.js';
+import { buildSawmill } from '../world/landmarks/sawmill.js';
+import { buildFootOrchard } from '../world/landmarks/footorchard.js';
+import { buildFootLookout } from '../world/landmarks/footlookout.js';
+import { buildFootFields } from '../world/landmarks/footfields.js';
+import { buildFootFlock } from '../world/landmarks/footflock.js';
+import { buildHarbour } from '../world/landmarks/harbour.js';
+import { buildIsland } from '../world/landmarks/island.js';
 import { FOOTHILLS, HELIPAD, KRYSTOF, SPANS } from '../world/layout.js';
 import { drivingHeight, waterLevel } from '../world/terrain.js';
 
@@ -109,6 +123,9 @@ export const standing = (x, z) =>
 
 /** The highest the car's wheels can be at a point, up on the rock fin too, and on the foothills' viaduct's sleepers where nothing but a derailed train could go. */
 export const reachable = (x, z) => Math.max(drivingHeight(x, z, Infinity), viaductHeight(x, z, true) ?? -Infinity);
+
+/** A landmark the game builds a slice at a time, built at once: nothing here runs slices that are handed back. */
+const atOnce = slices => (group, obstacles) => runToEnd(slices(group, obstacles));
 
 export const LANDMARKS = {
   bridge: buildBridge,
@@ -216,11 +233,11 @@ export const LANDMARKS = {
   gorgecastle: buildGorgeCastle,
   gorgedam: buildGorgeDam,
   gorgesites: buildGorgeSites,
-  iceharbour: iceHarbourSlices,
-  iceshore: iceShoreSlices,
-  glacier: glacierSlices,
-  arcticwild: arcticWildSlices,
-  seaice: seaIceSlices,
+  iceharbour: atOnce(iceHarbourSlices),
+  iceshore: atOnce(iceShoreSlices),
+  glacier: atOnce(glacierSlices),
+  arcticwild: atOnce(arcticWildSlices),
+  seaice: atOnce(seaIceSlices),
   farice: buildFarIce,
   newtownstreets: buildNewtownStreets,
   newtownhouses: buildNewtownHouses,
@@ -238,5 +255,30 @@ export const LANDMARKS = {
     const canal = buildForestCanal(scene, obstacles);
     canal.update(0.016);
     return canal;
+  },
+  // The rock town's camp on the square, its beach and its sand pit.
+  rockcamp: buildRockCamp,
+  rockbeach: buildRockBeach,
+  sandpit: buildSandPit,
+  // The foothills' quarry, farm, sawmill, orchard, lookout hill, flock and fields.
+  quarry: buildQuarry,
+  footfarm: buildFootFarm,
+  sawmill: buildSawmill,
+  footorchard: buildFootOrchard,
+  footlookout: buildFootLookout,
+  footflock: buildFootFlock,
+  ...Object.fromEntries(
+    ['wheat', 'barley', 'meadow'].map(part => [
+      `foot${part}`,
+      (group, obstacles) => buildFootFields(group, obstacles, part),
+    ]),
+  ),
+  // The harbour and the island off the east coast.
+  harbour: buildHarbour,
+  island: buildIsland,
+  // The signs all over the world. Two of them hang on the tunnel's portal and the hut, which say where.
+  signs: group => {
+    const [tunnel, hut] = [buildTunnel(new THREE.Group(), []), buildHut(new THREE.Group(), [])];
+    return buildSigns(group, { tunnelPortal: tunnel.portal, hutBoard: hut.nameBoard });
   },
 };

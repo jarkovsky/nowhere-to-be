@@ -15,7 +15,7 @@
 // Each map lies on a grid of its own that stays where it is on the ground while the car drives on:
 // the map moves over it by whole dots, so the edges of the shadows don't crawl.
 import * as THREE from 'three';
-import { drawBlocks, drawWhole, makePlainer, plainerShape, scaleOf } from './casting.js';
+import { castingInto, drawBlocks, drawWhole, makePlainer, plainerShape, scaleOf } from './casting.js';
 import { SHADOW_LAYER } from './scatter.js';
 import { awaitsSending } from './sending.js';
 
@@ -557,6 +557,7 @@ export function castShadows(renderer, sun, shadows, targets, standing, unseen = 
       gone++;
     }
     drawing.triangles = triangles;
+    castingInto(drawing.dot);
     shadow.map = targets[spare];
     // What went into it before stays.
     const { clear } = renderer;
@@ -590,6 +591,7 @@ export function castShadows(renderer, sun, shadows, targets, standing, unseen = 
     try {
       camera.layers.enable(near.layer);
       shadowOnly.visible = true;
+      castingInto(near.dot);
       draw.call(this, casting, scene, camera);
       shadowOnly.visible = false;
       drawWhole();

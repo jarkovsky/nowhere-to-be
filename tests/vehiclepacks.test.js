@@ -16,7 +16,7 @@ import { unpackModels } from '../src/world/modelpack.js';
 import { unpack } from '../src/world/pack.js';
 
 /** The most the models fetched before the game can be played may come to, in bytes: a little over what they are (see placepacks.test.js). */
-const START = 2.95e6;
+const START = 3.4e6;
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const world = unpack(gunzipSync(await readFile(await compiledWorldFile(root))));
@@ -90,7 +90,7 @@ const nothing = () => {};
 const cars = VEHICLES.filter(id => id !== DEFAULTS.vehicle);
 const late = cars.filter(id => filesOf(id).some(name => packedIn[name]));
 
-test('the first file holds, of the vehicles, the one the game starts in and what is met or built at once, under 2.95 MB', t => {
+test('the first file holds, of the vehicles, the one the game starts in and what is met or built at once, under 3.4 MB', t => {
   const kept = unpackModels(gunzipSync(start));
   assert.ok(start.length < START, `${start.length} bytes`);
   const sizes = Object.fromEntries(ids.map(id => [id, files[`pack-${id}.bin`].length]));

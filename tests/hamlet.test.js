@@ -14,8 +14,8 @@ const mine = landmarks.places.hamlet.group.userData.obstacles;
 const { houses, boathouse } = LAKELAND.hamlet;
 const roads = [LAKELAND.road, ...TRACKS.filter(track => track.land).map(track => track.path)];
 const isBox = o => 'halfX' in o;
-/** A boat is the box of half-width 0.75 and half-length 1.7 (the one inside the boathouse has none of its own). */
-const isBoat = o => isBox(o) && o.halfX === 0.75 && o.halfZ === 1.7;
+/** A boat is the box of half-width 0.85 and half-length 2.25 (the one inside the boathouse has none of its own). */
+const isBoat = o => isBox(o) && o.halfX === 0.85 && o.halfZ === 2.25;
 /** A building's walls: a box of at least 2.4 m to the side. */
 const buildings = mine.filter(o => isBox(o) && Math.max(o.halfX, o.halfZ) >= 2.4);
 

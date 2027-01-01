@@ -1,15 +1,16 @@
 // The rough trail: the beds of churned earth with deep ruts dug in them, red-and-white waymarks on
-// posts beside it, and at the top of the ridge the lookout, a cairn of stones on one side of the
-// trail and a wooden bench on the other, facing out over the outlands.
+// stakes beside it, and at the top of the ridge the lookout, a cairn of stones on one side of the
+// trail and a bench on the other, facing out over the outlands.
+//
+// The stakes and the bench are modelled (models/waymark.py, models/trailbench.py) and set on the ground here; the
+// ruts and the cairn's stones are land, and are made here.
 import * as THREE from 'three';
 import { createRandom, smoothstep } from '../../core/math.js';
 import { ROUGH } from '../layout.js';
 import { RUTS, rutProfile, terrainHeight } from '../terrain.js';
 import { PartsBuilder, vertexColorMaterial } from '../build.js';
-import { framer } from './frame.js';
+import { building } from './homes.js';
 
-const WOOD = '#9a7550';
-const DARK_WOOD = '#6f5238';
 const STONES = ['#8d91a0', '#9a9ca6', '#7f8493', '#a6a69f'];
 /** The earth of the ruts, wet and dark, the hump between them, and the verge where it meets the ground. */
 const EARTH = {
@@ -62,22 +63,14 @@ function bedGeometry({ from, to }) {
   return geometry;
 }
 
-/** Posts with a red band between two white ones, as on the hiking trails at home, along the trail. */
-function buildWaymarks(parts, obstacles) {
+/** Stakes with a red band between two white ones, as on the hiking trails at home, along the trail. A car runs them over. */
+function buildWaymarks(parts) {
   const { path, winding } = ROUGH;
+  const stake = building('waymark');
   for (let s = 30; s < path.length - 12; s += 30) {
     if (winding.zones.some(z => s > z.from - 10 && s < z.to + 10)) continue;
     const p = path.offset(s, (Math.round(s / 30) % 2 ? 1 : -1) * 4.4);
-    const y = terrainHeight(p.x, p.z);
-    parts.box(0.22, 1.5, 0.22, '#7d6a4f', { x: p.x, y: y + 0.55, z: p.z });
-    for (const [h, color] of [
-      [1.06, '#f1ece0'],
-      [0.98, '#c8302a'],
-      [0.9, '#f1ece0'],
-    ]) {
-      parts.box(0.24, 0.08, 0.24, color, { x: p.x, y: y + h, z: p.z });
-    }
-    obstacles.push({ x: p.x, z: p.z, radius: 0.25 });
+    stake?.add(parts, { x: p.x, y: terrainHeight(p.x, p.z), z: p.z, ry: s * 0.7 }, ['post']);
   }
 }
 
@@ -114,22 +107,11 @@ function buildCairn(parts, obstacles) {
   obstacles.push({ x, z, radius: 1.15 });
 }
 
-/** A bench of boards on stout legs, with a back, facing the way `rotation` says. */
+/** The bench: a slab on two stones, looking the way `rotation` says. */
 function buildBench(parts, obstacles) {
-  const frame = framer(ROUGH.lookout.bench);
-  const { at } = frame;
-  const width = 2.1;
-  const base = frame.ground(0, 0);
-  // The legs go down to the ground under each, which falls away at the edge of the top.
-  for (const lx of [-0.85, 0.85]) {
-    const foot = Math.min(frame.ground(lx, -0.25), frame.ground(lx, 0.25)) - base - 0.1;
-    parts.box(0.12, 0.46 - foot, 0.5, DARK_WOOD, at(lx, (0.46 + foot) / 2, 0));
-    const back = frame.ground(lx, -0.24) - base - 0.1;
-    parts.box(0.1, 1.06 - back, 0.1, DARK_WOOD, at(lx, (1.06 + back) / 2, -0.24));
-  }
-  for (const lz of [-0.15, 0.05, 0.25]) parts.box(width, 0.05, 0.17, WOOD, at(0, 0.48, lz));
-  for (const ly of [0.7, 0.92]) parts.box(width, 0.15, 0.04, WOOD, at(0, ly, -0.3));
-  obstacles.push({ ...frame.local(0, 0), halfX: width / 2 + 0.1, halfZ: 0.4, rotation: frame.rotation, radius: 0 });
+  const { x, z, rotation } = ROUGH.lookout.bench;
+  building('trailbench')?.add(parts, { x, y: terrainHeight(x, z), z, ry: rotation }, ['bench']);
+  obstacles.push({ x, z, halfX: 1.05, halfZ: 0.2, rotation, radius: 0 });
 }
 
 export function buildLookout(scene, obstacles) {
@@ -139,7 +121,7 @@ export function buildLookout(scene, obstacles) {
     scene.add(bed);
   }
   const parts = new PartsBuilder();
-  buildWaymarks(parts, obstacles);
+  buildWaymarks(parts);
   buildCairn(parts, obstacles);
   buildBench(parts, obstacles);
   scene.add(parts.mesh());

@@ -21,6 +21,7 @@
     "models": "node scripts/models.mjs",
     "sheet": "node scripts/sheet.mjs",
     "typed": "node scripts/typed.mjs",
+    "far": "node scripts/far.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

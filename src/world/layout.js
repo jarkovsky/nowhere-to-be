@@ -5063,7 +5063,7 @@ export const LOFOTEN = (() => {
     /** The cabins on stilts at the water's edge, wooden racks for drying fish, boats, the church, jetty and lighthouse. */
     cabins: [
       ...[20, 27, 34, 41, -18, -24, -40, -46].map((bearing, i) =>
-        shore(bearing, 160, { paint: i % 2 ? '#d8a43f' : '#a5382b', long: 6.2 + (i % 3) * 0.6 }),
+        shore(bearing, 160, { paint: i % 2 ? '#d8a43f' : '#a5382b' }),
       ),
     ],
     houses: [
@@ -7617,8 +7617,8 @@ export const ROCKCAMP = (() => {
   const kitchenTo = round(278, 22);
   const camp = {
     tents: [
-      [128, 22, '#d2603a'],
-      [162, 22, '#3d7fb0'],
+      [128, 19, '#d2603a'],
+      [213, 22.5, '#3d7fb0'],
       [196, 22.5, '#d8b43a'],
       [258, 30, '#5d9a5c'],
     ].map(tent),
@@ -7955,13 +7955,15 @@ function boxPad(frame, { x0, x1, z0, z1 }, falloff, level) {
  * valley floor beside a river, say) for a `level` of 'ground'.
  */
 export const PADS = [
-  ...[...FJORD_VILLAGE.houses, ...FJORD_VILLAGE.boathouses, FJORD_VILLAGE.church].map(({ x, z, level }) => ({
+  ...[...FJORD_VILLAGE.houses, ...FJORD_VILLAGE.boathouses].map(({ x, z, level }) => ({
     x,
     z,
     level,
     radius: 6,
     falloff: 5,
   })),
+  // The church is seventeen metres long, and lies along the slope.
+  { x: FJORD_VILLAGE.church.x, z: FJORD_VILLAGE.church.z, level: FJORD_VILLAGE.church.level, radius: 9, falloff: 7 },
   ...FARMS.map(({ x, z }) => ({ x, z, radius: 16, falloff: 10 })),
   ...VILLAGE.houses.map(({ x, z }) => ({ x, z, radius: 6, falloff: 6 })),
   // Under the whole of the fire station, its yard and the lawn beside it, a little lower than the land there for the
