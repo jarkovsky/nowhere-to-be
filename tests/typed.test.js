@@ -152,18 +152,6 @@ export const side = other => [other.wall(4), other.name(), other.push(1), consol
   );
 });
 
-test('the shapes in a function recorded as a fallback are counted, and told apart', () => {
-  const both = `${SHED}\nexport const shedInCode = parts => parts.box(4, 3, 5);`;
-  const record = {
-    ...RECORD,
-    thing: { ...RECORD.thing, 'src/shed.js': 3 },
-    fallbackIn: { 'src/shed.js': { shedInCode: 'the shed (shed)' } },
-  };
-  const { faults, rows } = standing(world({ 'src/shed.js': both }), record);
-  assert.deepEqual(faults, []);
-  assert.deepEqual(rows.find(row => row.file === 'src/shed.js').fallbacks, { shedInCode: 1 });
-});
-
 test('removing shapes passes, and lowering the record takes it down to what is left and never up', () => {
   const less = { 'src/shed.js': SHED.replace('  parts.box(4, 3, 5);\n', ''), 'src/yard.js': null };
   assert.deepEqual(faultsOf(less), []);

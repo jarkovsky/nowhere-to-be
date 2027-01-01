@@ -446,13 +446,13 @@ export const MODELS = [
     id: 'air.helicopter',
     name: 'Rescue helicopter',
     group: 'Aircraft and trains',
-    create: () => buildHelicopter(VALLEY_RESCUE.livery).root,
+    create: () => buildHelicopter(VALLEY_RESCUE.file).root,
   },
   {
     id: 'air.krystof',
     name: 'Kryštof air ambulance',
     group: 'Aircraft and trains',
-    create: () => buildHelicopter(AIR_AMBULANCE.livery).root,
+    create: () => buildHelicopter(AIR_AMBULANCE.file).root,
   },
   { id: 'rail.railbus', name: 'Railbus', group: 'Aircraft and trains', create: () => railbus() },
   {

@@ -11,8 +11,6 @@ import { LANE } from '../../vehicles/traffic.js';
 import { fileOf } from '../../vehicles/modelled.js';
 import { framer } from './frame.js';
 import { placeMesh, raise } from './raised.js';
-import { Faces, WINDOWS, addBench, addWallLamp, addWindow, blockGeometry } from './house.js';
-import { glowOf } from '../windowlight.js';
 import { roofOverBox } from '../roofs.js';
 import { createPosedMesh } from '../posed.js';
 import { penetration } from '../../core/collision.js';
@@ -130,13 +128,9 @@ function buildBufferStop(parts, obstacles) {
   obstacles.push({ x: p.x, z: p.z, radius: 1.3 });
 }
 
-/**
- * The halt where its model is there (models/halt.py): the platform laid in lengths of two metres,
- * the shelter and the two lamps. False where it is not, and the halt is built in code.
- */
-function modelledHalt(parts, shelter, edge) {
+/** The halt from its model (models/halt.py): the platform laid in lengths of two metres, the shelter and the two lamps. */
+function standHalt(parts, shelter, edge) {
   const found = fileOf('halt');
-  if (!found) return false;
   const { from, to, side } = HALT;
   // Everything looks across the platform at the line.
   const stand = (place, only) =>
@@ -153,56 +147,6 @@ function modelledHalt(parts, shelter, edge) {
   }
   stand(shelter, ['walls', 'glow', 'glow.pane']);
   for (const s of [from + 3, to - 3]) stand(trackside(s, side * 3.9, 0.75), ['post', 'glow.post']);
-  return true;
-}
-
-/** The halt built in code, for where there is no model. */
-function plainHalt(parts, { at }, shelter, edge) {
-  const { from, to, side } = HALT;
-  const width = 3;
-  const middle = side * (1.75 + width / 2);
-  for (let s = from; s < to; s += 2) {
-    const a = trackside(s, middle, 0.38);
-    const b = trackside(Math.min(s + 2.05, to), middle, 0.38);
-    parts.beam(a, b, width, '#b7b2a6', 0.75);
-    parts.beam(
-      trackside(s, edge + side * 0.2, 0.77),
-      trackside(Math.min(s + 2.05, to), edge + side * 0.2, 0.77),
-      0.25,
-      '#f1ede2',
-      0.03,
-    );
-  }
-  // The shelter, of brick.
-  // Local Z runs along the line and local X points to its left, so `out` points away from the track.
-  const out = -side;
-  const back = out * 0.9;
-  // Its walls are darker towards the platform and under the roof, and the roof is dark underneath.
-  parts.add(blockGeometry(0.3, 4.45, 0, 2.5), '#b8664a', at(back, 0, 0));
-  for (const lz of [-2.1, 2.1]) parts.add(blockGeometry(1.5, 0.25, 0, 2.5), '#b8664a', at(back - out * 0.9, 0, lz));
-  const pieces = new Faces();
-  pieces.box([-1.3, -0.09, -2.5], [1.3, 0.09, 2.5], '#5d4a3e', { shade: h => (h < 0 ? 0.6 : 1) });
-  pieces.box([-1.36, -0.13, -2.56], [-1.24, 0.13, 2.56], '#e4dccb');
-  pieces.box([1.24, -0.13, -2.56], [1.36, 0.13, 2.56], '#e4dccb');
-  parts.add(pieces.geometry(), null, at(back - out * 0.7, 2.6, 0, { rz: out * 0.12 }));
-  // The bench faces the line, under a lamp on the back wall.
-  const facing = { ry: shelter.ry - (out * Math.PI) / 2 };
-  addBench(parts, at(back - out * 0.15, 0, -0.5, facing), { width: 2.6 });
-  addWallLamp(parts, at(back - out * 0.15, 2.2, -0.5, facing));
-  parts.box(0.06, 1, 0.8, '#e8c53a', at(back - out * 0.17, 1.55, 1.65)); // timetable
-  // A window in the back wall, over the bench, where the lamp shows from the lane.
-  const pane = { width: 0.9, height: 0.75, style: WINDOWS.shed };
-  addWindow(parts, at(back + out * 0.15, 1.5, 0.6, { ry: shelter.ry + (out * Math.PI) / 2 }), { ...pane, lit: true });
-  addWindow(parts, at(back - out * 0.15, 1.5, 0.6, facing), { ...pane, lit: false });
-  // A lamp at each end of the platform, lit at night.
-  const head = new Faces();
-  head.box([-0.25, 0.02, -0.15], [0.25, 0.14, 0.15], '#4f5a55');
-  head.box([-0.2, -0.06, -0.11], [0.2, 0.02, 0.11], '#e9e2c6', { glow: glowOf(1, 0) });
-  for (const s of [from + 3, to - 3]) {
-    const lamp = trackside(s, side * 3.9, 0.75);
-    parts.add(new THREE.CylinderGeometry(0.07, 0.09, 3.6, 6), '#4f5a55', { ...lamp, y: lamp.y + 1.8 });
-    parts.add(head.geometry(), null, { ...lamp, y: lamp.y + 3.54 });
-  }
 }
 
 function buildHalt(parts, obstacles) {
@@ -211,7 +155,7 @@ function buildHalt(parts, obstacles) {
   // The shelter at the back of the platform, with a bench and a timetable.
   const shelter = trackside((from + to) / 2, side * 4.3, 0.75);
   const frame = framer({ x: shelter.x, z: shelter.z, rotation: shelter.ry }, shelter.y);
-  if (!modelledHalt(parts, shelter, edge)) plainHalt(parts, frame, shelter, edge);
+  standHalt(parts, shelter, edge);
   const { local } = frame;
   const width = 3;
   const middle = side * (1.75 + width / 2);

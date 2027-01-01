@@ -485,12 +485,7 @@ function pump(parts, obstacles) {
   const { at, local } = framer(entry.frame);
   const { x, z } = entry.pump;
   parts.box(6.4, 0.2, 1.3, '#cfcabb', at(x + 0.1, 0.1, z));
-  if (!standPump(parts, at(x, 0, z))) {
-    parts.box(0.9, 1.7, 0.55, '#3d6f8f', at(x, 1.05, z));
-    parts.box(0.94, 0.22, 0.59, '#e6e0d0', at(x, 1.55, z));
-    parts.box(0.5, 0.26, 0.04, '#26343a', at(x, 1.25, z + 0.29));
-    parts.box(0.12, 0.3, 0.14, '#2f3331', at(x + 0.5, 0.95, z + 0.2));
-  }
+  standPump(parts, at(x, 0, z));
   const p = local(x, z);
   obstacles.push({ x: p.x, z: p.z, halfX: 3.2, halfZ: 0.65, rotation: entry.frame.rotation, radius: 0.1 });
 }

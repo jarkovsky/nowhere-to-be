@@ -4,20 +4,14 @@
 // runs a long scar of torn earth, with a few panels and a wheel scattered along it.
 //
 // The plane and all that came off it are a model made in Blender (see models/wreck.py), life size.
-// The one built from boxes here is for when the file of models could not be had.
 import * as THREE from 'three';
 import { createRandom, valueNoise } from '../../core/math.js';
 import { CRASH } from '../layout.js';
 import { placeDrawn, terrainHeight } from '../terrain.js';
 import { fileOf } from '../../vehicles/modelled.js';
-import { PartsBuilder, vertexColorMaterial } from '../build.js';
+import { PartsBuilder } from '../build.js';
 import { framer } from './frame.js';
 
-const CREAM = '#e3d6b4';
-const RED = '#a9483b';
-const GLASS = '#44535a';
-const METAL = '#8d8f88';
-const DARK = '#2c2b29';
 const EARTH = ['#6d4f34', '#85633f', '#5f452d'];
 
 /** Further from the camera than this, in metres, the modelled plane is drawn as its far shape. */
@@ -26,96 +20,11 @@ const FAR = 130;
 /** Which piece of the plane's skin lies at each of CRASH.panels. */
 const PIECES = ['door', 'sheet', 'cowl', 'sheet'];
 
-/** How far each wing of the plane built here reaches from the side of the fuselage. */
+/** How far each wing reaches from the side of the fuselage, and how deep it is, before `SIZE`. */
 const SPAN = 5.2;
 const CHORD = 1.45;
-/** The tail sticks up this far above the ground, in the plane's own frame. */
-const BELLY = 0.12;
-/** The plane is built life size, then made a fifth bigger, so it can be made out from far along the track. */
+/** What is solid of its wings is laid out for a plane this much smaller than the model. */
 const SIZE = 1.2;
-
-/**
- * A wing, flat, from its root at x = 0 out to `length`, a little thicker towards the root and
- * with a faded red tip. `side` is 1 or -1: which way it points.
- */
-function wing(parts, at, side, { length = SPAN, tip = true } = {}) {
-  const [thick, tipLength] = [0.14, 0.55];
-  const body = length - (tip ? tipLength : 0);
-  parts.box(body, thick, CHORD, CREAM, at(side * (body / 2), 0, 0));
-  if (tip) parts.box(tipLength, thick - 0.02, CHORD - 0.04, RED, at(side * (body + tipLength / 2), 0, 0));
-}
-
-/** The plane, built in its own frame: belly on the ground at y = 0, nose towards +Z, left wing to +X. */
-function planeParts(parts) {
-  const at = (x, y, z, extra = {}) => ({ x, y, z, ...extra });
-  // Cabin, with the cowling in front of it and the tail boom behind, each a little narrower.
-  parts.box(1.2, 1.35, 2.6, CREAM, at(0, BELLY + 0.675, 0.1));
-  parts.box(1.1, 1.0, 1.5, CREAM, at(0, BELLY + 0.5, 2.15));
-  parts.box(0.96, 1.05, 1.7, CREAM, at(0, BELLY + 0.62, -2.05));
-  parts.box(0.7, 0.8, 1.5, CREAM, at(0, BELLY + 0.7, -3.5));
-  parts.box(0.46, 0.55, 1.1, CREAM, at(0, BELLY + 0.78, -4.6));
-  // A faded red stripe all the way along, a little proud of the paint, and dark windows.
-  for (const side of [-1, 1]) {
-    parts.box(0.03, 0.14, 2.6, RED, at(side * 0.6, BELLY + 0.62, 0.1));
-    parts.box(0.03, 0.14, 1.5, RED, at(side * 0.55, BELLY + 0.5, 2.15));
-    parts.box(0.03, 0.12, 1.7, RED, at(side * 0.49, BELLY + 0.6, -2.05));
-    parts.box(0.03, 0.12, 1.5, RED, at(side * 0.355, BELLY + 0.68, -3.5));
-    parts.box(0.03, 0.55, 1.35, GLASS, at(side * 0.6, BELLY + 1.0, 0.45));
-    parts.box(0.03, 0.5, 0.7, GLASS, at(side * 0.6, BELLY + 1.0, -0.85));
-  }
-  // The windscreen, raked back.
-  parts.box(1.02, 0.5, 0.05, GLASS, at(0, BELLY + 1.38, 1.4, { rx: -0.5 }));
-  // The nose: a dark intake in the cowling, a red cap and the spinner, set back a little where it struck.
-  parts.box(0.8, 0.5, 0.04, DARK, at(0, BELLY + 0.4, 2.92));
-  parts.box(1.14, 0.18, 1.56, RED, at(0, BELLY + 0.9, 2.15));
-  parts.add(new THREE.ConeGeometry(0.3, 0.5, 8), METAL, at(0, BELLY + 0.55, 3.2, { rx: Math.PI / 2 }));
-  // The propeller: one blade standing up, bent over at its tip; the other broken off short.
-  parts.box(0.14, 1.0, 0.05, DARK, at(0, BELLY + 1.05, 3.35));
-  parts.box(0.14, 0.45, 0.05, DARK, at(0, BELLY + 1.7, 3.3, { rx: -0.7 }));
-  parts.box(0.14, 0.3, 0.05, DARK, at(0, BELLY + 0.3, 3.35));
-  // The middle of the wing over the cabin, and the wing that is left, on a strut.
-  parts.box(1.2, 0.14, CHORD, CREAM, at(0, BELLY + 1.42, 0.1));
-  wing(parts, (x, y, z, extra) => at(x + 0.6, BELLY + 1.42 + y, z + 0.1, extra), 1);
-  parts.beam({ x: 0.6, y: BELLY + 0.3, z: 0.1 }, { x: 2.6, y: BELLY + 1.36, z: 0.1 }, 0.07, METAL);
-  // Where the other came off: a stump of wing, torn across, with ribs showing.
-  parts.box(0.55, 0.14, CHORD, CREAM, at(-0.88, BELLY + 1.42, 0.1));
-  for (const z of [-0.5, 0, 0.5]) {
-    parts.box(0.34, 0.06, 0.05, METAL, at(-1.35, BELLY + 1.45, 0.1 + z + 0.04 * Math.sign(z), { rz: 0.2 * z }));
-  }
-  // The tail: a fin that is still straight, with a red rudder, and the tailplane, one side bent down.
-  parts.box(0.1, 1.5, 1.1, CREAM, at(0, BELLY + 1.5, -4.35, { rx: 0.0 }));
-  parts.box(0.12, 1.25, 0.5, RED, at(0, BELLY + 1.62, -5.15));
-  parts.box(1.5, 0.12, 0.8, CREAM, at(0.85, BELLY + 0.95, -4.65));
-  parts.box(1.5, 0.12, 0.8, CREAM, at(-0.95, BELLY + 0.9, -4.65, { rz: 0.3 }));
-  // The undercarriage: a wheel still on its bent leg on the left, folded back under the wing.
-  parts.box(0.09, 0.9, 0.14, METAL, at(0.9, BELLY + 0.1, 0.55, { rz: -0.9 }));
-  parts.add(
-    new THREE.CylinderGeometry(0.33, 0.33, 0.2, 10),
-    DARK,
-    at(1.45, BELLY + 0.1, 0.6, { rz: Math.PI / 2 - 0.15 }),
-  );
-  parts.add(
-    new THREE.CylinderGeometry(0.15, 0.15, 0.24, 8),
-    METAL,
-    at(1.45, BELLY + 0.1, 0.6, { rz: Math.PI / 2 - 0.15 }),
-  );
-}
-
-/** Parts of the plane laid in the world: settled on the slope, nose low. */
-function settle(parts, from, { x, z, rotation }, ground = terrainHeight) {
-  const [nose, tail] = [3 * SIZE, -4.5 * SIZE].map(lz => {
-    const p = framer({ x, z, rotation }, 0).local(0, lz);
-    return ground(p.x, p.z);
-  });
-  // The ground falls away to the nose; the plane lies along it, a little more nose-down.
-  const pitch = Math.atan2(tail - nose, 7.5 * SIZE) + 0.05;
-  const matrix = new THREE.Matrix4().compose(
-    new THREE.Vector3(x, ground(x, z) - BELLY * SIZE - 0.04, z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, rotation, 0, 'YXZ')),
-    new THREE.Vector3(SIZE, SIZE, SIZE),
-  );
-  for (const part of parts.parts.slice(from)) part.applyMatrix4(matrix);
-}
 
 /**
  * Where something that lies on the ground goes: about (x, z), its local +Z turned by `rotation`,
@@ -147,7 +56,8 @@ function lying({ x, z, rotation }, halfX, halfZ, { pitch = 0, sunk = 0, ground =
 const ABOUT = new THREE.Matrix4().makeRotationY(Math.PI);
 
 /** The plane of the model where `matrix` puts it, whole or (with `far`) as its far shape, in one mesh. */
-function modelledPlane(found, matrix, far = false) {
+function modelledPlane(matrix, far = false) {
+  const found = fileOf('wreck');
   const parts = new PartsBuilder();
   const nodes = far ? found.far : [found.node('body'), found.node('wheel.l')];
   for (const node of nodes) parts.add(node.geometry, null, matrix.clone().multiply(ABOUT).multiply(node.modelMatrix));
@@ -159,16 +69,7 @@ const settled = (at, ground) => lying(at, 1.6, 2.4, { pitch: 0.012, sunk: 0.08, 
 
 /** The wreck on its own at the origin, nose low and facing -Z like the other models, for the viewer. */
 export function wreckedPlane() {
-  const found = fileOf('wreck');
-  if (found)
-    return modelledPlane(
-      found,
-      settled({ x: 0, z: 0, rotation: Math.PI }, () => 0),
-    );
-  const parts = new PartsBuilder({ bevel: 0.04 });
-  planeParts(parts);
-  settle(parts, 0, { x: 0, z: 0, rotation: Math.PI }, () => 0);
-  return new THREE.Mesh(parts.geometry(), vertexColorMaterial);
+  return modelledPlane(settled({ x: 0, z: 0, rotation: Math.PI }, () => 0));
 }
 
 /** The torn-off wing, lying on the ground. */
@@ -183,20 +84,7 @@ function looseWing(parts, obstacles) {
     rotation,
     radius: 0,
   });
-  const found = fileOf('wreck');
-  if (found) {
-    parts.add(found.node('wing').geometry, null, lying(CRASH.wing, 2.6, 0.6, { sunk: 0.06 }).multiply(ABOUT));
-    return;
-  }
-  // Its root end faces the plane, torn across; it lies on its side edge on a tussock, tilted.
-  const start = parts.parts.length;
-  wing(parts, (lx, ly, lz, extra) => ({ x: lx - SPAN / 2, y: ly + 0.16, z: lz, ...extra }), 1);
-  const turn = new THREE.Matrix4().compose(
-    new THREE.Vector3(x, y, z),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(0.1, rotation, 0, 'YXZ')),
-    new THREE.Vector3(SIZE, SIZE, SIZE),
-  );
-  for (const part of parts.parts.slice(start)) part.applyMatrix4(turn);
+  parts.add(fileOf('wreck').node('wing').geometry, null, lying(CRASH.wing, 2.6, 0.6, { sunk: 0.06 }).multiply(ABOUT));
 }
 
 /** A strip of torn earth along the scar, narrowest where the plane first touched down, with a berm of earth along each side. */
@@ -287,41 +175,15 @@ const LIFTED = new THREE.Matrix4().makeTranslation(0, 0.085, 0);
 /** Panels of the plane's skin lying about, and a wheel that came off. */
 function debris(parts, obstacles) {
   const found = fileOf('wreck');
-  if (found) {
-    CRASH.panels.forEach((at, i) =>
-      parts.add(found.node(PIECES[i]).geometry, null, lying(at, 0.4, 0.4, { sunk: 0.015 })),
-    );
-    const { x, z } = CRASH.wheel;
-    const at = { x, z, rotation: 0 };
-    parts.add(found.node('wheel').geometry, null, lying(at, 0.3, 0.3).multiply(LIFTED));
-    // Lying flat in the grass, the wheel is a bump a car rides over.
-    const climb = placeDrawn(x, z, parts.parts.at(-1));
-    parts.add(found.node('leg').geometry, null, lying({ x: x + 0.75, z: z + 0.35, rotation: 0.5 }, 0.4, 0.4));
-    obstacles.push({ x, z, radius: 0.5, climb });
-    return;
-  }
-  const random = createRandom(4517);
-  CRASH.panels.forEach(({ x, z, rotation }, i) => {
-    const y = terrainHeight(x, z);
-    const [w, d] = [0.6 + random() * 0.4, 0.5 + random() * 0.3];
-    // Lying almost flat, a little tipped.
-    const lean = 0.05;
-    parts.box(w, 0.04, d, i % 3 === 0 ? RED : CREAM, {
-      x,
-      y: y + 0.02 + (w / 2) * Math.sin(lean),
-      z,
-      ry: rotation,
-      rz: lean,
-    });
-  });
+  CRASH.panels.forEach((at, i) =>
+    parts.add(found.node(PIECES[i]).geometry, null, lying(at, 0.4, 0.4, { sunk: 0.015 })),
+  );
   const { x, z } = CRASH.wheel;
-  const y = terrainHeight(x, z);
-  parts.add(new THREE.CylinderGeometry(0.33, 0.33, 0.2, 10), DARK, { x, y: y + 0.1, z, rz: 0.12 });
-  const tyre = parts.parts.at(-1);
-  parts.add(new THREE.CylinderGeometry(0.15, 0.15, 0.24, 8), METAL, { x, y: y + 0.1, z, rz: 0.12 });
+  const at = { x, z, rotation: 0 };
+  parts.add(found.node('wheel').geometry, null, lying(at, 0.3, 0.3).multiply(LIFTED));
   // Lying flat in the grass, the wheel is a bump a car rides over.
-  const climb = placeDrawn(x, z, tyre, parts.parts.at(-1));
-  parts.box(0.09, 0.8, 0.14, METAL, { x: x + 0.45, y: y + 0.1, z, ry: 0.5, rz: Math.PI / 2 - 0.05 });
+  const climb = placeDrawn(x, z, parts.parts.at(-1));
+  parts.add(found.node('leg').geometry, null, lying({ x: x + 0.75, z: z + 0.35, rotation: 0.5 }, 0.4, 0.4));
   obstacles.push({ x, z, radius: 0.5, climb });
 }
 
@@ -378,23 +240,14 @@ function wildlife(parts) {
   }
 }
 
-/** The plane where it came to rest: the model, a plain shape of it from far off, or else the one built here. */
-function plane(parts) {
-  const found = fileOf('wreck');
-  if (!found) {
-    // Built in its own frame, then settled onto the slope.
-    const built = new PartsBuilder({ bevel: 0.04 });
-    planeParts(built);
-    settle(built, 0, CRASH);
-    parts.parts.push(...built.parts);
-    return null;
-  }
+/** The plane where it came to rest: the model, and a plain shape of it from far off. */
+function plane() {
   // About its own middle, which is what it is near to or far from.
   const lies = settled(CRASH);
   const shown = new THREE.LOD();
   shown.position.setFromMatrixPosition(lies);
   lies.setPosition(0, 0, 0);
-  shown.addLevel(modelledPlane(found, lies), 0).addLevel(modelledPlane(found, lies, true), FAR, 0.05);
+  shown.addLevel(modelledPlane(lies), 0).addLevel(modelledPlane(lies, true), FAR, 0.05);
   shown.levels[1].object.visible = false;
   // The one not drawn is left alone each frame, so both have their place from the start.
   shown.updateMatrixWorld(true);
@@ -403,17 +256,15 @@ function plane(parts) {
 
 export function buildCrash(scene, obstacles) {
   const parts = new PartsBuilder();
-  const shown = plane(parts);
-  if (shown) scene.add(shown);
+  scene.add(plane());
   looseWing(parts, obstacles);
   scar(parts);
   debris(parts, obstacles);
   wildlife(parts);
   // The fuselage from the tail to the nose, the wing and the tailplane.
   const { local } = framer(CRASH);
-  const [back, front, wide] = shown ? [-4.8, 2.35, 0.8] : [-4.9 * SIZE, 3.1 * SIZE, 0.75 * SIZE];
-  const [tail, nose] = [local(0, back), local(0, front)];
-  obstacles.push({ ax: tail.x, az: tail.z, bx: nose.x, bz: nose.z, radius: wide });
+  const [tail, nose] = [local(0, -4.8), local(0, 2.35)];
+  obstacles.push({ ax: tail.x, az: tail.z, bx: nose.x, bz: nose.z, radius: 0.8 });
   obstacles.push({
     ...local(3.3 * SIZE, 0.1 * SIZE),
     halfX: (SPAN / 2 + 0.2) * SIZE,
@@ -422,7 +273,7 @@ export function buildCrash(scene, obstacles) {
     radius: 0,
   });
   obstacles.push({
-    ...local(0, shown ? -4.95 : -4.65 * SIZE),
+    ...local(0, -4.95),
     halfX: 1.8 * SIZE,
     halfZ: 0.5 * SIZE,
     rotation: CRASH.rotation,

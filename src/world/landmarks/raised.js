@@ -2,7 +2,7 @@
 // places they stand in. A model's front looks the way a car's does; a place's local +Z is its front
 // (see frame.js), so each is turned half round as it is set down. Its nodes go by their names to one
 // of three builders: `glass…` to the panes, which are clear, `glow…` to what lights up at night, and
-// the rest to the place's own parts, so a building costs no more to draw than one built in code.
+// the rest to the place's own parts, so a building costs no more to draw than if it were typed there.
 import * as THREE from 'three';
 import { runToEnd } from '../../core/slices.js';
 import { windowGlow } from '../glow.js';

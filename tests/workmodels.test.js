@@ -5,7 +5,6 @@ import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { useModels } from '../src/vehicles/modelled.js';
 import { dumpTruck, excavator, grader, roller, skidSteer } from '../src/world/landmarks/roadworks.js';
 import { asItStands, workMachine } from '../src/world/landmarks/workmodels.js';
 import { model } from '../src/world/models.js';
@@ -118,25 +117,18 @@ test('a machine is drawn in two calls, and in one of a few hundred triangles fur
   }
 });
 
-test('without the models each machine is built of boxes, with the same parts to turn', () => {
-  const makes = [excavator, dumpTruck, skidSteer, roller, grader];
-  const modelled = makes.map(make => make({ fill: '#8c7457' }));
-  useModels(false);
-  try {
-    makes.forEach((make, i) => {
-      const built = make({ fill: '#8c7457' });
-      const kept = modelled[i];
-      for (const key of ['upper', 'boom', 'stick', 'bucket', 'load', 'bed', 'arms', 'drum']) {
-        assert.equal(Boolean(built[key]?.isObject3D), Boolean(kept[key]?.isObject3D), `${make.name}: ${key}`);
-      }
-      assert.equal(built.wheels?.length, kept.wheels?.length, `${make.name}'s wheels`);
-      for (const key of ['leans', 'poses', 'pivot', 'top', 'cab', 'reach']) {
-        assert.equal(typeof built[key], typeof kept[key], `${make.name}: ${key}`);
-      }
-      assert.ok(!built.parts, 'it is looked at mesh by mesh');
-    });
-  } finally {
-    useModels(true);
+test('each machine has the parts that are turned to work it, and says how', () => {
+  for (const [make, parts, says] of [
+    [excavator, ['upper', 'boom', 'stick', 'bucket', 'load'], ['leans', 'tip', 'sweep']],
+    [dumpTruck, ['bed', 'load'], ['pivot', 'top', 'cab', 'front', 'rear']],
+    [skidSteer, ['arms', 'bucket', 'load'], ['poses', 'reach']],
+    [roller, ['drum'], ['length']],
+    [grader, [], ['pivot', 'length']],
+  ]) {
+    const made = make({ fill: '#8c7457' });
+    for (const key of parts) assert.ok(made[key]?.isObject3D, `${make.name}: ${key}`);
+    for (const key of says) assert.ok(made[key] !== undefined, `${make.name}: ${key}`);
+    if (make !== excavator) assert.ok(made.wheels.length >= 3, `${make.name}'s wheels`);
   }
 });
 

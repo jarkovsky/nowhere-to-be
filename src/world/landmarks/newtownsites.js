@@ -432,9 +432,9 @@ function* site(plot, parts, fine, cranes, group) {
       box(x1 - x0 + 1, 0.04, z0 - z1 + 1, '#6e5640', (x0 + x1) / 2, 0, (z0 + z1) / 2);
       heap(kit, x1 + 3, (z0 + z1) / 2 - 3, 3, 1.8, EARTH);
       yield 'sites';
-      setDown(group, parts, posedExcavator(), kit.frame.at(x0 + 1.5, 0, z1 - 4, { ry: plot.rotation + 2.6 }));
+      setDown(group, posedExcavator(), kit.frame.at(x0 + 1.5, 0, z1 - 4, { ry: plot.rotation + 2.6 }));
       yield 'sites';
-      setDown(group, parts, dumpTruck(), kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
+      setDown(group, dumpTruck(), kit.frame.at(x1 + 2.5, -0.035, back + 8, { ry: plot.rotation + 0.2 }));
       kit.builder(x0 - 1.5, z0 + 1.5, 2.4, 1);
       break;
     }
@@ -549,7 +549,7 @@ function* site(plot, parts, fine, cranes, group) {
       yield 'sites';
       // Concrete mixer lorry by the front.
       const lorry = Math.min(block.x1 + 4.5, plot.width / 2 - 4);
-      setDown(group, parts, mixerLorry(), kit.frame.at(lorry, 0, -5.5, { ry: plot.rotation + Math.PI / 2 }));
+      setDown(group, mixerLorry(), kit.frame.at(lorry, 0, -5.5, { ry: plot.rotation + Math.PI / 2 }));
       kit.builder(block.x1 + 1.6, -9, -1.2, 2);
       kit.builder(block.x0 + 6, -21.5, 3.1);
       kit.builder(block.x0 + 9, -21.8, 2.9, 1);
@@ -612,7 +612,7 @@ function* site(plot, parts, fine, cranes, group) {
       cementMixer(kit, 0, -12);
       for (let k = 0; k < 6; k++) pallet(kit, -2.5 + (k % 3) * 1.4, -6 - Math.floor(k / 3) * 1.1);
       yield 'sites';
-      setDown(group, parts, posedLoader(), kit.frame.at(-4, 0, -22, { ry: plot.rotation + 2.2 }));
+      setDown(group, posedLoader(), kit.frame.at(-4, 0, -22, { ry: plot.rotation + 2.2 }));
       kit.builder(-1, -9.5, 0.8);
       kit.builder(ox + 3.6, oz + 4.6, 2.8, 1);
       cranes.piles.set(plot.id, { ...kit.local(-1.1, -6.5), y: LEVEL });
@@ -672,40 +672,11 @@ function posedLoader() {
   return machine;
 }
 
-/** A concrete mixer lorry: the model or, for want of it, a grey cab and chassis, and the drum, striped, tipped back over it, with its chute. */
-function mixerLorry() {
-  const model = workMachine('mixerlorry', { painted: '#e9e5da' });
-  if (model) return model;
-  const parts = new PartsBuilder({ bevel: 0.06 });
-  parts.box(1.2, 0.6, 7.4, '#34383b', { y: 0.9 });
-  parts.box(2.45, 1.6, 1.9, '#e6e2d8', { y: 2, z: -2.9 });
-  parts.box(2.3, 0.7, 0.06, '#45555c', { y: 2.45, z: -3.86 });
-  for (const x of [-1.23, 1.23]) parts.box(0.06, 0.6, 1.1, '#45555c', { x, y: 2.45, z: -2.95 });
-  parts.add(new THREE.CylinderGeometry(1.15, 0.8, 4.6, 12), '#d8d4ca', { y: 2.6, z: 0.9, rx: Math.PI / 2 - 0.22 });
-  parts.add(new THREE.CylinderGeometry(0.8, 0.45, 1, 12), '#d8d4ca', { y: 3.15, z: 3.6, rx: Math.PI / 2 - 0.22 });
-  for (const z of [-0.6, 0.6, 1.8])
-    parts.add(new THREE.CylinderGeometry(1.17 - z * 0.05, 1.17 - z * 0.05, 0.25, 12), '#d8503a', {
-      y: 2.6 + z * 0.22,
-      z: 0.9 + z,
-      rx: Math.PI / 2 - 0.22,
-    });
-  parts.box(0.5, 0.15, 1.6, '#8b9097', { y: 2.3, z: 4.5, rx: 0.5 });
-  // The drum's stands, front and back, on the chassis.
-  parts.box(2.3, 1.2, 0.3, '#34383b', { y: 1.7, z: -1.3 });
-  parts.box(1.4, 1.2, 0.4, '#34383b', { y: 1.7, z: 2.6 });
-  for (const z of [-2.6, 1.4, 2.8]) {
-    for (const x of [-1.05, 1.05])
-      parts.add(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 10), '#26282a', { x, y: 0.53, z, rz: Math.PI / 2 });
-    parts.box(2.1, 0.16, 0.16, '#26282a', { y: 0.53, z });
-  }
-  const root = new THREE.Group();
-  root.add(parts.mesh());
-  return { root };
-}
+/** A concrete mixer lorry, its drum tipped back over its chassis. */
+const mixerLorry = () => workMachine('mixerlorry', { painted: '#e9e5da' });
 
-/** Sets a machine of the roadworks down at `at`, to stand there: a modelled one as itself, one built in code baked into `parts`. */
-function setDown(group, parts, machine, at) {
-  if (!machine.parts) return bakeMachine(parts, machine.root, at);
+/** Sets a machine down at `at`, to stand there. */
+function setDown(group, machine, at) {
   const { root } = machine;
   root.position.set(at.x, at.y, at.z);
   root.rotation.set(0, at.ry ?? 0, 0);
@@ -713,22 +684,6 @@ function setDown(group, parts, machine, at) {
   machine.follow();
   freeze(root);
   group.add(root);
-}
-
-/** Bakes a machine's group (its meshes as they stand) into `parts`, placed by `at` ({ x, y, z, ry }). */
-function bakeMachine(parts, root, at) {
-  root.position.set(at.x, at.y, at.z);
-  root.rotation.set(0, at.ry ?? 0, 0);
-  root.updateMatrixWorld(true);
-  root.traverse(child => {
-    if (!child.isMesh) return;
-    let geometry = child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone();
-    for (const name of Object.keys(geometry.attributes))
-      if (!['position', 'normal', 'color'].includes(name)) geometry.deleteAttribute(name);
-    if (!geometry.attributes.color) return;
-    geometry = geometry.applyMatrix4(child.matrixWorld);
-    parts.parts.push(geometry);
-  });
 }
 
 /** What the crane's model (see models/towercrane.py) is made to: its height, its reach, and where its mast and its jib begin. */

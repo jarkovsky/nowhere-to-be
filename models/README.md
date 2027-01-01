@@ -126,8 +126,7 @@ The file also says what kind of thing it is, which sets its budget:
 | `landmark`: a building or structure that stands once | 8,000 at most, 5,000 is better   | 360 kB   |
 | `prop`: anything else small                          | 3,000                            | 150 kB   |
 
-One wheel takes 700 triangles at most, and the far shape 1,500 on top of the rest. The vehicles
-built in code take 3,200 to 8,200 triangles. Spend triangles where the eye goes: the outline,
+One wheel takes 700 triangles at most, and the far shape 1,500 on top of the rest. Spend triangles where the eye goes: the outline,
 the wheels and their arches, the front. A flat panel needs two.
 
 ## Writing a script
@@ -217,15 +216,15 @@ turn about its two hinges and its wheels about their centres.
 ```js
 import { model } from './world/models.js';
 
-const offroader = model('offroader'); // or null: build it in code instead
+const offroader = model('offroader');
 offroader.node('wheel.fl').geometry; // shared: clone it before changing it
 offroader.node('plate.front').modelPosition;
 ```
 
 `src/world/models.js` describes all of it. In a page the models of what is seen or driven as
 the game starts arrive in one packed file before anything is built (`scripts/modelpack.mjs`), so
-`model()` answers at once; where that file can't be fetched, `model()` gives `null` and whoever
-asked falls back to shapes built in code. The models only one of the far lands uses come in that land's pack instead, before any of
+`model()` answers at once; where that file can't be fetched the page says so and asks for it again until
+it comes (`src/core/insist.js`), and there is no game without it. The models only one of the far lands uses come in that land's pack instead, before any of
 it is built. Which those are follows from the code: a model named, in quotes, only in the files of
 `src/world/landmarks/` whose names begin with the land's id is that land's own.
 
@@ -234,8 +233,8 @@ landmarks far from where the game starts, and a few nearer ones behind its hills
 `src/world/landmarks/index.js` names) are not in the first file either, so giving such a
 place a model does not add to what is fetched before the game can be played. Each comes in a
 pack named after its place, or in `shared` if several such places ask for it
-(`scripts/placepacks.mjs`), and a place is not built until its packs are here: there is nothing
-typed to build it from meanwhile. Which those are follows from the code too. As the game is
+(`scripts/placepacks.mjs`), and a place is not built until its packs are here. One that can't be
+had is asked for again, and the game goes on without the place meanwhile. Which those are follows from the code too. As the game is
 built every landmark is built once and heard asking for its models, and a model waits if only
 landmarks that wait asked for it, and its name is in quotes only in files of
 `src/world/landmarks/` that nothing outside that folder uses. So ask for a model by its name in
@@ -388,16 +387,14 @@ A typed shape is a place in the code where a shape is made or asked for:
 
 Each file is recorded as one kind:
 
-| Kind       | What it is                                                                          | Its count                           |
-| ---------- | ----------------------------------------------------------------------------------- | ----------------------------------- |
-| `thing`    | Things, still typed.                                                                | Held, and to reach 0.               |
-| `mixed`    | Land and things in one file; `why` says which part is which.                        | Held; the things' part is to go.    |
-| `fallback` | Typed copies of what is modelled already, built only when the models cannot be had. | Held, until the copies are deleted. |
-| `land`     | The land itself and what grows by rule, with the reason.                            | Not counted.                        |
-| `tool`     | `src/dev/`: the tools for working on the game.                                      | Not counted.                        |
+| Kind    | What it is                                                   | Its count                        |
+| ------- | ------------------------------------------------------------ | -------------------------------- |
+| `thing` | Things, still typed.                                         | Held, and to reach 0.            |
+| `mixed` | Land and things in one file; `why` says which part is which. | Held; the things' part is to go. |
+| `land`  | The land itself and what grows by rule, with the reason.     | Not counted.                     |
+| `tool`  | `src/dev/`: the tools for working on the game.               | Not counted.                     |
 
-`fallbackIn` lists the same typed copies where they are single functions among other things, by
-name, and `until` says what must be true before any of them is deleted. `copies` lists the functions
+A thing that is modelled has no other shape, so there is no kind for a typed copy of one. `copies` lists the functions
 that only put a model's own corners in another order (its lit panes together, its two halves): the
 corners they set are not counted. A land file may use the builder (`src/world/build.js`); if it asks
 for a shape made in a file of things, the test fails, since that thing is to be modelled.

@@ -26,8 +26,8 @@ function windowGlass() {
 }
 
 /**
- * The ship in the file called `file`. `fit(parts)` adds what is
- * built in code to the PartsBuilder of its near shape. It has:
+ * The ship in the file called `file`. `fit(parts)` adds to the
+ * PartsBuilder of its near shape what the file has not. It has:
  *
  *   root          a group to put in a scene, its origin on the water in the ship's middle
  *   part(name)    a mesh of one of the parts that move, its origin at its hinge

@@ -96,15 +96,12 @@ const STAND = 0.06;
 /** Further from the camera than this, in metres, a modelled vehicle is drawn as its far shape. */
 export const FAR_SHAPE = 150;
 
-let asked = true;
-
-/** Whether the models of places and machines are asked for at all: the tests turn them off to build what has a copy in code from that. */
-export function useModels(on) {
-  asked = on;
+/** The model in the file called `file`, for what has no shape without it: one that can't be had is a fault. */
+export function fileOf(file) {
+  const found = model(file);
+  if (!found) throw new Error(`The model ${file} is not here`);
+  return found;
 }
-
-/** The model in the file called `file`, or null if it is missing or models are not asked for. */
-export const fileOf = file => (asked ? model(file) : null);
 
 /** The model of the vehicle called `id`, or null if it is not one of the modelled ones or its file is missing. */
 export function modelOf(id) {

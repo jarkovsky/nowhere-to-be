@@ -1,8 +1,7 @@
 // Things made of models that come after the first file (see models.js and placepacks.js): a kind of traffic, a
 // lorry waiting at the depot, a car standing broken down. Each is made at once where its models are here, as
 // they all are in Node, and otherwise once they have come: a slice at a time in what is left of the game's
-// frames, one thing after another, so that nothing comes with a hitch. Until then it is not there, and nobody
-// builds it in code instead.
+// frames, one thing after another, so that nothing comes with a hitch. Until then it is not there.
 import { madeInSlices, runToEnd } from '../core/slices.js';
 import { arrivals, ifHere, ifHereInSlices, inPacks } from './models.js';
 

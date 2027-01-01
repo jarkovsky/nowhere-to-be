@@ -52,10 +52,6 @@ const CLEARANCE = 0.8;
 const SAMPLE = 0.2;
 const RUBBER = '#2c302e';
 const STEEL = '#6b706b';
-const DARK = '#3a3f3a';
-const COMBINE = '#7ea33b';
-const WHITE = '#f1efe6';
-const GLASS = '#4f6f73';
 /** Puffs of chaff behind the combine, and how far behind its middle they come out, at the end of its tail. */
 const CHAFF = 10;
 export const TAIL = 5.6;
@@ -1018,18 +1014,11 @@ export function wheatField(plot, point, route = null) {
 export const STRAW = [new THREE.Color('#ead99a'), new THREE.Color('#d3bd78')];
 export const HAY = [new THREE.Color('#a89c56'), new THREE.Color('#918741')];
 
-function wheel(radius, width) {
-  return new PartsBuilder()
-    .add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, { rz: Math.PI / 2 })
-    .add(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.02, 10), '#e0c46a', { rz: Math.PI / 2 })
-    .mesh();
-}
-
 /** Puts a wheel on a machine, on a pivot that turns it if it `steers`. The wheel itself spins. */
-function addWheel(root, { x, z, radius, width = 0.4, shape, material = smoothColorMaterial }, steers) {
+function addWheel(root, { x, z, radius, shape, material = smoothColorMaterial }, steers) {
   const pivot = new THREE.Group();
   pivot.position.set(x, radius + STAND, z);
-  const mesh = shape ? new THREE.Mesh(shape, material) : wheel(radius, width);
+  const mesh = new THREE.Mesh(shape, material);
   pivot.add(mesh);
   root.add(pivot);
   return { pivot, mesh, radius, steers };
@@ -1043,60 +1032,23 @@ export function farmTractor(color, implement) {
   const fixed = implement === 'trailer';
   const wheels = fixed ? [] : spec.wheels.map(w => addWheel(root, w, w.z < 0));
   const axles = spec.wheels.map(w => w.z);
-  // The plough and the mower are models, each hung on the arms at the back of the tractor.
-  const hung = fixed ? null : fileOf(implement);
-  const tool = new PartsBuilder();
-  if (!hung) tool.box(0.2, 0.15, 1.2, STEEL, { y: 0.75, z: 2.6 }); // drawbar
-  // Each as wide as a pass, so the worked ground comes out of it from one side of the pass to the other.
-  if (hung) {
-    root.add(drawModel(hung, { at: LIFTED }));
-  } else if (implement === 'plough') {
-    tool.box(3.4, 0.18, 0.2, STEEL, { y: 0.8, z: 3.2, ry: 0.35 });
-    for (let k = 0; k < 6; k++) {
-      tool.box(0.1, 0.65, 0.1, STEEL, { x: -1.5 + k * 0.6, y: 0.45, z: 3.75 - k * 0.22 });
-      tool.add(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 10), '#9aa09a', {
-        x: -1.5 + k * 0.6,
-        y: 0.3,
-        z: 3.75 - k * 0.22,
-        rz: Math.PI / 2,
-        ry: 0.5,
-      });
-    }
-  } else if (implement === 'trailer') {
+  if (fixed) {
+    const tool = new PartsBuilder();
     // A grain trailer: a tall box on a single axle, with a heap of grain showing over its top.
+    tool.box(0.2, 0.15, 1.2, STEEL, { y: 0.75, z: 2.6 }); // drawbar
     tool.box(2.5, 1.3, 4, '#5b8f4a', { y: 1.45, z: 5.2 });
     tool.box(2.6, 0.12, 4.1, '#e8e2cf', { y: 2.15, z: 5.2 });
     tool.add(new THREE.ConeGeometry(1.2, 0.7, 7), '#e2bf56', { y: 2.5, z: 5.2, sx: 1, sz: 1.5 });
     for (const x of [-1.3, 1.3])
       tool.add(new THREE.CylinderGeometry(0.62, 0.62, 0.4, 10), RUBBER, { x, y: 0.62, z: 5.9, rz: Math.PI / 2 });
     tool.box(0.2, 0.2, 1.4, STEEL, { y: 0.9, z: 3 });
+    for (const { x, z, radius, shape } of spec.wheels) tool.add(shape, null, { x, y: radius + 0.06, z });
+    root.add(tool.mesh());
   } else {
-    tool.box(LANE - 0.2, 0.3, 1.3, '#c9452f', { y: 0.4, z: 3.6 }); // mower deck
-    tool.box(LANE - 0.1, 0.08, 1.4, '#3f4541', { y: 0.58, z: 3.6 });
-    for (const x of [-1.6, 1.6])
-      tool.add(new THREE.CylinderGeometry(0.2, 0.2, 0.15, 8), RUBBER, { x, y: 0.2, z: 4.3, rz: Math.PI / 2 });
+    // The plough and the mower are models, each hung on the arms at the back of the tractor, and as wide as
+    // a pass, so the worked ground comes out of it from one side of the pass to the other.
+    root.add(drawModel(fileOf(implement), { at: LIFTED }));
   }
-  if (fixed) {
-    for (const { x, z, radius, width = 0.4, shape } of spec.wheels) {
-      if (shape) {
-        tool.add(shape, null, { x, y: radius + 0.06, z });
-        continue;
-      }
-      tool.add(new THREE.CylinderGeometry(radius, radius, width, 12), RUBBER, {
-        x,
-        y: radius + 0.06,
-        z,
-        rz: Math.PI / 2,
-      });
-      tool.add(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width + 0.02, 10), '#e0c46a', {
-        x,
-        y: radius + 0.06,
-        z,
-        rz: Math.PI / 2,
-      });
-    }
-  }
-  if (!tool.isEmpty) root.add(tool.mesh());
   root.traverse(child => {
     if (child.isMesh) child.castShadow = true;
   });
@@ -1124,8 +1076,9 @@ export function farmTractor(color, implement) {
 /** Where the wheels of the combine's model are: the big front pair drives, the small back pair steers. */
 const COMBINE_WHEELS = ['wheel.fl', 'wheel.fr', 'wheel.rl', 'wheel.rr'];
 
-/** The combine from its model, put in `root`: its `wheels`, its `reel` and the mesh of its cut wheat. */
-function modelledCombine(root, found) {
+/** Puts the combine's model in `root`: its `wheels`, its `reel` and the mesh of its cut wheat. */
+function drawCombine(root) {
+  const found = fileOf('combine');
   // The reel is one mesh, about its own shaft, which lies along X.
   const shaft = found.node('reel');
   const about = shaft.modelMatrix.clone().invert();
@@ -1145,82 +1098,6 @@ function modelledCombine(root, found) {
     if (child.isMesh) child.castShadow = child.receiveShadow = true;
   });
   root.add(drawModel(found, { at: LIFTED, without: ['reel', 'wheel'], also: [reel, intake, running] }));
-  return { wheels, reel, intake };
-}
-
-/** The combine built in code, for when the file of models could not be had. */
-function builtCombine(root) {
-  const parts = new PartsBuilder();
-  parts.box(2.6, 2, 5.2, COMBINE, { y: 1.9, z: 1 }); // body
-  parts.box(2.4, 0.7, 1.6, COMBINE, { y: 3.25, z: 2.9 }); // engine
-  parts.box(2.6, 1, 2.6, COMBINE, { y: 3.4, z: 0.7 }); // grain tank
-  parts.box(2.7, 0.12, 2.7, WHITE, { y: 3.96, z: 0.7 });
-  parts.box(1.9, 0.5, 0.4, DARK, { y: 1.3, z: 3.75 }); // straw spreader
-  parts.add(new THREE.CylinderGeometry(0.08, 0.08, 1, 6), DARK, { x: 0.8, y: 4, z: 3.2 }); // exhaust
-  for (const x of [-1.55, 1.55]) parts.box(0.75, 0.1, 1.9, COMBINE, { x, y: 1.85, z: -0.9 }); // mudguards
-
-  // The cab, on a platform at the front, with a ladder up the left side.
-  parts.box(2.64, 0.2, 1.9, DARK, { y: 2.95, z: -1.15 });
-  for (const x of [-0.85, 0.85]) {
-    for (const z of [-1.95, -0.35]) parts.box(0.08, 1.35, 0.08, DARK, { x, y: 3.7, z });
-  }
-  parts.box(1.66, 1.3, 1.5, GLASS, { y: 3.7, z: -1.15 });
-  parts.box(2, 0.14, 1.9, WHITE, { y: 4.42, z: -1.15 });
-  parts.box(0.22, 0.2, 0.22, '#f0a03a', { x: 0.6, y: 4.59, z: -0.5 }); // beacon
-  for (const x of [-0.5, 0.5]) parts.box(0.24, 0.12, 0.08, '#fff6d8', { x, y: 4.42, z: -2.12 }); // work lights
-  for (const z of [-2.28, -1.98]) parts.box(0.05, 2.75, 0.05, '#b8beb7', { x: -1.2, y: 1.5, z });
-  for (let k = 0; k < 6; k++) parts.box(0.05, 0.04, 0.3, '#b8beb7', { x: -1.2, y: 0.4 + k * 0.45, z: -2.13 });
-
-  // The pipe for unloading grain, folded along the left of the tank.
-  parts.box(0.32, 0.32, 3.4, COMBINE, { x: -1.5, y: 3.5, z: 1 });
-  parts.box(0.3, 0.5, 0.3, DARK, { x: -1.5, y: 3.2, z: -0.6 });
-
-  // The cutting table: a wide tray with pointed dividers at the ends, a cutter bar
-  // along the front and an auger across it, fed up into the body.
-  parts.beam({ x: 0, y: 1.6, z: -1.4 }, { x: 0, y: 0.9, z: -3 }, 1.3, COMBINE, 0.8);
-  parts.box(HEADER, 0.3, 1.5, COMBINE, { y: 0.55, z: -3.6 });
-  parts.box(HEADER, 0.9, 0.15, COMBINE, { y: 0.95, z: -2.9 });
-  for (const x of [-HEADER / 2, HEADER / 2]) {
-    parts.box(0.1, 0.8, 1.6, COMBINE, { x, y: 0.8, z: -3.6 });
-    parts.add(new THREE.ConeGeometry(0.2, 0.9, 4), COMBINE, { x, y: 0.45, z: -4.75, rx: -Math.PI / 2 });
-  }
-  parts.box(HEADER, 0.06, 0.14, STEEL, { y: 0.42, z: -4.36 });
-  parts.add(new THREE.CylinderGeometry(0.24, 0.24, HEADER - 0.3, 10), '#d8d2c0', {
-    y: 0.92,
-    z: -3.25,
-    rz: Math.PI / 2,
-  });
-  for (const x of [-HEADER / 2 + 0.2, HEADER / 2 - 0.2]) {
-    parts.beam({ x, y: 1.25, z: -2.9 }, { x, y: 1.55, z: -4 }, 0.14, COMBINE); // reel arms
-  }
-  root.add(parts.mesh());
-
-  // The reel turns slowly, sweeping the wheat back onto the cutter bar.
-  const reel = new THREE.Group();
-  reel.position.set(0, 1.55, -4);
-  const bats = new PartsBuilder();
-  bats.add(new THREE.CylinderGeometry(0.07, 0.07, HEADER - 0.5, 6), STEEL, { rz: Math.PI / 2 });
-  for (let k = 0; k < 6; k++) {
-    const a = (k * Math.PI) / 3;
-    bats.box(HEADER - 0.6, 0.08, 0.08, '#c9452f', { y: Math.sin(a) * 0.62, z: Math.cos(a) * 0.62 });
-  }
-  // Spokes out to the bats, carrying them.
-  for (const x of [-HEADER / 2 + 0.35, 0, HEADER / 2 - 0.35]) {
-    for (let k = 0; k < 3; k++) bats.box(0.05, 1.24, 0.05, STEEL, { x, rx: Math.PI / 6 + (k * Math.PI) / 3 });
-  }
-  reel.add(bats.mesh());
-  root.add(reel);
-  const intake = cutWheat(0.76, 0.1);
-  root.add(intake);
-
-  // Big drive wheels under the cab, small steering wheels at the back.
-  const wheels = [
-    ...[-1.55, 1.55].map(x => addWheel(root, { x, z: -0.9, radius: 0.85, width: 0.62 }, false)),
-    ...[-1.2, 1.2].map(x => addWheel(root, { x, z: 3, radius: 0.55, width: 0.42 }, true)),
-  ];
-  root.traverse(child => {
-    if (child.isMesh) child.castShadow = child !== intake;
-  });
   return { wheels, reel, intake };
 }
 
@@ -1251,8 +1128,7 @@ function cutWheat(height, slope) {
  */
 export function combineHarvester() {
   const root = new THREE.Group();
-  const found = fileOf('combine');
-  const { wheels, reel, intake } = found ? modelledCombine(root, found) : builtCombine(root);
+  const { wheels, reel, intake } = drawCombine(root);
   return {
     kind: 'combine',
     root,
