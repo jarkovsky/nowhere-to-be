@@ -57,7 +57,7 @@
     "src/world/landmarks/gorgecastle.js": 32,
     "src/world/landmarks/harbourkit.js": 10,
     "src/world/landmarks/house.js": 129,
-    "src/world/landmarks/index.js": 15,
+    "src/world/landmarks/index.js": 14,
     "src/world/landmarks/island.js": 6,
     "src/world/landmarks/islandtown.js": 50,
     "src/world/landmarks/jetty.js": 4,
@@ -183,7 +183,7 @@
     "src/world/landmarks/footdam.js": { "shapes": 66, "why": "the water is land; the dam is a thing" },
     "src/world/landmarks/footfields.js": { "shapes": 14, "why": "the crops are land; the machines are things" },
     "src/world/landmarks/footline.js": {
-      "shapes": 45,
+      "shapes": 44,
       "why": "the ballast is land; the track, the poles, the hut and the viaduct are things"
     },
     "src/world/landmarks/footmill.js": {
@@ -288,7 +288,7 @@
       "why": "the faces of stone and the heaps are land; the plant, the sheds and the signs are things"
     },
     "src/world/landmarks/railway.js": {
-      "shapes": 50,
+      "shapes": 38,
       "why": "the ballast is land; sleepers, rails, the crossing, the buffer stop and the portal are things"
     },
     "src/world/landmarks/rainforest-craft.js": {

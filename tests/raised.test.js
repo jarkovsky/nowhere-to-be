@@ -25,6 +25,12 @@ const PLACES = {
   railway: buildRailway,
 };
 
+/**
+ * How many more draw calls a place may take with its models than without: one for its glass, and for the railway
+ * the barriers of its level crossing and the lamps of the three phases, which are not there without their model.
+ */
+const MORE = { railway: 4 };
+
 /** Builds a place on its own: what it draws, and what is solid. */
 function stand(build) {
   const scene = new THREE.Group();
@@ -59,7 +65,7 @@ test('each building is within what a thing that stands once may weigh', () => {
   }
 });
 
-test('with or without the models a car runs into the same things, and a place takes at most one more draw call for its glass', () => {
+test('with or without the models a car runs into the same things, and a place takes at most one more draw call for its glass, or for what only its model has', () => {
   for (const [name, build] of Object.entries(PLACES)) {
     const raised = stand(build);
     useModels(false);
@@ -73,7 +79,7 @@ test('with or without the models a car runs into the same things, and a place ta
     const fixed = ({ obstacles }) => obstacles.filter(({ radius }) => name !== 'desert' || radius !== 1.2);
     assert.deepEqual(fixed(raised), fixed(plain), name);
     const [now, before] = [raised, plain].map(({ scene }) => drawn(scene, { still: true }));
-    assert.ok(now <= before + 1, `${name}: ${now} against ${before}`);
+    assert.ok(now <= before + (MORE[name] ?? 1), `${name}: ${now} against ${before}`);
   }
 });
 
