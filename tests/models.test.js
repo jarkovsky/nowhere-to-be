@@ -24,6 +24,7 @@ import {
   tintable,
   vertexColorMaterial,
 } from '../src/world/build.js';
+import { colourOf } from '../src/world/shades.js';
 import { readGlb } from '../src/world/glb.js';
 import { expandJoints, expandMesh, packModel, packModels, unpackModels } from '../src/world/modelpack.js';
 
@@ -619,7 +620,7 @@ test("a model's shapes outlive whatever draws them", () => {
   letGoOfShades(new THREE.Group().add(block));
   for (const [name, off] of [
     ['normal', 0.005],
-    ['color', 1e-5],
+    ['color', 0.004],
   ]) {
     const { attributes, index } = block.geometry;
     const short = attributes[name];
@@ -627,7 +628,11 @@ test("a model's shapes outlive whatever draws them", () => {
     // Corners that are the same are kept once.
     for (let i = 0; i < index.count; i++) {
       const k = index.getX(i);
-      for (const at of ['getX', 'getY', 'getZ']) assert.ok(Math.abs(short[at](k) - before[name][at](i)) < off, name);
+      for (const at of ['getX', 'getY', 'getZ']) {
+        const value = short[at](k);
+        const now = name === 'color' ? colourOf(value) : value;
+        assert.ok(Math.abs(now - before[name][at](i)) < off, name);
+      }
     }
   }
   // And a builder can still be given the shape afterwards.

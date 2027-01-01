@@ -4,6 +4,7 @@
 // building needs a second mesh, or anything done each frame, to light its windows.
 import * as THREE from 'three';
 import { WINDOW_GLOW, setGlow } from './glow.js';
+import { GLOW_PARS } from './shades.js';
 
 /** The colour of the light (red, green, blue), and how far the night has come, from 0 to 1. */
 export const WINDOW_LIGHT = { value: new THREE.Vector4(1.2, 0.5, 0.06, 0) };
@@ -20,8 +21,8 @@ export const glowOf = (bright, turn = 0) => (bright > 0 ? turn + 0.1 + Math.min(
 const lightPanes = shader => {
   shader.uniforms.windowLight = WINDOW_LIGHT;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGlow = glow;');
+    .replace('#include <common>', `#include <common>\n${GLOW_PARS}\nvarying float vGlow;`)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGlow = glowHere();');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform vec4 windowLight;\nvarying float vGlow;')
     .replace(

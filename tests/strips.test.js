@@ -17,8 +17,12 @@ function coloursUnder(root) {
   const colours = strips.map(({ attributes }) => attributes.color.array.slice());
   letGoOfShades(root);
   strips.forEach(({ attributes: { color } }, k) => {
-    assert.ok(color.array instanceof Float32Array, 'kept in short, which holds nothing below 0');
-    assert.deepEqual(color.array, colours[k]);
+    // Kept in short, but in numbers that go below 0 (see inHalves in build.js).
+    const wrong = colours[k].findIndex((value, i) => {
+      const now = THREE.DataUtils.fromHalfFloat(color.array[i]);
+      return !(Math.abs(now - value) < 0.001 && now < 0 === value < 0 && now <= -1 === value <= -1);
+    });
+    assert.equal(wrong, -1);
   });
   return colours;
 }

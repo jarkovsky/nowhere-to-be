@@ -134,6 +134,9 @@ The file also says what kind of thing it is, which sets its budget:
 One wheel takes 700 triangles at most, and the far shape 1,500 on top of the rest. Spend triangles where the eye goes: the outline,
 the wheels and their arches, the front. A flat panel needs two.
 
+What is built into a place's one mesh is copied there for every time it stands: 1,000 triangles are some 30 kB on the graphics card
+each time, so the plainest ones belong in what stands by the dozen. `npm run weight -- <place>` says what a place weighs.
+
 ## Writing a script
 
 `swatch.py` is the shortest complete one. A script starts clean, builds each node where it

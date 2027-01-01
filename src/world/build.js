@@ -9,6 +9,7 @@ import { PUFF_APART, PUFF_SWELL, THICK, farPuffGeometry, layPuff, puffGeometry, 
 import { windowGlow } from './glow.js';
 import { indexing } from './indexing.js';
 import { canPack, drawnPacked, packing } from './packing.js';
+import { shortColours, shortGlow } from './shades.js';
 import { smoothWindowMaterial, windowMaterial } from './windowlight.js';
 
 const materials = new Map();
@@ -166,8 +167,8 @@ function letGo() {
 /** The short form of each attribute that has one, so that shapes that share an attribute go on sharing it. */
 const shortened = new WeakMap();
 
-/** Writes three numbers for each corner from `from` to `to` in `array` into `short`, `most` for 1, or gives false for one that is out of bounds. */
-function shorten(array, short, most, least, from, to) {
+/** What writes three numbers, `most` standing for 1, for each corner from `from` to `to` in `array` into `short`, four to a corner; false for one that is out of bounds. */
+const upTo = (most, least) => (array, short, from, to) => {
   for (let i = from; i < to; i++) {
     for (let k = 0; k < 3; k++) {
       const value = array[i * 3 + k];
@@ -176,28 +177,53 @@ function shorten(array, short, most, least, from, to) {
     }
   }
   return true;
-}
+};
+const shortNormals = upTo(127, -1.001);
 
 /**
- * Three numbers a corner, from -1 to 1, kept in short: a normal in one byte each, a colour in two, so that
- * dark ones don't step. The graphics chip wants each corner to start on a multiple of four bytes, so each has a
- * number to spare, which the shader never sees. Given back as it is if there is a number that doesn't fit. In slices.
+ * Three numbers a corner, from -1 to 1, kept in short: in `Kind`, as `write` writes them, a byte each. The graphics
+ * chip wants each corner to start on a multiple of four bytes, so each has a number to spare, which the shader never
+ * sees. Given back as it is if there is a number that doesn't fit. In slices.
  */
-function* inShort(attribute, Kind, most) {
+function* inShort(attribute, Kind, write) {
   if (!attribute?.isBufferAttribute || attribute.itemSize !== 3 || !(attribute.array instanceof Float32Array)) {
     return attribute;
   }
   if (shortened.has(attribute)) return shortened.get(attribute);
   const { array, count } = attribute;
-  const least = Kind === Int8Array ? -1.001 : 0;
   const short = new Kind(count * 4);
   for (let i = 0; i < count; i += CORNERS) {
     if (i) yield 'short';
-    if (!shorten(array, short, most, least, i, Math.min(count, i + CORNERS))) return attribute;
+    if (!write(array, short, i, Math.min(count, i + CORNERS))) return attribute;
   }
-  const made = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(short, 4), 3, 0, true);
+  // A colour is not a share of the most there is, but what shades.js makes of it.
+  const share = write !== shortColours;
+  const made = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(short, 4), 3, 0, share);
   shortened.set(attribute, made);
   return made;
+}
+
+/** The light of a shape's panes, `glow`, in the byte its colours, `color`, have to spare; or as it is if it can't be. In slices. */
+function* inSpare(glow, color) {
+  const { data } = color;
+  if (!(glow.array instanceof Float32Array) || glow.itemSize !== 1 || glow.count !== color.count) return glow;
+  for (let i = 0; i < glow.count; i += CORNERS) {
+    yield 'short';
+    if (!shortGlow(glow.array, data.array, i, Math.min(glow.count, i + CORNERS))) return glow;
+  }
+  return new THREE.InterleavedBufferAttribute(data, 4, 0, false);
+}
+
+/** Four numbers a corner, such as a colour and how much of it there is, in two bytes each that say how large it is as well: some are below nothing. In slices. */
+function* inHalves(attribute) {
+  const { array, itemSize } = attribute;
+  if (!(array instanceof Float32Array) || itemSize !== 4) return attribute;
+  const halves = new Uint16Array(array.length);
+  for (let i = 0; i < array.length; i++) {
+    if (i % CORNERS === CORNERS - 1) yield 'short';
+    halves[i] = THREE.DataUtils.toHalfFloat(array[i]);
+  }
+  return new THREE.Float16BufferAttribute(halves, 4);
 }
 
 /**
@@ -214,12 +240,13 @@ function* inShort(attribute, Kind, most) {
  */
 export function* lettingGoOfShades(root, { pack = true } = {}) {
   const meshes = [];
-  // The shapes drawn with a shader that asks for more than the place of a corner.
-  const unpackable = new Set();
+  // The shapes drawn with a shader that asks for more than the colours and the place of a corner, or has its own way with them.
+  const [unpackable, unshaded] = [new Set(), new Set()];
   root.traverse(object => {
     if (!object.isMesh) return;
     if (!object.isInstancedMesh) meshes.push(object);
     if (!canPack(object)) unpackable.add(object.geometry);
+    if ([object.material].flat().some(material => material.isShaderMaterial)) unshaded.add(object.geometry);
   });
   for (const mesh of meshes) {
     const { geometry } = mesh;
@@ -229,8 +256,16 @@ export function* lettingGoOfShades(root, { pack = true } = {}) {
     if (![normal, color, ...Object.values(rest)].every(still)) continue;
     // The shade of each corner is only of use beside the colours.
     delete geometry.userData.shade;
-    if (normal) geometry.setAttribute('normal', yield* inShort(normal, Int8Array, 127));
-    if (color) geometry.setAttribute('color', yield* inShort(color, Uint16Array, 65535));
+    if (normal) geometry.setAttribute('normal', yield* inShort(normal, Int8Array, shortNormals));
+    if (color && !unshaded.has(geometry)) {
+      const alone = !shortened.has(color);
+      const short = yield* color.itemSize === 4 ? inHalves(color) : inShort(color, Uint8Array, shortColours);
+      const { glow } = rest;
+      if (glow && alone && short.data && !unpackable.has(geometry)) {
+        geometry.setAttribute('glow', yield* inSpare(glow, short));
+      }
+      geometry.setAttribute('color', short);
+    }
     yield* indexing(geometry);
     if (pack && !unpackable.has(geometry)) yield* packing(geometry);
     if (geometry.userData.grid) drawnPacked(mesh);
