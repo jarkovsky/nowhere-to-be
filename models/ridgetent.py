@@ -29,6 +29,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import House, toned  # noqa: E402
 from kit.works.base import bake_shade  # noqa: E402
 
@@ -162,9 +163,9 @@ bake_shade([canvas, ends], [canvas, ends], reach=0.9, darkest=0.42)
 bake_shade([frame, *ropes], [canvas, ends, frame, *ropes], reach=0.9, darkest=0.45)
 
 # From far off: the two halves of the roof as slabs, each in the tone of its own side, over the same walls and
-# gables without the flaps, and the groundsheet in the door. The ropes, the pegs, the poles and the beds are too
-# slender to be missed. Each is white where the canvas it stands for is, to take the same colour, and shaded as
-# that is.
+# gables without the flaps; and the groundsheet with the two beds and their pillows, without the poles. The ropes stay as they
+# are. The roof and the walls are white where the canvas it stands for is, to take the same colour, and shaded as
+# those are.
 simple = House()
 for side, tone in ((-1, 0.96), (1, 0.895)):
     ring = [(0.0, RY), (side * EX, EY), (side * EX, EY - HEM), (side * (EX - THICK), EY - HEM), (side * (EX - THICK), EY - 0.012), (0.0, RY - THICK)]
@@ -172,8 +173,11 @@ for side, tone in ((-1, 0.96), (1, 0.895)):
 far_roof = simple.node('far.roof')
 walls(simple, flaps=False)
 far_ends = simple.node('far.ends')
-groundsheet(simple)
-far = simple.node('far')
 bake_shade([far_roof, far_ends], [far_roof, far_ends], reach=0.9, darkest=0.42)
-bake_shade([far], [far_roof, far_ends, far], reach=0.9, darkest=0.45)
+groundsheet(simple)
+for side, tone in zip((-1, 1), BEDS):
+    simple.box((side * 0.9 - 0.34, 0.02, -LONG + 0.3), (side * 0.9 + 0.34, 0.15, 0.2), tone)
+    simple.box((side * 0.9 - 0.26, 0.1, -LONG + 0.34), (side * 0.9 + 0.26, 0.21, -LONG + 0.72), PILLOW)
+far_frame = far_node(simple, 'far.frame')
+seen_as([far_frame], [frame])
 export('prop', __file__)

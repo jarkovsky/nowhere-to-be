@@ -37,6 +37,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from kit import export, start  # noqa: E402
+from kit.far import far_node, seen_as  # noqa: E402
 from kit.house import House, chance, toned  # noqa: E402
 from kit.valley import coil, rope, squared, upright  # noqa: E402
 from kit.wayside import post as worn  # noqa: E402
@@ -138,10 +139,26 @@ pieces = ((bay, [bay]), (pile, [pile, bay]), (rail, [rail]), (post, [post]), (en
 for node, among in pieces:
     bake_shade([node], among, reach=0.7, darkest=0.55)
 
-# From far off: a bay as one slab on its beams.
+# From far off a bay is one slab on its bearers and its cross beams, and the boards up from the bank are one board.
+# What is left, the rails, their posts and the piles, is a box or two each and is drawn as it is.
 simple = House()
-simple.box((-HALF - 0.02, -THICK, 0.0), (HALF + 0.02, 0.0, LONG), PLANKS[0])
-simple.box((-HALF, LOW, 0.05), (HALF, UNDER, 0.31), TIMBER)
-far = simple.node('far')
-bake_shade([far], reach=0.7, darkest=0.6)
+simple.box((-HALF - 0.025, -THICK, 0.0), (HALF + 0.025, 0.003, LONG), PLANKS[0])
+simple.box((-BEARERS[-1] - 0.035, UNDER, 0.0), (BEARERS[-1] + 0.035, -THICK, LONG), TIMBER)
+simple.box((-HALF - 0.03, LOW, 0.05), (HALF + 0.03, UNDER, 0.31), TIMBER)
+far_bay = far_node(simple, 'far.bay')
+seen_as([far_bay], [bay])
+
+simple = House()
+ring = lambda x: [(x, -DROP - THICK - 0.1, -1.2), (x, -THICK - 0.1, 0.0), (x, 0.003, 0.0), (x, -DROP + 0.003, -1.2)]
+simple.loft([ring(-HALF - 0.025), ring(HALF + 0.025)], PLANKS[0])
+far_ramp = far_node(simple, 'far.ramp')
+seen_as([far_ramp], [ramp])
+
+# The line with its coil: a flat disc, the rope up from it and a block for its turns round the post.
+simple = House()
+simple.lathe((0.45, 0.0, -1.0), [(0.25, 0.0), (0.25, 0.035)], ROPE, 7)
+squared(simple, (1.0, 0.56, -0.2), (0.56, 0.03, -0.72), 0.036, 0.036, ROPE)
+simple.box((MOOR - 0.1, 0.5, -0.24), (MOOR + 0.1, 0.63, -0.04), ROPE)
+far_line = far_node(simple, 'far.line')
+seen_as([far_line], [line])
 export('prop', __file__)

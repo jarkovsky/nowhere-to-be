@@ -416,7 +416,6 @@ const ROUGH_FAR = [
   'ferryquay',
   'ferrysign',
   'hipcottage',
-  'landingstage',
   'leantohouse',
   'logcottage',
   'longhouse',
