@@ -34,6 +34,8 @@ const DEEP = 0.3;
  */
 const ABOARD = 2.6;
 const LINE_UP = [15, 10, 5];
+/** Once it has been parked in a base's hall, only a vehicle still this near to its middle is drawn in to it again. */
+const INDOORS = 9;
 
 /**
  * Whether the car is only following a road or track that goes by `place`: along it, near its
@@ -107,8 +109,10 @@ export function placesFor(car, sets) {
   });
   camps?.forEach(({ id, x, z, radius, stays }) => add({ id: `camp ${id}`, x, z, radius, stays }));
   const base = park ? baseOf(park.bases, sets.vehicle) : null;
-  if (base && !park.parked && park.left !== base) {
-    const bay = bayNow(park, base);
+  const bay = base && bayNow(park, base);
+  // Backed out of the hall, it is on its way and not drawn in again.
+  const gone = park?.been && bay !== base && Math.hypot(bay.x - car.x, bay.z - car.z) > INDOORS;
+  if (base && !park.parked && park.left !== base && !gone) {
     // One inside is driven into through its door, and so from the one side.
     const way = bay === base ? { id: 'base' } : { id: 'base inside', heading: bay.heading, via: bay.via, onward: true };
     add({ ...way, x: bay.x, z: bay.z, radius: reachOf(bay) });
@@ -128,6 +132,9 @@ export function placesFor(car, sets) {
   }
   return places;
 }
+
+/** The way out of the hall of its base for a vehicle that has just been let go in there, or null. */
+const wayFrom = (park, vehicle) => (park?.been && baseOf(park.bases, vehicle)?.inside?.out) || null;
 
 /**
  * The help itself, one for the game: `obstacles` is the index of everything solid that stands
@@ -184,7 +191,7 @@ export function createStops(obstacles) {
         was = null;
         if (here && !tows && (input.cruise || input.forward)) {
           const next = placesFor(car, sets).find(({ onward }) => onward);
-          backOut(help, car, clear, next);
+          backOut(help, car, clear, next, wayFrom(sets.park, sets.vehicle));
         }
       }
       // Gathered only when it looks for one, a few times a second, or is on its way.

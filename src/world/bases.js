@@ -7,7 +7,9 @@
 // for a bay under a roof, how high over the ground its arrow bobs, clear over the roof; and `door`,
 // where the place answers from, which the camera turns to. A base whose place is driven into has a
 // second bay, `inside`: once parked in the first, the vehicle is shown on to that one, which takes it
-// from `reach` away though its ring is drawn `ring` across, and until it has been `away` metres from it.
+// from `reach` away though its ring is drawn `ring` across, and until it has been `away` metres from it. It has
+// one way in and out, so the vehicle backs `out` of it: straight to `at`, and round from there to face `heading`
+// (see backOut in core/stops.js).
 import { NEWTOWN, VILLAGE } from './layout.js';
 import { headingOf } from './path.js';
 
@@ -27,7 +29,7 @@ export const FIRE_STATION_BAY = {
   heading: headingOf(Math.sin(VILLAGE.fireStation.rotation), Math.cos(VILLAGE.fireStation.rotation)),
 };
 const FIRE_STATION_DOOR = atStation(-2, 1);
-/** The bay in its hall, half way between the front door and the back one, which it is driven into from the front and out of at the back. */
+/** The bay in its hall, half way in, which it is driven into nose first and backs out of again. */
 export const FIRE_STATION_HALL = {
   ...atStation(VILLAGE.fireStation.bay, -8.8),
   heading: FIRE_STATION_BAY.heading + Math.PI,
@@ -36,6 +38,8 @@ export const FIRE_STATION_HALL = {
   reach: 3.6,
   away: 30,
   arrow: 4,
+  // Out of the yard and tail round on to the road, in the lane on this side of it.
+  out: { at: atStation(VILLAGE.fireStation.bay, 22.6), steer: -1, heading: FIRE_STATION_BAY.heading + Math.PI * 1.5 },
 };
 
 export const BASES = [

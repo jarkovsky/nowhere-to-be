@@ -2790,20 +2790,20 @@
     },
     "firestation": {
       "kind": "landmark",
-      "source": "d9106245fec4119b",
-      "file": "a238da03e7f8d45e",
+      "source": "14d3931b964aa37d",
+      "file": "eed7ead6364ef98a",
       "blender": "5.2.1",
-      "bytes": 238384,
-      "triangles": 7638,
+      "bytes": 233164,
+      "triangles": 7590,
       "far": 0,
       "nodes": [
-        { "name": "body", "parent": null, "triangles": 7142 },
+        { "name": "body", "parent": null, "triangles": 7094 },
         { "name": "door", "parent": null, "triangles": 496 }
       ]
     },
     "firestationlockers": {
       "kind": "landmark",
-      "source": "1e06023a3ffd0cac",
+      "source": "65597a8fcfac9eec",
       "file": "90f19fec3213fbf6",
       "blender": "5.2.1",
       "bytes": 163944,
@@ -2816,17 +2816,17 @@
     },
     "firestationroom": {
       "kind": "landmark",
-      "source": "c5aa8bd7880d2127",
-      "file": "1656d7dcb935f1f9",
+      "source": "faf986cd03f0acd2",
+      "file": "f11a1e2f7da46a1d",
       "blender": "5.2.1",
-      "bytes": 293876,
-      "triangles": 7236,
+      "bytes": 318092,
+      "triangles": 7996,
       "far": 0,
-      "nodes": [{ "name": "room", "parent": null, "triangles": 7236 }]
+      "nodes": [{ "name": "room", "parent": null, "triangles": 7996 }]
     },
     "firestationtower": {
       "kind": "landmark",
-      "source": "4b59bc937a558d94",
+      "source": "c1d8d6621ed37da9",
       "file": "752c7c0d862badb7",
       "blender": "5.2.1",
       "bytes": 258908,

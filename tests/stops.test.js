@@ -16,7 +16,8 @@ import { clearAhead, createStops as createHelp, guideToStop, routeTo, wayOut } f
 import * as towing from '../src/core/towhome.js';
 import * as lifting from '../src/core/wheellift.js';
 import { createCar } from '../src/vehicles/car.js';
-import { nearestWay } from '../src/world/arrival.js';
+import { FIRE_MARKS } from '../src/ui/mapart.js';
+import { arrivalAt, nearestWay } from '../src/world/arrival.js';
 import { BASES } from '../src/world/bases.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { createFerry } from '../src/world/ferry.js';
@@ -495,6 +496,23 @@ test('a clumsy driver on cruise, metres off and up to forty degrees out, makes i
       assert.ok(missed.length <= Math.max(1, runs * 0.07), `${name} at ${speed} m/s, of ${runs}: ${missed.join(', ')}`);
     }
   }
+});
+
+test('tapped on the map, each fire has the fire engine near it and facing it, and on cruise it goes and puts it out', () => {
+  car.customize('orange', [], KINDS.fire.vehicle);
+  const missed = [];
+  for (const [index, spot] of KINDS.fire.spots.entries()) {
+    const start = arrivalAt(FIRE_MARKS[index]);
+    assert.ok(nearestWay(start.x, start.z).distance < 1, `${spot.id}: on a road or track`);
+    const far = Math.hypot(start.x - spot.x, start.z - spot.z);
+    assert.ok(far < 45, `${spot.id}: ${far.toFixed(0)} m from its ring`);
+    for (const speed of CRUISE_SPEEDS) {
+      const { done, state } = drive(KINDS.fire, spot, start, speed, () => 0, 20);
+      const off = Math.hypot(state.x - spot.x, state.z - spot.z);
+      if (!done || off > fighting.RING) missed.push(`${spot.id} at ${speed} m/s: ${off.toFixed(1)} m from its ring`);
+    }
+  }
+  assert.deepEqual(missed, []);
 });
 
 test('driving by on the road or track beside a place never sets it off, nor slows the car', () => {

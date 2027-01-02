@@ -54,6 +54,8 @@ const LONG = { size: 6.6, turn: 8.5 };
 const BACK_SPEED = 2.2;
 const ROOM = 11;
 const FARTHEST = 15;
+/** Backing out of a hall by the way given for it: how fast, how near the point it turns at it turns, and how hard it keeps to the line there. */
+const LEAVING = { speed: 3.4, near: 0.3, gain: 2.5 };
 
 const facing = heading => ({ x: -Math.sin(heading), z: -Math.cos(heading) });
 const bearing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
@@ -79,7 +81,7 @@ export function createStops() {
     look: 0,
     /** Whether the forward pedal was down last time. */
     pressed: false,
-    /** Backing out: which way it steers and how far is left, or null. */
+    /** Backing out: which way it steers and how far is left, and the `way` it takes if it was given one, or null. */
     backing: null,
   };
 }
@@ -208,8 +210,17 @@ export function wayOut(car, clear, ready = pose => clearAhead(pose, clear)) {
 /**
  * Backs the car out if there is something in front of it: called as it is let go from a place it was
  * held at. With a place to go on to from there, `next`, it backs only as far as it must to be drawn in to it.
+ * Let go in a hall with one way out, it has that given, `way`: it backs straight to the point `at`, and from there
+ * steers `steer` until it faces `heading`.
  */
-export function backOut(stops, car, clear, next = null) {
+export function backOut(stops, car, clear, next = null, way = null) {
+  if (way) {
+    const left = apart(car, way.at) + Math.abs(angleDelta(car.heading, way.heading)) * turnOf(car) * 1.5;
+    stops.backing = { steer: way.steer, left, way, turning: false };
+    // The pedal that let it go may still be down.
+    stops.pressed = true;
+    return;
+  }
   if (next) {
     const ready = pose => routeTo(next, pose, clear) !== null;
     stops.backing = ready(car) ? null : wayOut(car, clear, ready);
@@ -221,7 +232,8 @@ export function backOut(stops, car, clear, next = null) {
 /** The driver's input with the car backing out, or left alone once it has. */
 function backwards(stops, input, car, dt) {
   const { backing } = stops;
-  const touched = input.backward || input.brake || (input.forward && !stops.pressed);
+  // On a way given for it, holding the pedal that backs is asking for the same.
+  const touched = (input.backward && !backing.way) || input.brake || (input.forward && !stops.pressed);
   stops.away = Math.abs(steeringOf(input)) > AWAY.steer ? stops.away + dt : 0;
   if (touched || stops.away > AWAY.time || !(input.cruise || input.forward)) backing.left = 0;
   if (car.speed < 0) backing.left += car.speed * dt;
@@ -230,8 +242,19 @@ function backwards(stops, input, car, dt) {
     Object.assign(stops, { backing: null, stuck: 0, away: 0 });
     return input;
   }
-  stops.cap = Math.max(0.6, Math.min(BACK_SPEED, 1.4 * Math.sqrt(backing.left)));
-  return { ...input, forward: false, cruise: false, backward: true, left: false, right: false, steer: backing.steer };
+  const { way } = backing;
+  let { steer } = backing;
+  if (way) {
+    // Straight to where it turns, its tail kept on the point, and then round until it faces the way on.
+    const f = facing(car.heading);
+    const behind = (car.x - way.at.x) * f.x + (car.z - way.at.z) * f.z;
+    backing.turning ||= behind < LEAVING.near;
+    if (!backing.turning)
+      steer = behind < 2 ? 0 : -clamp(angleDelta(car.heading, bearing(way.at, car)) * LEAVING.gain, -1, 1);
+    else if (angleDelta(car.heading, way.heading) * -steer <= 0.05) backing.left = 0;
+  }
+  stops.cap = Math.max(0.6, Math.min(way ? LEAVING.speed : BACK_SPEED, 1.4 * Math.sqrt(backing.left)));
+  return { ...input, forward: false, cruise: false, backward: true, left: false, right: false, steer };
 }
 
 /**

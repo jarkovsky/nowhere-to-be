@@ -110,10 +110,10 @@ const hangar = AIRFIELD.hangar;
 const arch = VIADUCT_SPANS.spans[2];
 
 /** Every roofed place, with the ways through it: each way both ways round, and backing through some. */
-/** The village with the doors of its fire station up, as once the fire engine has parked in front of it. */
+/** The village with the door of its fire station up, as once the fire engine has parked in front of it. */
 function openStation(group, obstacles) {
   const village = buildVillage(group, obstacles);
-  village.setResponder(true, true, framer(VILLAGE.fireStation).local(VILLAGE.fireStation.bay, -6));
+  village.setResponder(true, true, framer(VILLAGE.fireStation).local(VILLAGE.fireStation.bay, 6));
   for (let i = 0; i < 100; i++) village.update(0.1);
   return village;
 }
@@ -257,37 +257,43 @@ const PLACES = [
     name: 'the fire station',
     build: openStation,
     routes: [
-      // In from the road and out at the back, straight on and round by the drive there.
+      // In from the road up to where it stops, and backing out again.
       ...[5.2, 7.8].map(speed => [
-        `straight through in the fire engine at ${speed} m/s`,
+        `in with the fire engine at ${speed} m/s`,
         atStation([
           [bay, 22],
           [bay, 0],
-          [bay, -36],
+          [bay, -12.4],
         ]),
-        { vehicle: 'fireengine', speed },
+        // The camera is still in front of the door where it stops, and comes in after it (see below).
+        { vehicle: 'fireengine', speed, outside: true },
       ]),
       [
-        'round by the drive behind it in the fire engine',
+        'out again in the fire engine, backing',
         atStation([
+          [bay, -8.8],
+          [bay, 0],
           [bay, 22],
-          [bay, 8],
-          [bay, -8],
-          [bay, -19],
-          [-2, -24.4],
-          [1.6, -28.4],
-          [8, -30.2],
-          [20, -30.2],
         ]),
-        { vehicle: 'fireengine', speed: 5.2 },
+        { vehicle: 'fireengine', backing: true, outside: true },
       ],
       [
-        'the other way in the off-roader',
+        'in with the off-roader',
         atStation([
-          [bay, -34],
-          [bay, -10],
+          [bay, 18],
+          [bay, 0],
+          [bay, -12.8],
+        ]),
+        { outside: true },
+      ],
+      [
+        'out again in the off-roader, backing',
+        atStation([
+          [bay, -8.8],
+          [bay, 0],
           [bay, 18],
         ]),
+        { backing: true },
       ],
     ],
   },
@@ -483,7 +489,8 @@ for (const place of built) {
       });
       const label = `${place.name}, ${name}`;
       assert.ok(Number.isFinite(steps), `${label}: the car gets through`);
-      assert.ok(seen.under > 10, `${label}: the camera goes under the roof (${seen.under} steps)`);
+      if (!options.outside)
+        assert.ok(seen.under > 10, `${label}: the camera goes under the roof (${seen.under} steps)`);
       assert.ok(seen.margin >= 0.5, `${label}: the camera comes within ${seen.margin.toFixed(2)} m of the roof`);
       assert.equal(
         seen.hidden,
@@ -503,6 +510,57 @@ for (const place of built) {
     }
   });
 }
+
+test('with the door of the fire station coming down behind the car the camera glides in first, and never jumps', () => {
+  const { local } = framer(VILLAGE.fireStation);
+  for (const vehicle of ['fireengine', 'offroader']) {
+    const obstacles = [];
+    const village = openStation(new THREE.Group(), obstacles);
+    model.customize('orange', [], vehicle);
+    const { x, z } = local(bay, -8.8);
+    const ahead = local(bay, -18.8);
+    const car = {
+      x,
+      z,
+      y: drivingHeight(x, z),
+      heading: Math.atan2(x - ahead.x, z - ahead.z),
+      speed: 0,
+      grade: 0,
+      turn: 0,
+      scale: model.spec.camera ?? 1,
+    };
+    const camera = new THREE.PerspectiveCamera(50, 1.6, 0.5, 3000);
+    const chase = createChaseCamera(camera, {
+      occluders: village.occluders,
+      groundHeight: terrainHeight,
+      roofs: createRoofs(village.roofs),
+      obstacles,
+    });
+    chase.setMode('chase');
+    chase.snap(car, {});
+    const last = camera.position.clone();
+    const sides = new THREE.Vector3();
+    let most = 0;
+    // It stands for ten seconds, and then a pedal is pressed.
+    for (let step = 0; step < 60 * 14; step++) {
+      village.setResponder(true, true, car, { pedal: step > 60 * 10 });
+      village.update(STEP);
+      chase.update(STEP, car, {});
+      most = Math.max(most, camera.position.distanceTo(last));
+      last.copy(camera.position);
+      // How far behind the car the camera stands, and how far to the side.
+      sides.set(camera.position.x - x, 0, camera.position.z - z);
+      const behind = sides.x * Math.sin(car.heading) + sides.z * Math.cos(car.heading);
+      const aside = sides.x * Math.cos(car.heading) - sides.z * Math.sin(car.heading);
+      if (village.getState().door < 0.8)
+        assert.ok(behind < 8.1, `${vehicle}: the camera is indoors, ${behind.toFixed(2)} m behind the car`);
+      assert.ok(Math.abs(aside) < 0.3, `${vehicle}: the camera swings ${aside.toFixed(2)} m to the side`);
+      if (step === 60 * 10) assert.equal(village.getState().door, 0, 'the door is shut');
+    }
+    assert.ok(most < 0.12, `${vehicle}: the camera moves ${most.toFixed(3)} m in a step`);
+    assert.equal(village.getState().door, 1, 'the door is up again');
+  }
+});
 
 test('in a tunnel a drag swings the camera no higher than fits under the roof, and not into the rock', () => {
   const place = built[0];

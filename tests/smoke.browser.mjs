@@ -28,8 +28,8 @@ async function open(options) {
 try {
   console.log('Loading');
   {
-    // The picture of the world is behind the title before any of the game is built, with no play
-    // button yet; once the world is built it fades in over the picture, and the play button with it.
+    // The picture is behind the title before any of the game is built, with no play button yet; once the
+    // world is built the button comes, and once it is pressed the world fades in over the picture.
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const early = await context.newPage();
     early.on('pageerror', error => errors.push(error.message));
@@ -55,7 +55,7 @@ try {
     assert.equal(waiting.world, '0', 'the world is not shown yet');
     assert.ok(waiting.picture >= 1280, 'the picture covers the screen');
     assert.equal(waiting.ring, 'running', 'a ring goes round while the game is built');
-    step('shows the picture of the world behind the title before the game is built');
+    step('shows the picture behind the title before the game is built');
     await early.waitForFunction(
       width => document.querySelector('.loading .grown')?.getBoundingClientRect().width > width + 10,
       waiting.disc,
@@ -63,16 +63,20 @@ try {
     );
     step('shows how far the building has got where the play button will be');
     await built(early);
-    await early.locator('.view').waitFor({ state: 'detached', timeout: 10000 });
-    assert.equal(await early.locator('#loading').count(), 0, 'nothing goes on turning behind the game');
-    assert.equal(await early.evaluate(() => getComputedStyle(document.getElementById('world')).opacity), '1');
-    assert.equal(await early.evaluate(() => getComputedStyle(document.getElementById('play')).opacity), '1');
-    step('fades the world in over it, and the play button with it');
+    const opacity = id => early.evaluate(one => getComputedStyle(document.getElementById(one)).opacity, id);
+    await early.locator('#loading').waitFor({ state: 'detached', timeout: 10000 });
+    assert.equal(await opacity('play'), '1');
+    assert.equal(await opacity('world'), '0', 'the picture stays until the game is played');
+    assert.equal(await early.locator('.view').count(), 1);
+    step('brings the play button in the place of the ring, over the picture');
     // The places far from the start are built while the title waits.
     await early.waitForFunction(() => window.__game.waiting() === 0, null, { timeout: 60000 });
     await early.getByRole('button', { name: 'Play' }).click();
     assert.equal((await state(early)).mode, 'driving');
     step('builds the far places while the title waits, and plays');
+    await early.locator('.view').waitFor({ state: 'detached', timeout: 10000 });
+    assert.equal(await opacity('world'), '1');
+    step('fades the world in over the picture once it is played');
     await context.close();
   }
   {
@@ -270,6 +274,32 @@ try {
   assert.ok(Math.hypot(arrived.car.x - arrival.x, arrived.car.z - arrival.z) < 1, `the car is at ${arrival.id}`);
   assert.ok(!(await page.locator('#menu').isVisible()), 'the menu has closed');
   step('taps a place on the map and is taken there, driving, with the menu closed');
+
+  const chosen = (await state(page)).journal.vehicle;
+  await page.evaluate(() => window.__game.choose({ vehicle: 'fireengine' }));
+  await page.waitForFunction(() => window.__game.getState().fires.burning > 0);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.waitForTimeout(500);
+  // Reached from the keyboard, the map moves to it, wherever it burns.
+  await page.locator('.map-place[aria-label="Go to the fire"]:not(.tucked)').first().focus();
+  await page.waitForTimeout(300);
+  const flame = await page.evaluate(() => {
+    const rect = document.activeElement.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse.click(flame.x, flame.y);
+  await page.waitForFunction(() => window.__game.getState().mode === 'driving', null, { timeout: 60000 });
+  const fromFire = await page.evaluate(async () => {
+    const { FIRE_SPOTS } = await import('/src/world/firespots.js');
+    const { car, fires } = window.__game.getState();
+    const burning = new Set(fires.fires.filter(fire => fire.status === 'burning').map(fire => fire.id));
+    const near = FIRE_SPOTS.filter(spot => burning.has(spot.id));
+    return Math.min(...near.map(({ ring }) => Math.hypot(ring.x - car.x, ring.z - car.z)));
+  });
+  assert.ok(fromFire < 45, `the fire engine stands ${fromFire.toFixed(0)} m from the ring by a fire`);
+  await page.evaluate(vehicle => window.__game.choose({ vehicle }), chosen);
+  step('taps a fire on the map in the fire engine and is taken to it');
 
   await page.evaluate(async () => {
     const { CAMP } = await import('/src/world/layout.js');

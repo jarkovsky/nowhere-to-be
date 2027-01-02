@@ -88,23 +88,10 @@ button:focus-visible {
   transform-origin: 0 100%;
 }
 
-/* Once the world is built it fades in over the picture of it (see index.html and title.js). */
-body.live #world {
+/* Once Play is pressed the world fades in over the title's picture (see index.html and title.js). */
+body.playing #world {
   opacity: 1;
   transition: opacity 0.9s ease;
-}
-
-/* A soft light at the top behind the title; fades away once you play. */
-.shade {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(240, 238, 222, 0.55), rgba(240, 238, 222, 0.1) 40%, transparent 60%);
-  transition: opacity 1.2s ease;
-}
-
-body.playing .shade {
-  opacity: 0;
 }
 
 /* --- Buttons ------------------------------------------------------------------ */
@@ -300,8 +287,13 @@ body.live .loading {
   opacity: 0;
 }
 
-/* The play button comes in as the world fades in over the picture of it, once it can be played. */
+/* The play button comes in once the world is built and can be played: as pale as the sun, to stand out on the meadow. */
 .title-screen .play-button {
+  background: #fff4d6;
+  color: #e2702a;
+  box-shadow:
+    0 7px 0 #c9793a,
+    0 14px 28px rgba(90, 35, 5, 0.3);
   opacity: 0;
   scale: 0.8;
   transition:
@@ -317,8 +309,23 @@ body.live .title-screen .play-button {
   scale: 1;
 }
 
+.title-screen .play-button:hover:not(:disabled) {
+  background: #fffaf0;
+}
+
+.title-screen .play-button:active:not(:disabled) {
+  box-shadow:
+    0 2px 0 #c9793a,
+    0 6px 14px rgba(90, 35, 5, 0.25);
+}
+
+.title-screen .play-button.big::before {
+  color: rgba(255, 244, 214, 0.7);
+}
+
 .title-hint {
   margin: 0;
+  text-align: center;
   padding: 6px 14px;
   border-radius: 99px;
   background: rgba(248, 245, 233, 0.75);
@@ -1416,6 +1423,15 @@ body.touch .keys {
   .play-button.big {
     width: 104px;
     height: 104px;
+  }
+
+  /* Under the car in the picture rather than over it. */
+  .title-screen .play-button.big {
+    width: 62px;
+    height: 62px;
+  }
+  .title-screen .play-spot {
+    margin-bottom: 8px;
   }
 
   .menu {

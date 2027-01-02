@@ -130,7 +130,7 @@ for side in (-0.22, 0.22):
         house.box((-3.85 + side - 0.02, v, -0.02), (-3.85 + side + 0.02, v + 0.05, 0.2), STEEL, rear)
 for k in range(13):
     house.beam(rear(-4.07, 2.9 + 0.62 * k, 0.2), rear(-3.63, 2.9 + 0.62 * k, 0.2), 0.03, 0.03, STEEL)
-# The meters' cupboard by the back door, a lamp over there, and grilles in the side walls.
+# The meters' cupboard on the back wall, a lamp there, and grilles in the side walls.
 house.plaque(rear, -2.6, 0.55, -1.4, 1.9, -0.02, 0.14, '#cfcabd', 0.025)
 house.plaque(rear, -2.01, 0.6, -1.99, 1.85, 0.12, 0.146, toned('#cfcabd', 0.6), 0.003)
 house.plaque(rear, 4.0, 3.9, 4.3, 4.1, -0.02, 0.22, LAMP, 0.03)

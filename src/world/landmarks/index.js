@@ -827,14 +827,16 @@ function* landmarkSlices(
     /**
      * Which vehicle the player drives, and the first responder's base it is parked at, or null (see
      * world/bases.js): while it is the fire engine, the village's own is out, and parked in its bay
-     * the fire station's door goes up, and stays up while the player's `car` ({ x, z }) is about it; the
-     * new town's police station and hospital answer theirs, whichever of a base's vehicles it is.
+     * the fire station's door goes up, for the player's `car` to be driven in, and comes down behind it (`more` is
+     * what it has to know of the car for that, see setResponder in village.js); the new town's police station and hospital answer theirs, whichever of a base's vehicles it is.
      */
-    setResponder: (vehicle, parked, car = null) => {
-      village.setResponder?.(vehicle === 'fireengine', parked?.vehicles.includes('fireengine') ?? false, car);
+    setResponder: (vehicle, parked, car = null, more) => {
+      village.setResponder?.(vehicle === 'fireengine', parked?.vehicles.includes('fireengine') ?? false, car, more);
       newtownStation.setResponder?.(parked?.vehicles[0] ?? null);
     },
-    /** The village fire station: whether its fire engine is on its apron, and how far its doors are up. */
+    /** Whether the village fire station's door is up far enough to drive through. */
+    fireStationOpen: () => village.isOpen?.() ?? true,
+    /** The village fire station: whether its fire engine is on its apron, and how far its door is up. */
     fireStation: () => village.getState?.() ?? null,
     /** The fire engine at the village answers a honk nearby, and the mountains' animals run from one. */
     hearHorn: (x, z) =>

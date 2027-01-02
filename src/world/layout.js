@@ -5449,8 +5449,8 @@ export const VILLAGE = (() => {
     ],
     // Modelled on the one in Kostelec nad Orlicí, with what stands round it there: the building between `left`, `right`,
     // `front` and `back` with its wing along the right-hand side of the yard, and behind them the school and the flats.
-    // It is driven through: in at the front and out at the back by the second of its three bays, whose middle is
-    // `bay` across, the doorways reaching `door.half` either side of that. `hall` is the inside of the first two.
+    // It is driven into by the second of its three bays, whose middle is `bay` across, and backed out of again, the
+    // doorway reaching `door.half` either side of that. `hall` is the inside of the first two.
     fireStation: place(26, 34, {
       left: -12.5,
       right: 7.5,
@@ -7407,9 +7407,8 @@ export const FORECOURTS = [
   { id: 'fire station side', frame: VILLAGE.fireStation, x0: 1.5, x1: 9.5, z0: 0, z1: 10.5 },
   { id: 'fire station setts', frame: VILLAGE.fireStation, x0: 1.5, x1: 9.5, z0: 10.5, z1: 21 },
   { id: 'fire station path', frame: VILLAGE.fireStation, x0: -15.4, x1: -13.4, z0: -17, z1: 16.8 },
-  // The floor of its hall, and the ground outside its back door.
+  // The floor of its hall.
   { id: 'fire station hall', frame: VILLAGE.fireStation, x0: -12.5, x1: 7.5, z0: -16, z1: 0 },
-  { id: 'fire station back', frame: VILLAGE.fireStation, x0: -6.4, x1: 1, z0: -20.5, z1: -16 },
   { id: 'petrol station', frame: DESERT.station, ...DESERT.station.forecourt },
   { id: 'foothills garage', frame: FOOTHILLS.garage, ...FOOTHILLS.garage.forecourt },
   // The pavements before the rows of houses in the foothills, up to the edge of the street.
@@ -7429,7 +7428,7 @@ export const FORECOURTS = [
  */
 export const DRIVEWAYS = [
   { id: 'depot', frame: DEPOT, halfWidth: 3.2, from: 8.6, to: 25 - ROAD_HALF_WIDTH + 1 },
-  // Straight up to the bay that is driven through, and from its back door round to the road into the valley.
+  // Straight up to the bay that is driven into.
   {
     id: 'fire station',
     frame: VILLAGE.fireStation,
@@ -7440,21 +7439,6 @@ export const DRIVEWAYS = [
       [VILLAGE.fireStation.bay, 20.6],
       [VILLAGE.fireStation.bay, 25.6],
       [VILLAGE.fireStation.bay, 34 - GRAVEL_HALF_WIDTH + 0.8],
-    ],
-  },
-  {
-    id: 'fire station back',
-    frame: VILLAGE.fireStation,
-    halfWidth: 2.8,
-    later: true,
-    asphalt: true,
-    points: [
-      [VILLAGE.fireStation.bay, -20.1],
-      [-2, -23.6],
-      [1.6, -27.2],
-      [8, -28.8],
-      [16, -28.8],
-      [28 - GRAVEL_HALF_WIDTH + 0.8, -28.8],
     ],
   },
 ].map(({ frame, from, to, points = [from, (from + to) / 2, to].map(out => [0, out]), ...rest }) => ({

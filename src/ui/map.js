@@ -1,7 +1,8 @@
 // The full-screen map in the menu: the valley from above, north up, with a picture for each
 // place and an arrow for the car pointing the way it faces. It opens on the car and can be
-// dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture takes
-// the car there: the map fades to paper, and `onTravel` is told which place.
+// dragged about and zoomed with a finger, a mouse or the keys. Tapping a place's picture, or a fire's
+// while the fire engine is driven, takes the car there: the map fades to paper, and `onTravel` is told
+// which place.
 import { clamp, smoothstep } from '../core/math.js';
 import {
   FERRY_LANE,
@@ -56,6 +57,8 @@ const TAP_TIME = 500;
 const FJORD_REACH = 90;
 /** How close to a picture, in CSS pixels, a tap picks it. */
 const TAP_REACH = 30;
+/** How much nearer than it is a fire's picture counts as: it lies over the places', so a tap where they meet is its. */
+const OVER_PLACES = 8;
 /** How long the map takes to fade to paper before the car is moved, in milliseconds. */
 const FADE = 400;
 
@@ -82,7 +85,7 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   let lorries = [];
   /** The pictures of the vehicles standing about for the tow truck, shown while it is driven. */
   let jobs = [];
-  /** The pictures of the fires for the fire engine, shown while it is driven. */
+  /** The pictures of the fires for the fire engine, shown while it is driven. They can be tapped, as the places' can. */
   let fires = [];
   /** The pictures of the first responders' bases, each shown while its vehicle is driven. */
   let bases = [];
@@ -111,41 +114,46 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   view.append(veil);
   let travelling = 0;
 
+  /** A picture that takes the car to `place`, at a tap or from the keyboard. */
+  function buildMarker(place, label) {
+    const marker = document.createElement('span');
+    marker.className = 'map-place';
+    marker.setAttribute('role', 'button');
+    marker.setAttribute('aria-label', label);
+    marker.style.setProperty('--badge', place.color);
+    marker.innerHTML = badgeMarkup(place);
+    // From the keyboard too: Tab to a picture, and Enter or Space takes the car there.
+    marker.addEventListener('keydown', event => {
+      if (event.code !== 'Enter' && event.code !== 'Space') return;
+      event.preventDefault();
+      go(place);
+    });
+    // Reached with Tab while it is off the screen, the map moves to it.
+    marker.addEventListener('focus', () => {
+      const [dx, dy] = [(place.x - camera.x) * camera.scale, (place.z - camera.z) * camera.scale];
+      if (Math.abs(dx) > box.width / 2 || Math.abs(dy) > box.height / 2) panBy(-dx, -dy);
+    });
+    return { place, marker };
+  }
+
   /** The badges for the places and the car's arrow, made the first time the map opens. */
   function build() {
-    markers = MAP_PLACES.map(place => {
-      const marker = document.createElement('span');
-      marker.className = 'map-place';
-      marker.setAttribute('role', 'button');
-      marker.setAttribute('aria-label', `Go to ${place.name}`);
-      marker.style.setProperty('--badge', place.color);
-      marker.innerHTML = badgeMarkup(place);
-      // From the keyboard too: Tab to a picture, and Enter or Space takes the car there.
-      marker.addEventListener('keydown', event => {
-        if (event.code !== 'Enter' && event.code !== 'Space') return;
-        event.preventDefault();
-        go(place);
-      });
-      // Reached with Tab while it is off the screen, the map moves to it.
-      marker.addEventListener('focus', () => {
-        const [dx, dy] = [(place.x - camera.x) * camera.scale, (place.z - camera.z) * camera.scale];
-        if (Math.abs(dx) > box.width / 2 || Math.abs(dy) > box.height / 2) panBy(-dx, -dy);
-      });
-      layer.append(marker);
-      return { place, marker };
-    });
+    markers = MAP_PLACES.map(place => buildMarker(place, `Go to ${place.name}`));
+    layer.append(...markers.map(({ marker }) => marker));
     stranded = document.createElement('span');
     workshop = document.createElement('span');
     towing = document.createElement('span');
     lorries = LORRY_MARKS.map(() => document.createElement('span'));
     jobs = JOB_MARKS.map(() => document.createElement('span'));
-    fires = FIRE_MARKS.map(() => document.createElement('span'));
+    fires = FIRE_MARKS.map(mark => buildMarker(mark, 'Go to the fire'));
     bases = BASE_MARKS.map(() => document.createElement('span'));
-    for (const element of [stranded, workshop, towing, ...lorries, ...jobs, ...fires, ...bases]) {
+    for (const element of [stranded, workshop, towing, ...lorries, ...jobs, ...bases]) {
       element.className = 'map-place';
       element.setAttribute('role', 'img');
       layer.append(element);
     }
+    // Over all the others.
+    layer.append(...fires.map(({ marker }) => marker));
     showPicture(workshop, WORKSHOP_MARK);
     you.innerHTML = arrowMarkup();
   }
@@ -328,12 +336,16 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
       [towing, TOW_MARK],
       ...lorries.map((element, k) => [element, LORRY_MARKS[k]]),
       ...jobs.map((element, k) => [element, JOB_MARKS[k]]),
-      ...fires.map((element, k) => [element, FIRE_MARKS[k]]),
       ...bases.map((element, k) => [element, BASE_MARKS[k]]),
     ]) {
       showPicture(element, mark);
       element.classList.toggle('tucked', !mark.shown || Boolean(mark.place));
       element.style.translate = `${ox + mark.x * s}px ${oy + mark.z * s}px`;
+    }
+    for (const { place, marker } of fires) {
+      marker.classList.toggle('tucked', !place.shown);
+      marker.tabIndex = place.shown ? 0 : -1;
+      marker.style.translate = `${ox + place.x * s}px ${oy + place.z * s}px`;
     }
     // Forward is -Z at heading 0 and turns anticlockwise as the heading grows; the arrow points up.
     you.style.transform = `translate(${ox + player.x * s}px, ${oy + player.z * s}px) translate(-50%, -50%) rotate(${-player.heading}rad)`;
@@ -352,17 +364,21 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   /** The finger or button that went down on its own, while it might still be a tap. */
   let tap = null;
 
-  /** The place whose picture is nearest (sx, sy) and within a tap's reach of it, or null. */
+  /** The place or the fire whose picture is nearest (sx, sy) and within a tap's reach of it, or null. */
   function placeAt(sx, sy) {
     const s = camera.scale;
     let best = null;
     let nearest = TAP_REACH;
-    for (const { place, marker } of markers) {
-      if (marker.classList.contains('tucked')) continue;
-      const px = box.width / 2 + (place.x - camera.x) * s;
-      const py = box.height / 2 + (place.z - camera.z) * s;
-      const distance = Math.hypot(px - sx, py - sy);
-      if (distance < nearest) [best, nearest] = [place, distance];
+    for (const list of [markers, fires]) {
+      for (const { place, marker } of list) {
+        if (marker.classList.contains('tucked')) continue;
+        const px = box.width / 2 + (place.x - camera.x) * s;
+        const py = box.height / 2 + (place.z - camera.z) * s;
+        const distance = Math.hypot(px - sx, py - sy);
+        if (distance >= TAP_REACH) continue;
+        const counts = list === fires ? distance - OVER_PLACES : distance;
+        if (counts < nearest) [best, nearest] = [place, counts];
+      }
     }
     return best;
   }
@@ -370,9 +386,9 @@ export function createMapView(page, picture, car, onTravel = () => {}) {
   /** Shows which picture is under a finger or the pointer: `mark` is 'pressed' or 'hover'. */
   const marked = { pressed: null, hover: null };
   function mark(kind, place) {
-    if (marked[kind]?.id === place?.id) return;
+    if (marked[kind] === place) return;
     marked[kind] = place;
-    for (const { place: other, marker } of markers) marker.classList.toggle(kind, other.id === place?.id);
+    for (const { place: other, marker } of [...markers, ...fires]) marker.classList.toggle(kind, other === place);
     if (kind === 'hover') view.classList.toggle('over-place', Boolean(place));
   }
 

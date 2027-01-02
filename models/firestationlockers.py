@@ -1,4 +1,4 @@
-# The lockers of the village's fire station, along the right-hand wall of the bay that is driven through (see
+# The lockers of the village's fire station, along the right-hand wall of the bay that is driven into (see
 # firestationroom, whose frame they are drawn in), after those of the one in Kostelec nad Orlicí: grey, edged in lime,
 # in each of them a navy coat with yellow and silver bands and a pair of boots, and a yellow helmet on top.
 #
