@@ -1,8 +1,8 @@
 # The village's volunteer fire station, after the one in Kostelec nad Orlicí: a flat-roofed block of two storeys in warm
 # grey render with three bays, white doors in deep red frames under a concrete canopy, a row of ten tall red windows with
 # blinds over them. What stands on it is a file of its own, firestationtower: the tower for drying the hoses, what is on
-# the roof, and the brigade's name. The middle bay is driven through, in at the front and out at the back: its two
-# doorways are open here, and `door` is what shuts them and the other two bays. What is seen inside is a file of its own,
+# the roof, and the brigade's name. The middle bay is driven into from the front: its doorway is open here, and `door` is
+# what shuts it and the other two bays. What is seen inside is a file of its own,
 # firestationroom, and so are the wing beside it, firestationwing, and what stands about the yard, firestationyard.
 #
 # From photographs of its front, from the yard and from the air: three bays of 4.6 m in a front of 20 m, the canopy at half
@@ -26,7 +26,6 @@ LEFT, RIGHT, DEPTH, TOP = -12.5, 7.5, 16.0, 10.0
 WIDTH, X, Z = RIGHT - LEFT, (LEFT + RIGHT) / 2, -DEPTH / 2
 #: The middle of each bay, across; a doorway is this wide to each side of that, and this high.
 BAYS, DOOR, HEAD = (-8.7, -2.7, 2.8), 2.3, 4.6
-THROUGH = BAYS[1]
 THICK = 0.32
 #: Where the upper storey's walls stand on the lower's: pieces of their own, as its windows stand over the doorways' edges.
 HIGH = 5.0
@@ -67,8 +66,8 @@ entrance = (6.4 - X - 0.62, 0.0, 6.4 - X + 0.62, 2.95)
 house.wall(front, -H, H, 0.0, HIGH, [gate(bay) for bay in BAYS] + [(entrance[0], 0.0, entrance[2], entrance[3], None, RED, None)],
            RENDER, THICK, 0.05, LOW_ROWS, across(H, 1.9), cap=False)
 house.wall(front, -H, H, HIGH, TOP, [opening(x - X, glass) for x, glass in zip(WINDOWS, LIT)], RENDER, THICK, 0.05, HIGH_ROWS, across(H, 1.9), cap=False)
-back = -(THROUGH - X)
-house.wall(rear, -H, H, 0.0, HIGH, [(back - DOOR, 0.0, back + DOOR, HEAD, None, RED, None)] + [opening(u, DARK, 3.3, 1.5, 0.8) for u in (-7.6, -5.2, 7.6)],
+LOW_BACK = (-7.6, -5.2, -1.4, 1.0, 7.6)
+house.wall(rear, -H, H, 0.0, HIGH, [opening(u, DARK, 3.3, 1.5, 0.8) for u in LOW_BACK],
            RENDER, THICK, 0.05, LOW_ROWS, across(H, 3.2), cap=False)
 BEHIND = (-7.6, -5.2, -2.5, -0.2, 2.1, 5.4, 7.7)
 house.wall(rear, -H, H, HIGH, TOP, [opening(u, PANES[k % 4] if k % 2 else DARK) for k, u in enumerate(BEHIND)], RENDER, THICK, 0.05, HIGH_ROWS, across(H, 3.2), cap=False)
@@ -81,7 +80,7 @@ glaze(front, [x - X for x in WINDOWS], (7, 7, 7, 4, 7, 5, 6, 7, 4, 7))
 glaze(rear, BEHIND, (0,))
 for name, us in SIDES:
     glaze(on[name], us, (0,))
-for u in (-7.6, -5.2, 7.6):
+for u in LOW_BACK:
     house.frame(rear, u - 0.76, 2.89, u + 0.76, 3.71, 0.08, -0.21, -0.11, RED)
     house.plaque(rear, u - 0.03, 2.95, u + 0.03, 3.65, -0.21, -0.12, RED, 0.01)
     house.sill(rear, u - 0.82, u + 0.82, 2.91, 0.07, TRIM, 0.035, -0.18)
@@ -95,15 +94,13 @@ edges = [-H - 0.06] + [u for bay in BAYS for u in (bay - X - C, bay - X + C)] + 
 for k, (a, b) in enumerate(zip(edges[::2], edges[1::2])):
     if b - a > 0.1:
         house.plinth(front, a, b, k + 1.5)
-house.plinth(rear, -H - 0.06, back - C, 11.5, long=1.7)
-house.plinth(rear, back + C, H + 0.06, 13.5, long=1.7)
+house.plinth(rear, -H - 0.06, H + 0.06, 11.5, long=1.7)
 house.plinth(on['left'], -D - 0.2, D + 0.2, 17.5, long=1.7)
 house.plinth(on['right'], -D - 0.2, D + 0.2, 19.5, long=1.7)
 
 
 for k, bay in enumerate(BAYS):
     house.portal(front, bay - X, DOOR, HEAD, THICK, k + 0.7)
-house.portal(rear, back, DOOR, HEAD, THICK, 5.7)
 
 # The canopy over the bays: concrete, cut under its front edge so that the rain drips off, folded metal over it.
 def canopy(place, u0, u1, v, deep):
@@ -119,7 +116,6 @@ def canopy(place, u0, u1, v, deep):
 
 
 canopy(front, -H - 0.3, H + 0.35, 4.96, 1.05)
-canopy(rear, back - 2.95, back + 2.95, 4.96, 0.85)
 for bay in BAYS:
     house.lathe((bay, 4.965, 0.6), [(0.0, -0.13), (0.09, -0.115), (0.15, -0.07), (0.17, -0.015, TRIM), (0.19, -0.012), (0.19, 0.01)], LAMP, 12, 50)
 
@@ -151,7 +147,7 @@ for k in range(9):
 body = house.node('body')
 
 
-# The door that runs up on its rails, just behind the wall, the same at the front and at the back.
+# The door that runs up on its rails, just behind the wall.
 house = Craft()
 house.sectional(walls(WIDTH, DEPTH, 0, Z)['front'].moved(d=-0.4), 0.0, DOOR + 0.08, HEAD, 4)
 door = house.node('door', (0, 0, -0.4))

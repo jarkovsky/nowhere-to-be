@@ -1,5 +1,6 @@
-// The village fire station, driven through: stopped in the ring in front of it the fire engine has the door
-// go up, and on cruise it then drives in, stops inside while the firefighters answer, and goes on out at the back.
+// The village fire station, driven into: stopped in the ring in front of it the fire engine has the door go up, and
+// on cruise it then drives in and stops inside, where the door comes down behind it. At a press of a pedal the door
+// goes up again, and it backs out and turns to drive on.
 import './dom.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,12 +9,15 @@ import { createObstacleIndex, penetration } from '../src/core/collision.js';
 import { easeDown } from '../src/core/hitch.js';
 import { baseOf, bayNow, bayShown, createParkUp, guided, stepParkUp } from '../src/core/parkup.js';
 import { createRide, fitRide, placeRide, stepRide } from '../src/core/ride.js';
+import { angleDelta } from '../src/core/math.js';
 import { createCar } from '../src/vehicles/car.js';
+import { nearestWay } from '../src/world/arrival.js';
 import { BASES } from '../src/world/bases.js';
 import { createDrivingWorld } from '../src/world/drivable.js';
 import { framer } from '../src/world/landmarks/frame.js';
 import { buildVillage } from '../src/world/landmarks/village.js';
 import { VILLAGE } from '../src/world/layout.js';
+import { headingOf } from '../src/world/path.js';
 import { createStops } from '../src/world/stops.js';
 import { drivingHeight } from '../src/world/terrain.js';
 
@@ -36,14 +40,15 @@ function within({ x, z }) {
   return { across: dx * cos - dz * sin, out: dx * sin + dz * cos };
 }
 
-/** Lets `seconds` go by at the station, with the player's car at `at`, `home` if it is parked at its base. */
-function wait(seconds, at, home = false, gone = true) {
+/** Lets `seconds` go by at the station, with the player's car at `at`, `home` if it is parked at its base, and `more` of it. */
+function wait(seconds, at, home = false, gone = true, more = {}) {
   for (let time = 0; time < seconds; time += 1 / 30) {
-    village.setResponder(gone, home, at);
+    village.setResponder(gone, home, at, { front: car.size.front, back: car.size.back, ...more });
     village.update(1 / 30);
   }
   return village.getState();
 }
+const INSIDE = { ...base.inside, speed: 0 };
 
 /** How many things a wheel's width across stand in the way at a point in the station's frame. */
 function inTheWay(across, out) {
@@ -64,30 +69,46 @@ test('its floor lies level from the road side to the back, with room for the fir
   assert.ok(station.door.height > top, `under the lintel with ${(station.door.height - top).toFixed(2)} m to spare`);
 });
 
-test('the way in is shut until the fire engine has stopped in front of it, and open from front to back once it is in', () => {
-  wait(8, FAR);
-  assert.ok(inTheWay(station.bay, station.front) > 0, 'the front door is shut');
-  assert.ok(inTheWay(station.bay, station.back) > 0, 'and the back one');
+test('it has no way through at the back, and the way in is shut until the fire engine has stopped in front of it', () => {
+  wait(12, FAR);
+  const shut = () => inTheWay(station.bay, station.front) > 0;
+  assert.ok(shut());
   assert.equal(wait(5, base).door, 0, 'driving up to it is not enough');
   assert.equal(wait(5, base, true).door, 1, 'parked, the door goes up');
-  assert.equal(village.getState().back, 0);
-  assert.equal(inTheWay(station.bay, station.front), 0);
-  // Let go, it stays up to be driven in at; and going in, the way out opens.
+  assert.ok(village.isOpen() && !shut());
+  // Let go, it stays up to be driven in at, and the hall is clear as far in as it stops.
   assert.equal(wait(20, base).door, 1);
-  const state = wait(5, base.inside);
-  assert.deepEqual([state.door, state.back], [1, 1]);
-  for (let out = 19; out > -20; out -= 0.5) assert.equal(inTheWay(station.bay, out), 0, `clear ${out} m out`);
+  for (let out = 19; out > base.inside.reach - 15; out -= 0.5)
+    assert.equal(inTheWay(station.bay, out), 0, `${out} m out`);
+  for (let across = station.left; across <= station.right; across += 0.5)
+    assert.ok(inTheWay(across, station.back) > 0, `the back wall is whole ${across} m across`);
 });
 
-test('its doors never come down with a car inside, whichever it is, and do once it is well away', () => {
+test('once the fire engine has stood still inside for a while the door comes down behind it, and a pedal has it up again', () => {
   wait(5, base, true);
-  wait(5, base.inside, true);
+  assert.equal(wait(20, { ...INSIDE, speed: 1 }).door, 1, 'not while it moves');
+  assert.equal(wait(4, INSIDE, true).door, 1, 'nor at once');
+  assert.equal(wait(4, INSIDE, true).door, 0, 'but after a while');
+  assert.ok(inTheWay(station.bay, station.front) > 0);
+  assert.equal(wait(60, INSIDE, true).door, 0, 'and it stays down');
+  wait(0.03, INSIDE, true, true, { pedal: true });
+  assert.equal(wait(3, INSIDE, true).door, 1, 'a tap on a pedal is enough');
+  assert.equal(wait(20, FAR).door, 0, 'and it comes down once the engine is well away');
+});
+
+test('the door never comes down on a car in the doorway or on what it tows, and lets any vehicle out that moves', () => {
+  wait(5, base, true);
+  wait(1, INSIDE, true);
+  const doorway = { ...local(station.bay, -3), heading: base.inside.heading, speed: 0 };
+  assert.equal(wait(60, doorway, false, false).door, 1, 'half in');
+  assert.equal(wait(60, INSIDE, false, false, { back: 12 }).door, 1, 'with a trailer behind it');
   // The player gets into another vehicle in there.
-  const state = wait(60, base.inside, false, false);
-  assert.deepEqual([state.door, state.back], [1, 1]);
-  assert.equal(state.engine, false, "and the station's own engine is not in the way out");
-  const after = wait(8, FAR, false, false);
-  assert.deepEqual([after.door, after.back, after.engine], [0, 0, true]);
+  const state = wait(60, INSIDE, false, false);
+  assert.equal(state.door, 0);
+  assert.equal(state.engine, false, "the station's own engine is not in the yard meanwhile");
+  assert.equal(wait(3, { ...INSIDE, speed: -0.5 }, false, false).door, 1, 'it moves off');
+  const after = wait(12, FAR, false, false);
+  assert.deepEqual([after.door, after.engine], [0, true]);
 });
 
 test('let go in front of it, the ring is shown inside; let go in there, none is until the fire engine has been away', () => {
@@ -108,7 +129,13 @@ test('let go in front of it, the ring is shown inside; let go in there, none is 
   step(base.inside, 1);
   assert.equal(park.parked, base, 'it parks inside');
   assert.equal(bayShown(park, base), base.inside);
-  step(base.inside, 0.1, { forward: true });
+  // There is no driving on from there: it stays, on cruise or steered too, until a pedal is pressed and the door is up.
+  step(base.inside, 60, { cruise: true, steer: 1 });
+  assert.equal(park.parked, base);
+  stepParkUp(park, 'fireengine', { ...base.inside, speed: 0 }, STEP, { backward: true }, false);
+  for (let k = 0; k < 60; k++) stepParkUp(park, 'fireengine', { ...base.inside, speed: 0 }, STEP, {}, false);
+  assert.equal(park.parked, base, 'not through a door that is still shut');
+  step(base.inside, 0.1);
   assert.equal(bayShown(park, base), null, 'nothing hangs in its way out');
   step(local(station.bay, -24), 1);
   assert.equal(bayShown(park, base), null);
@@ -122,9 +149,10 @@ test('let go in front of it, the ring is shown inside; let go in there, none is 
   assert.equal(bayNow(park, base), base);
 });
 
-test('on cruise the fire engine stops in front, drives in, stops inside and drives out at the back, by itself', () => {
-  for (const [speed, across, turn] of [
+test('on cruise the fire engine stops in front, drives in and stays, and after a tap on the pedal backs out and drives on', () => {
+  for (const [speed, across, turn, press = 0.15] of [
     [5.2, station.bay, 0],
+    [5.2, station.bay, 0, 6],
     [5.2, 3, 0.2],
     [5.2, -7, -0.5],
     [7.8, 0, -0.2],
@@ -133,31 +161,52 @@ test('on cruise the fire engine stops in front, drives in, stops inside and driv
     [10.4, 0, 0.5],
   ]) {
     const label = `at ${speed} m/s from ${across} m across, turned ${turn}`;
-    wait(8, FAR);
+    wait(12, FAR);
     const start = { ...local(across + Math.sin(turn) * 12, 19), heading: station.rotation + turn };
     const ride = placeRide(fitRide(createRide(start), 'fireengine', car.spec.wheels, car.size), start);
     const { state } = ride;
     const world = createDrivingWorld(state, { obstacles: solid, dynamic: [] });
     const park = createParkUp(BASES);
     const stops = createStops(solid);
-    const cruise = { cruise: true, cruiseSpeed: speed, steer: 0 };
     const parkedAt = [];
     let hardest = 0;
-    let time = 0;
-    for (; time < 70 && within(state).out > -22; time += STEP) {
-      const held = park.parked !== null;
-      const sets = { park, vehicle: 'fireengine', size: car.size, solids: [], held };
-      stepRide(ride, stops.guide(guided(park, cruise), state, STEP, sets), STEP, world);
-      hardest = Math.max(hardest, state.impact ?? 0);
-      if (stepParkUp(park, 'fireengine', state, STEP, cruise) === 'parked') parkedAt.push(within(state));
-      easeDown(state, Math.min(stops.cap(), held ? 0 : Infinity), STEP);
-      village.setResponder(true, park.parked !== null, state);
-      village.update(STEP);
-    }
-    assert.ok(within(state).out <= -22, `${label}: out at the back after ${time.toFixed(0)} s`);
+    /** Drives on until `done()`, for `most` seconds, pressing the pedal for a while at first if `tap` is set: gives how long it took. */
+    const drive = (most, done, tap = false) => {
+      let time = 0;
+      for (; time < most && !done(); time += STEP) {
+        const cruise = { cruise: true, cruiseSpeed: speed, steer: 0, backward: tap && time < press };
+        const held = park.parked !== null;
+        const sets = { park, vehicle: 'fireengine', size: car.size, solids: [], held };
+        stepRide(ride, stops.guide(guided(park, cruise), state, STEP, sets), STEP, world);
+        hardest = Math.max(hardest, state.impact ?? 0);
+        if (stepParkUp(park, 'fireengine', state, STEP, cruise, village.isOpen()) === 'parked')
+          parkedAt.push(within(state));
+        easeDown(state, Math.min(stops.cap(), held ? 0 : Infinity), STEP);
+        const { front, back } = car.size;
+        village.setResponder(true, park.parked !== null, state, { pedal: cruise.backward, front, back });
+        village.update(STEP);
+      }
+      return time;
+    };
+    drive(70, () => parkedAt.length === 2);
     assert.equal(parkedAt.length, 2, `${label}: parked twice`);
     assert.ok(parkedAt[0].out > station.front, `${label}: in front`);
     assert.ok(parkedAt[1].out < station.front - 3 && parkedAt[1].out > station.back + 3, `${label}: and inside`);
+    drive(30, () => false);
+    assert.equal(village.getState().door, 0, `${label}: the door is shut`);
+    assert.ok(Math.hypot(within(state).out - parkedAt[1].out) < 0.3, `${label}: it stays where it is`);
+    const turned = () => Math.abs(angleDelta(state.heading, station.rotation + Math.PI / 2));
+    const out = drive(30, () => turned() < 0.15 && state.speed > 0.5, true);
+    const { sample, distance } = nearestWay(state.x, state.z);
+    assert.ok(
+      distance < 2.6,
+      `${label}: on the road after ${out.toFixed(0)} s, ${distance.toFixed(1)} m from its middle`,
+    );
+    const along = Math.abs(Math.sin(angleDelta(state.heading, headingOf(sample.dx, sample.dz))));
+    assert.ok(along < 0.2, `${label}: along it`);
+    drive(6, () => false);
+    assert.ok(state.speed > speed * 0.8, `${label}: and off it goes`);
+    assert.equal(parkedAt.length, 2, `${label}: without being drawn in again`);
     assert.ok(hardest < 0.05, `${label}: it runs into nothing`);
   }
 });

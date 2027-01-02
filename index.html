@@ -13,23 +13,23 @@
     <meta name="apple-mobile-web-app-title" content="Nowhere to Be" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#dce5da" />
+    <meta name="theme-color" content="#ed8681" />
     <meta
       name="description"
       content="A relaxed low-poly driving game in the browser. Explore a mountain valley at your own pace."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Nowhere to Be</title>
-    <!-- The picture of the world behind the title, asked for first so it is there with the title. -->
+    <!-- The picture behind the title, asked for first so it is there with the title. -->
     <link rel="preload" as="image" href="/title/landscape.webp" media="(orientation: landscape)" fetchpriority="high" />
     <link rel="preload" as="image" href="/title/portrait.webp" media="(orientation: portrait)" fetchpriority="high" />
     <!-- Enough to put the picture on the screen before anything else has loaded; the rest is in style.css. -->
     <style>
-      /* Where the picture can't be shown: the colours of its hazy sky and its meadows. */
+      /* Where the picture can't be shown, and until it is: the colours of its evening sky and its meadows. */
       html {
-        background: linear-gradient(#ccb9bc, #b49187 22%, #9b6e49 38%, #a4793e) #b49187;
+        background: linear-gradient(#ed8681, #fabf92 30%, #f3a884 58%, #f39346 66%, #ef8a30) #f39685;
       }
-      /* The picture slowly drifts while the world is built, and the world fades in over it (see title.js). */
+      /* The picture slowly drifts behind the title, and once Play is pressed the world fades in over it (see title.js). */
       .stage {
         position: fixed;
         inset: 0;
@@ -46,8 +46,8 @@
       .title-screen .play-button {
         opacity: 0;
       }
-      /* Where the play button will be, a ring goes round while the world is built, and a disc in the
-         button's colour grows in it as far as the building has got (see stage in title.js). Both only
+      /* Where the play button will be, a ring goes round while the world is built, and a disc as pale as the
+         sun, which is the button's colour here, grows in it as far as the building has got (see stage in title.js). Both only
          move by transforms, which the browser keeps going while the page's script is busy. */
       .loading {
         position: absolute;
@@ -65,12 +65,12 @@
       .loading .track {
         width: 100%;
         height: 100%;
-        background: rgba(255, 247, 228, 0.55);
+        background: rgba(110, 42, 8, 0.2);
       }
       .loading .grown {
         width: 100%;
         height: 100%;
-        background: #e8813a;
+        background: #fff4d6;
         transform: scale(0.3);
         /* Slowly to there while the files are on their way; the stages then take it on. */
         transition: transform 9s cubic-bezier(0.2, 0.7, 0.5, 1);
@@ -83,8 +83,8 @@
       .loading .ring {
         width: calc(100% + 22px);
         height: calc(100% + 22px);
-        border: 7px solid rgba(255, 247, 228, 0.7);
-        border-top-color: #e8813a;
+        border: 7px solid rgba(110, 42, 8, 0.26);
+        border-top-color: #fff4d6;
         animation: go-round 1.3s linear infinite;
       }
       @keyframes go-round {
@@ -118,14 +118,13 @@
   </head>
   <body>
     <div class="stage">
-      <!-- The world as the title shows it, made by scripts/titleview.mjs: on the screen before any script has run. -->
+      <!-- The home-screen icon's scene from further back, drawn by scripts/icon.py: on the screen before any script has run. -->
       <picture class="view">
         <source media="(orientation: portrait)" srcset="/title/portrait.webp" />
         <img src="/title/landscape.webp" alt="" fetchpriority="high" onerror="this.hidden = true" />
       </picture>
       <canvas id="world" aria-label="A little car in a mountain valley"></canvas>
     </div>
-    <div class="shade" aria-hidden="true"></div>
 
     <main id="title-screen" class="title-screen">
       <h1 class="logo">Nowhere <span>to Be</span></h1>
@@ -133,7 +132,7 @@
         <div id="loading" class="loading" role="progressbar" aria-label="Loading">
           <i class="track"></i><i class="grown"></i><i class="ring"></i>
         </div>
-        <!-- Shown once the world is built and fading in. -->
+        <!-- Shown once the world is built. -->
         <button id="play" class="play-button big" aria-label="Play" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M8.6 6.3v11.4a1.1 1.1 0 0 0 1.7.95l8.9-5.7a1.1 1.1 0 0 0 0-1.9l-8.9-5.7a1.1 1.1 0 0 0-1.7.95Z" />

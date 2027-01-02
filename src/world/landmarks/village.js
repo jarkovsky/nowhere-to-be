@@ -25,7 +25,7 @@ import { villageHouse } from './villagehouses.js';
 import { villageYard } from './villageyards.js';
 
 const ALARM = 10;
-/** The station: where its walls stand, and the bay that is driven through (see VILLAGE in layout.js). */
+/** The station: where its walls stand, and the bay that is driven into (see VILLAGE in layout.js). */
 const STATION = VILLAGE.fireStation;
 /** Its other bays, whose doors stay shut. */
 const SHUT_BAYS = [-8.7, 2.8];
@@ -43,14 +43,19 @@ const HEADROOM = 4.85;
 const DETAIL_RANGE = 380;
 /** With its door up, how near the hall the engine may still be for the station to stay open, in metres from its middle. */
 const STAYS = 30;
-/** Driven this near to the front wall, still outside it, the engine is on its way in and the back door goes up. */
-const GOING_IN = 4;
+/**
+ * Once a car has stood still inside for `after` seconds, all of it `clear` metres in from the front wall, the door comes
+ * down behind it. The camera, which may still stand outside, comes in meanwhile, from the first to the second of `look` seconds.
+ */
+const SHUTS = { after: 5, look: [1.8, 4.6], clear: 0.9, still: 0.2 };
 /** The blue lamps on the front of the canopy over the station's doors, under the name: how big they are, and where along it. */
 const BLUE_LAMP = { size: [0.5, 0.22, 0.22], across: [-11.6, -5.7, 0.05, 5.4], y: 5.1, z: 1.14 };
-/** Those on the wall inside, over the back door. */
+/** Those on the wall inside, at the back. */
 const INNER_LAMP = { across: [-3.9, -1.5], y: 5.12, z: STATION.back + 0.42 };
 /** The lockers along the wall inside: how many, where the first stands and how far apart they are. */
 const LOCKERS = { count: 8, x: STATION.hall.right, z: -3.4, apart: 1.2 };
+/** The coats on the wall at the back, which a driver in there faces: how far across each hangs. */
+const COATS = [-3.8, -2.7, -1.6];
 /** Where the station's own engine stands indoors while the player drives theirs: how far out from the front wall, in the first bay. */
 const INDOORS = { across: SHUT_BAYS[0], out: -2 };
 /** What the ground is laid with, by the forecourt's id (see FORECOURTS), and how high: on a level with the floor. */
@@ -103,6 +108,7 @@ function fireStation(parts, obstacles, frame, { door, room, lamp }) {
   lockers.add(room, at(0, 0, 0), ['lockers']);
   for (let k = 0; k < LOCKERS.count; k++)
     lockers.addAlone(room, 'gear', at(LOCKERS.x, 0, LOCKERS.z - k * LOCKERS.apart));
+  for (const x of COATS) lockers.addAlone(room, 'gear', at(x, 0, back + 0.3, { ry: frame.rotation + Math.PI / 2 }));
   addFooting(parts, frame, {
     x: across,
     z: middle,
@@ -122,29 +128,32 @@ function fireStation(parts, obstacles, frame, { door, room, lamp }) {
   for (const x of BLUE_LAMP.across) parts.box(...BLUE_LAMP.size, '#2f5fc4', at(x, BLUE_LAMP.y, BLUE_LAMP.z));
   for (const x of INNER_LAMP.across) room.box(...BLUE_LAMP.size, '#2f5fc4', at(x, INNER_LAMP.y, INNER_LAMP.z));
 
-  // Its walls, with what stands along them inside, and the doorways of the bay left open.
+  // Its walls, with what stands along them inside, and the doorway of the bay left open.
   const block = blockIn(frame);
   const [from, to] = [bay - STATION.door.half, bay + STATION.door.half];
   const wall = 0.45;
   // The whole of it, for the camera to keep out of (see core/camera.js) while it is shut: no car runs into it.
   const whole = block(left, right, back, front, { tall: 10, off: true, open: false });
+  // And its front alone, for the camera to stay indoors while the door is shut behind a car: as far out as lets it stand
+  // just inside the door, since it keeps well clear of a wall.
+  const face = block(left, right, front + 0.6, front + 1.1, { tall: 10, off: true, open: true });
   obstacles.push(
     block(left - 0.1, hall.left + 0.3, back, front),
     // The lockers, and the rest of the building behind them.
     block(hall.right - 0.55, right + 0.1, back, front),
     block(left, from, front - wall, front + 0.05),
     block(to, right, front - wall, front + 0.05),
-    block(left, from, back - 0.05, back + wall),
-    block(to, right, back - 0.05, back + wall),
+    block(left, right, back - 0.05, back + wall),
     // The bench and the tool chests along the back wall, the washer beside them, the pole, and the post between the bays.
     block(left, -5.95, back, back + 1.5),
     { ...local(-5.7, -12.4), radius: 0.35 },
     { ...local(-5.7, -8), radius: 0.2 },
     whole,
+    face,
   );
-  const doorways = [front - wall / 2, back + wall / 2].map(z => block(from, to, z - wall / 2, z + wall / 2));
-  obstacles.push(...doorways);
-  return { doorways, whole };
+  const doorway = block(from, to, front - wall, front);
+  obstacles.push(doorway);
+  return { doorway, whole, face };
 }
 
 /**
@@ -382,7 +391,7 @@ export function buildVillage(scene, obstacles) {
   const station = new PartsBuilder();
   const [around, yard, small] = [0, 0, 0].map(() => new PartsBuilder());
   const [doorParts, roomParts, lampParts] = [0, 0, 0].map(() => new PartsBuilder());
-  const { doorways, whole } = fireStation(station, obstacles, frame, {
+  const { doorway, whole, face } = fireStation(station, obstacles, frame, {
     door: doorParts,
     room: roomParts,
     lamp: lampParts,
@@ -395,16 +404,15 @@ export function buildVillage(scene, obstacles) {
   scene.add(...built.filter(Boolean));
   const [stationMesh, aroundMesh, , smallMesh] = built;
 
-  // The doors of the bay that is driven through, at the front and at the back.
-  const doors = [STATION.front - DOOR_IN, STATION.back + DOOR_IN].map((z, k) => {
-    const door = panelDoor(doorParts);
-    const { x, y, z: wz, ry } = frame.at(STATION.bay, FLOOR, z);
-    door.mesh.position.set(x, y, wz);
-    door.mesh.rotation.y = ry + k * Math.PI;
+  // The door of the bay that is driven into.
+  const door = { ...panelDoor(doorParts), open: false, opened: 0 };
+  {
+    const { x, y, z, ry } = frame.at(STATION.bay, FLOOR, STATION.front - DOOR_IN);
+    door.mesh.position.set(x, y, z);
+    door.mesh.rotation.y = ry;
     scene.add(door.mesh);
-    return { ...door, doorway: doorways[k], open: false, opened: 0 };
-  });
-  // What is seen inside, only there while a door is up. The lamps light all of it, each thing in its own colour.
+  }
+  // What is seen inside, only there while the door is up or the player's car is in there. The lamps light all of it, each thing in its own colour.
   const room = new THREE.Group();
   room.visible = false;
   scene.add(room);
@@ -499,21 +507,21 @@ export function buildVillage(scene, obstacles) {
         height: () => y + high,
       }),
     );
-  const roofs = [
-    over(middle, deep / 2, HEADROOM),
-    ...[STATION.front - 0.15, STATION.back + 0.15].map(lz => over(lz, 0.2, FLOOR + STATION.door.height)),
-  ];
+  const roofs = [over(middle, deep / 2, HEADROOM), over(STATION.front - 0.15, 0.2, FLOOR + STATION.door.height)];
 
   let alarm = 0;
   let time = 0;
   let away = false;
-  const [front, rear] = doors;
+  // Whether the player's car is in the hall, whether it stands still there, and for how long it has.
+  let occupied = false;
+  let standing = false;
+  let stood = 0;
   /**
    * While the player drives an engine of their own, or their car is about the open station, the station's own
-   * stands indoors, and is there to be seen while a door is up; otherwise it is out in the yard.
+   * stands indoors, and is there to be seen while the hall is; otherwise it is out in the yard.
    */
   function place() {
-    const indoors = away || room.visible || front.open;
+    const indoors = away || room.visible || door.open;
     const { x, y: ground, z } = places[indoors ? 1 : 0];
     engine.root.position.set(x, ground, z);
     engine.root.visible = !indoors || room.visible;
@@ -522,11 +530,11 @@ export function buildVillage(scene, obstacles) {
     for (const obstacle of housed) obstacle.off = !indoors;
   }
   place();
-  function moveDoor(door, dt) {
+  function moveDoor(dt) {
     door.opened = THREE.MathUtils.clamp(door.opened + (door.open ? dt : -dt) / DOOR.roll, 0, 1);
     // At an even pace, easing at each end.
     door.set((1 - Math.cos(door.opened * Math.PI)) / 2);
-    door.doorway.off = door.opened > DOOR.clear;
+    doorway.off = door.opened > DOOR.clear;
   }
   return {
     /** The station, which the camera must not pass through, and the roof of its hall while it is open. */
@@ -540,11 +548,14 @@ export function buildVillage(scene, obstacles) {
       const flash = alarm > 0 && Math.sin(time * 17) > 0;
       engine.beacons[0].emissiveIntensity = alarm > 0 ? (flash ? 2.4 : 0.15) : 0;
       engine.beacons[1].emissiveIntensity = alarm > 0 ? (flash ? 0.15 : 2.4) : 0;
-      for (const door of doors) moveDoor(door, dt);
-      room.visible = doors.some(door => door.opened > 0);
+      stood = standing ? stood + dt : 0;
+      moveDoor(dt);
+      room.visible = occupied || door.opened > 0;
       whole.open = room.visible;
-      // The lamps come on as the first door goes up.
-      const light = THREE.MathUtils.smoothstep(Math.max(front.opened, rear.opened), 0, 0.7);
+      face.closing = door.opened > DOOR.clear ? THREE.MathUtils.smoothstep(stood, ...SHUTS.look) : 1;
+      face.open = !occupied || face.closing === 0;
+      // The lamps come on as the door goes up, and stay on over a car that is in there.
+      const light = occupied ? 1 : THREE.MathUtils.smoothstep(door.opened, 0, 0.7);
       lamp.emissiveIntensity = 0.9 * light;
       lit.emissiveIntensity = 0.42 * light;
       place();
@@ -559,11 +570,13 @@ export function buildVillage(scene, obstacles) {
     },
     /**
      * While the player drives the fire engine (`gone`), the station's own stands indoors, out of
-     * the way. With the player's parked in the ring (`home`) outside, the front door goes up, and it stays up
-     * for it to be driven in; on the way in the back door goes up too, for it to be driven out at. They come
-     * down once the player's car, whichever it is by then, at `car` ({ x, z }), is well away; and never with it inside.
+     * the way. With the player's parked in the ring (`home`) outside, the door goes up, and it stays up for it to
+     * be driven in, until the player's car, whichever it is by then, `car` ({ x, z, heading, speed }), is well away.
+     * Once that has stood still inside for a while the door comes down behind it, and it goes up again as soon as a
+     * pedal is pressed (`pedal`) or the car moves. `front` and `back` are how far the car reaches from its middle, with
+     * what it tows: the door never comes down on it.
      */
-    setResponder(gone, home, car = null) {
+    setResponder(gone, home, car = null, { pedal = false, front: nose = 4, back: tail = 4 } = {}) {
       away = gone;
       let [x, z] = [Infinity, Infinity];
       if (car) {
@@ -573,22 +586,25 @@ export function buildVillage(scene, obstacles) {
       }
       const within = x > hall.left && x < hall.right && z > STATION.back && z < STATION.front;
       const near = Math.hypot(x - STATION.bay, z - middle) < STAYS;
-      front.open = home || within || (front.open && near);
-      const comingIn =
-        Math.abs(x - STATION.bay) < STATION.door.half && z > STATION.back && z < STATION.front + GOING_IN;
-      rear.open = front.open && (rear.open || within || comingIn);
+      // How far out it reaches, whichever way it stands.
+      const outwards = within ? -Math.cos((car.heading ?? 0) - STATION.rotation) : 0;
+      const reaches = z + Math.max(nose * outwards, -tail * outwards);
+      occupied = within;
+      standing = within && !pedal && Math.abs(car.speed ?? 0) < SHUTS.still && reaches < STATION.front - SHUTS.clear;
+      if (!standing) stood = 0;
+      door.open = within ? stood < SHUTS.after : home || (door.open && near);
       place();
       outside.home = home && !within;
       inside.home = home && within;
     },
+    /** Whether its door is up far enough to drive through. */
+    isOpen: () => doorway.off === true,
     /**
-     * Whether the station's own fire engine waits in the yard, how far its front door and its back one are up, from 0
-     * to 1, and the firefighters outside and inside (see baseanswer.js).
+     * Whether the station's own fire engine waits in the yard, how far its door is up, from 0 to 1, and the firefighters outside and inside (see baseanswer.js).
      */
     getState: () => ({
       engine: engine.waiting,
-      door: front.opened,
-      back: rear.opened,
+      door: door.opened,
       answer: outside.getState(),
       inside: inside.getState(),
     }),

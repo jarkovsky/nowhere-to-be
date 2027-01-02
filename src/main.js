@@ -1,13 +1,15 @@
 import './ui/style.css';
 import { firstFiles } from './core/insist.js';
-import { pictureShown, showWorld, stage, stillWaiting } from './ui/title.js';
+import { pictureShown, ringTurns, showPlay, stage, stillWaiting } from './ui/title.js';
 
 firstFiles.listen(news => stillWaiting(news, () => (news.answered ? location.reload() : firstFiles.now())));
 
 // All are asked for at once, so the world worked out ahead of time and the models made in Blender
-// are being fetched while the rest of the game loads. The picture of the world is on the screen
-// already, behind the title.
-const loaded = Promise.all([import('./game.js'), import('./world/compiled.js'), import('./world/models.js')]);
+// are being fetched while the rest of the game loads. Reading the scripts keeps the page busy, at once
+// where the browser still has them from last time: so first the title is on the screen and its ring turns.
+const loaded = ringTurns().then(() =>
+  Promise.all([import('./game.js'), import('./world/compiled.js'), import('./world/models.js')]),
+);
 
 /**
  * The browser's sound, which can take a moment to wake the first time, with the page able to do
@@ -37,7 +39,7 @@ try {
   const [[{ createGame }], audio] = await Promise.all([loaded, pictureShown().then(wakeAudio)]);
   await stage('files');
   await createGame(document.getElementById('world'), { stage, audio });
-  showWorld();
+  showPlay();
 } catch (error) {
   console.error(error);
   document.getElementById('loading')?.remove();

@@ -1,20 +1,35 @@
-"""Draws the home-screen icon: the off-roader coming over the brow of a hill, the evening sun behind it.
+"""Draws the home-screen icon and the title's pictures: the off-roader coming over the brow of a hill, the evening
+sun behind it.
 
-    blender -b --factory-startup -P scripts/icon.py
+    blender -b --factory-startup -P scripts/icon.py                # all of them
+    blender -b --factory-startup -P scripts/icon.py -- landscape   # only those named
 
-Writes public/icon-512.png and public/icon-180.png. The car is models/offroader.glb, so run it
-again when that changes. The tab's icon, public/favicon.svg, is the same scene drawn by hand.
-Axes are Blender's: Z is up and the car faces +Y.
+Writes public/icon-512.png and public/icon-180.png, and the same scene from further back behind the title, one
+picture for screens wider than they are tall and one for the others: public/title/landscape.webp and portrait.webp.
+The car is models/offroader.glb, so run it again when that changes. The tab's icon, public/favicon.svg, is the same
+scene drawn by hand. Axes are Blender's: Z is up and the car faces +Y.
 """
 import math
 import os
 import random
+import sys
 
 import bpy
 from mathutils import Vector, noise
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SIZES = (512, 180)
+#: Each picture: where the camera stands, what it looks at and its lens, where the sun is in it and how big, as shares
+#: of its height (across from the left edge, and up), how wide and high it is, and the files it goes to, each with how
+#: wide that is. A title's picture is as wide for its height as the widest screen it is for, and the page cuts its
+#: sides off: so the car stands within the middle half of it, with room over it for the name and under it for the button.
+PICTURES = {
+    'icon': dict(at=(4.1, 8.2, 0.95), to=(0, 0, 1.16), lens=71, sun=(0.70, 0.69), disc=0.17,
+                 shape=(1, 1), files={'icon-512.png': 512, 'icon-180.png': 180}),
+    'landscape': dict(at=(8.3, 16.6, 1.5), to=(0.2, 0, 1.25), lens=36, sun=(1.36, 0.6), disc=0.2,
+                      shape=(2.4, 1), files={'title/landscape.webp': 2880}),
+    'portrait': dict(at=(8.3, 16.6, 1.5), to=(0.15, 0, 1.3), lens=50, sun=(0.46, 0.57), disc=0.15,
+                     shape=(0.75, 1), files={'title/portrait.webp': 1350}),
+}
 HAZE, HAZE_FROM, HAZE_TO, HAZE_MOST = '#ff9f86', 14, 150, 0.86
 PAINT = '#f0602c'
 
@@ -196,8 +211,9 @@ def car(steer):
 # Light and sky
 
 
-def sky(stops, sun, disc, reach):
-    """Painted on the picture itself: `stops` are (height, colour) and `sun` is (x, y), all from 0 to 1."""
+def sky(stops, sun, disc, reach, wide):
+    """Painted on the picture itself: `stops` are (height, colour), from 0 to 1, and `sun` is (x, y) in heights of the
+    picture, which is `wide` of them across."""
     world = bpy.data.worlds.new('sky')
     bpy.context.scene.world = world
     world.use_nodes = True
@@ -213,8 +229,11 @@ def sky(stops, sun, disc, reach):
     for at, colour in stops[1:]:
         marks.new(at).color = lin(colour)
 
-    place = nodes.new('ShaderNodeCombineXYZ')
-    links.new(split.outputs[0], place.inputs[0])
+    place, across = nodes.new('ShaderNodeCombineXYZ'), nodes.new('ShaderNodeMath')
+    across.operation = 'MULTIPLY'
+    links.new(split.outputs[0], across.inputs[0])
+    across.inputs[1].default_value = wide
+    links.new(across.outputs[0], place.inputs[0])
     links.new(split.outputs[1], place.inputs[1])
     off = nodes.new('ShaderNodeVectorMath')
     off.operation = 'DISTANCE'
@@ -287,9 +306,8 @@ def ridge(x, y):
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-sky([(0, '#ffcf9c'), (0.35, '#ffc08e'), (0.65, '#ff9a80'), (1, '#e8707c')], sun=(0.70, 0.69), disc=0.17, reach=0.42)
 ground, needles = surface('ground'), surface('needles')
-land('brow', -26, 26, -26, 12, 520, 160, brow, brow_colour, ground)
+land('brow', -26, 26, -26, 30, 520, 280, brow, brow_colour, ground)
 land('valley', -160, 160, -190, -24, 90, 80, valley, lambda x, y: lin('#c9782e'), ground)
 land('ridge', -230, 230, -290, -170, 60, 20, ridge, lambda x, y: lin('#8d5a7c'), ground, True)
 
@@ -305,7 +323,6 @@ for _ in range(170):
 car(steer=-12)
 sunlight((-0.75, 0.65, 0.62), '#ffe2b8', 4.2, 2)
 sunlight((0.5, -1, 0.45), '#ff9a5c', 2.6, 4)
-camera((4.1, 8.2, 0.95), (0, 0, 1.16), 71)
 
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
@@ -313,10 +330,18 @@ scene.cycles.samples = 128
 scene.cycles.use_denoising = True
 scene.cycles.max_bounces = 4
 scene.view_settings.view_transform = 'Standard'
-scene.render.image_settings.file_format = 'PNG'
 # An icon with see-through parts gets a black ground on a home screen, so there is none.
 scene.render.image_settings.color_mode = 'RGB'
-for size in SIZES:
-    scene.render.resolution_x = scene.render.resolution_y = size
-    scene.render.filepath = os.path.join(ROOT, 'public', 'icon-%d.png' % size)
-    bpy.ops.render.render(write_still=True)
+scene.render.image_settings.quality = 84
+
+asked = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+for name in asked or PICTURES:
+    picture = PICTURES[name]
+    wide, high = picture['shape']
+    sky([(0, '#ffcf9c'), (0.35, '#ffc08e'), (0.65, '#ff9a80'), (1, '#e8707c')], picture['sun'], picture['disc'], 0.42, wide)
+    camera(picture['at'], picture['to'], picture['lens'])
+    for file, across in picture['files'].items():
+        scene.render.resolution_x, scene.render.resolution_y = across, round(across * high / wide)
+        scene.render.image_settings.file_format = 'WEBP' if file.endswith('.webp') else 'PNG'
+        scene.render.filepath = os.path.join(ROOT, 'public', file)
+        bpy.ops.render.render(write_still=True)

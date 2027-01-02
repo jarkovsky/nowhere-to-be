@@ -86,9 +86,15 @@ function gentle(path, s, direction, ahead = 20) {
  * The pose the car is put in to go to `place`: its own `arrive` if it has one, otherwise on the
  * nearest road or track, `SET_BACK` metres before the point nearest the place, or further back
  * where the ground there is steep or wet, and facing along it, whichever way brings it closer.
+ * At a place with a `ring` beside the way to stop in, such as a fire, it stands there turned towards that.
  */
 export function arrivalAt(place) {
   if (place.arrive) return { x: place.arrive.x, z: place.arrive.z, heading: place.arrive.heading };
+  if (place.ring) {
+    const { ring } = place;
+    const { x, z } = arrivalAt({ x: ring.x, z: ring.z });
+    return { x, z, heading: headingOf(ring.x - x, ring.z - z) };
+  }
   const { path, s } = nearestWay(place.x, place.z);
   let best = null;
   for (const direction of [1, -1]) {

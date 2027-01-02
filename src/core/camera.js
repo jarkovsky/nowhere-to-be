@@ -48,7 +48,9 @@ const PIECE = 10;
  * and it starts in for a building that will be in the way in `soon` seconds, the way the car goes on
  * and the camera swings now.
  * A building whose obstacle says it is `open`, as one with its doors up for the car to drive through,
- * has a roof to keep under instead (see UNDER), and is not kept out of meanwhile.
+ * has a roof to keep under instead (see UNDER), and is not kept out of meanwhile. One that says
+ * how far it is `closing`, from 0 to 1, as with its door about to come down behind the car, brings the camera in only so
+ * far of the way, and never at once until it has closed.
  * The buildings are kept in squares `cell` metres across.
  */
 const BLOCK = {
@@ -417,7 +419,8 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
       if (at < first) first = at;
     };
     const testRoom = box => {
-      const at = intoBox(box, from, to, grow, over);
+      const into = intoBox(box, from, to, grow, over);
+      const at = into < 1 ? lerp(1, into, box.of.closing ?? 1) : 1;
       if (at >= first) return;
       const high = smoothstep(to.y - box.top, -1, 0) * (1 - onward);
       const beside = (1 - smoothstep(at, ...BLOCK.beside)) * (1 - high);
@@ -432,7 +435,8 @@ export function createChaseCamera(camera, { occluders, groundHeight, roofs = nul
     for (let cx = Math.floor((x0 - grow) / BLOCK.cell); cx <= Math.floor((x1 + grow) / BLOCK.cell); cx++) {
       for (let cz = Math.floor((z0 - grow) / BLOCK.cell); cz <= Math.floor((z1 + grow) / BLOCK.cell); cz++) {
         const list = buildings.get(square(cx, cz));
-        if (list) for (const box of list) if (!box.of.open) nearby.add(box);
+        if (!list) continue;
+        for (const box of list) if (!box.of.open && !(box.of.closing < 1 && grow < BLOCK.pad)) nearby.add(box);
       }
     }
     for (const box of nearby) onward !== null ? testRoom(box) : test(box, grow, over);

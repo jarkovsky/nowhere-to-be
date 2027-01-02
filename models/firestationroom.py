@@ -1,7 +1,7 @@
 # The inside of the village's fire station (see firestation, whose places and measures these are), after that of the one in
-# Kostelec nad Orlicí: what is seen of its first two bays once a door is up. White walls over a dado of brown and ochre
-# bricks, a floor of worn concrete with a drain and white lines to keep between. The second bay is clear from door to
-# door; along the wall to the right of it stand the lockers, a file of their own: firestationlockers. The first has room for the
+# Kostelec nad Orlicí: what is seen of its first two bays once the door is up. White walls over a dado of brown and ochre
+# bricks, a floor of worn concrete with a drain and white lines to keep between. The second bay is clear from the door
+# to the back wall, where the brigade's coats and helmets hang; along the wall to the right of it stand the lockers, a file of their own: firestationlockers. The first has room for the
 # brigade's other engine, tool chests along its back wall, a hose on its drum, and the pole down from upstairs.
 import math
 import os
@@ -58,7 +58,7 @@ def lining(place, u0, u1, low=0.0, salt=0):
 SIDE = DOOR + 0.12
 lining(LEFT, -HALF, HALF, salt=1)
 lining(RIGHT, -HALF, HALF, salt=2)
-for place, way, gaps in ((AHEAD, 1, [BAYS[1]]), (BEHIND, -1, [BAYS[1], BAYS[0]])):
+for place, way, gaps in ((AHEAD, 1, []), (BEHIND, -1, [BAYS[1], BAYS[0]])):
     at = -WIDE
     for gap in gaps:
         gap = (gap - MID) * way
@@ -103,7 +103,7 @@ for bay in BAYS:
         room.box((bay - 0.12, 0.05, z), (bay + 0.12, FLOOR + 0.016, z + 0.2), '#6b7072')
 
 # The rails the doors run up on.
-for bay, wall, way in ((BAYS[0], FRONT, -1), (BAYS[1], FRONT, -1), (BAYS[1], BACK, 1)):
+for bay, wall, way in ((BAYS[0], FRONT, -1), (BAYS[1], FRONT, -1)):
     for side in (-1, 1):
         x, z = bay + side * (DOOR + 0.13), wall + way * RUN
         points = [(x, 0.05, z), (x, 4.6, z), (x, LIE - 0.12, z + way * 0.12), (x, LIE, z + way * 0.4), (x, LIE, z + way * 5.2)]
@@ -181,6 +181,32 @@ for k, (h, tone) in enumerate(((0.5, STEEL), (0.38, RED), (0.55, DARK), (0.3, ST
         room.block((u - 0.09, 2.04, 0.065), (u + 0.09, 2.12, 0.13), STEEL, 0.012, AHEAD)
     else:
         room.slab(AHEAD, [(u + 0.055 * math.cos(t), 2.08 + 0.055 * math.sin(t)) for t in (math.pi * (0.62 + k2 / 4.7) for k2 in range(9))], 0.06, 0.108, STEEL, 0.008)
+# On the back wall of the bay that is driven into, which its driver faces: a shelf with hooks under it for coats, which the
+# game hangs there from firestationlockers, and high over that the brigade's shield, a flame before crossed axes, and a clock.
+cx = BAYS[1] - MID
+room.block((cx - 1.75, 2.01, 0.0), (cx + 1.75, 2.05, 0.5), '#a98a5e', 0.012, AHEAD)
+for u in (cx - 1.5, cx + 1.5):
+    room.slab(AHEAD, [(u - 0.02, 1.56), (u + 0.02, 1.56), (u + 0.02, 2.02), (u - 0.02, 2.02)], 0.0, 0.34, '#8f7248', 0.006)
+room.plaque(AHEAD, cx - 1.68, 1.58, cx + 1.68, 1.7, 0.0, LINING + 0.05, '#8f7248', 0.01)
+drum(AHEAD, cx, 3.82, LINING - 0.02, 0.1, 0.78, BRASS, 16)
+drum(AHEAD, cx, 3.82, 0.08, 0.13, 0.69, RED, 16)
+for way in (-1, 1):
+    # An axe: its handle, its blade to one side of the top of it and a spike to the other.
+    at = lambda a, b: (cx + way * (a * 0.72 - b * 0.69), 3.82 + a * 0.69 + b * 0.72)
+    room.slab(AHEAD, [at(a, b) for a, b in ((-0.58, -0.03), (0.52, -0.03), (0.52, 0.03), (-0.58, 0.03))][::way], 0.11, 0.155, '#b98a4e', 0.008)
+    room.slab(AHEAD, [at(a, b) for a, b in ((0.3, 0.02), (0.46, 0.02), (0.52, 0.2), (0.38, 0.24), (0.22, 0.2))][::way], 0.12, 0.17, '#e4e7e6', 0.008)
+    room.slab(AHEAD, [at(a, b) for a, b in ((0.34, -0.02), (0.39, -0.2), (0.44, -0.02))][::-way], 0.12, 0.165, '#e4e7e6', 0.006)
+FLAME = [(0.0, -0.44), (0.2, -0.38), (0.31, -0.2), (0.3, 0.0), (0.2, 0.16), (0.15, 0.04), (0.08, 0.26), (-0.06, 0.48), (-0.07, 0.24), (-0.18, 0.1), (-0.3, -0.06), (-0.31, -0.22), (-0.2, -0.38)]
+room.slab(AHEAD, [(cx + a, 3.82 + b) for a, b in FLAME], 0.14, 0.2, '#f2b13a', 0.012)
+room.slab(AHEAD, [(cx + a * 0.5, 3.69 + b * 0.5) for a, b in FLAME], 0.18, 0.22, '#fff3cf', 0.008)
+drum(AHEAD, cx + 1.85, 3.9, LINING - 0.02, 0.1, 0.34, DARK, 12)
+drum(AHEAD, cx + 1.85, 3.9, 0.08, 0.115, 0.3, WHITE, 12)
+for k in range(4):
+    t = math.pi * k / 2
+    a, b = math.sin(t), math.cos(t)
+    room.beam(AHEAD(cx + 1.85 + a * 0.22, 3.9 + b * 0.22, 0.118), AHEAD(cx + 1.85 + a * 0.27, 3.9 + b * 0.27, 0.118), 0.018, 0.012, DARK, up=(0, 0, 1))
+for t, far in ((math.pi * 0.33, 0.14), (math.pi * 1.67, 0.21)):
+    room.beam(AHEAD(cx + 1.85, 3.9, 0.123), AHEAD(cx + 1.85 + math.sin(t) * far, 3.9 + math.cos(t) * far, 0.123), 0.024, 0.012, DARK, up=(0, 0, 1))
 # The blue washer by it, on its two wheels.
 wx, wz = -6.35, -14.7
 room.box((wx - 0.28, 0.24, wz - 0.4), (wx + 0.28, 0.8, wz + 0.4), BLUE, bevel=0.08)

@@ -1,8 +1,9 @@
-// The title screen while the game is built. index.html puts a picture of the world on the screen
-// before any script has run (made by scripts/titleview.mjs from the title's own view), on a stage
-// that drifts very slowly towards it as a CSS animation, which the browser keeps going while the
-// page's script is busy, with a ring going round where the play button will be. Once the world is built, it is drawn on the stage at the same view and
-// fades in over the picture, and the play button comes in (see style.css).
+// The title screen while the game is built. index.html puts a picture on the screen before any script
+// has run (the home-screen icon's scene, drawn by scripts/icon.py), on a stage that drifts very slowly
+// as a CSS animation, which the browser keeps going while the page's script is busy, with a ring going
+// round where the play button will be. The world is built only once that ring goes round. Once it is
+// built the play button comes in the ring's place, and the picture stays until it is pressed: then
+// the world fades in over it (see style.css).
 
 /** After the next frame has been drawn, or soon if none is. */
 function nextFrame() {
@@ -15,6 +16,20 @@ function nextFrame() {
       }),
     );
   });
+}
+
+/**
+ * Waits until the ring is seen to go round, or for `limit` milliseconds at most. The browser starts it with the first
+ * frame it draws, and from then on turns it by itself; but a script that is busy before that keeps the whole page from
+ * the screen, or the ring standing still on it. So nothing that takes long is begun until this is through.
+ */
+export async function ringTurns(limit = 1000) {
+  const started = async () => {
+    await document.querySelector('.loading .ring')?.getAnimations?.()[0]?.ready;
+    await nextFrame();
+    await nextFrame();
+  };
+  await Promise.race([started().catch(() => {}), new Promise(resolve => setTimeout(resolve, limit))]);
 }
 
 /** A turn of the browser's main thread, with no wait for a frame. */
@@ -68,24 +83,26 @@ export function stillWaiting(news, again) {
   if (news) late.querySelector('button').onclick = again;
 }
 
-/** The world is built and its first frame drawn: it fades in over the picture, which goes once it has. */
-export function showWorld() {
+/** The world is built and its first frame drawn: the disc fills the ring, and the play button comes in its place. */
+export function showPlay() {
   document.body.classList.add('live');
-  const canvas = document.getElementById('world');
   const disc = document.querySelector('.loading .grown');
   if (disc) disc.style.transform = 'scale(1)';
-  const done = () => {
-    document.querySelector('.view')?.remove();
-    // Taken away rather than left unseen, so nothing goes on turning behind the game.
-    document.getElementById('loading')?.remove();
-  };
-  canvas.addEventListener('transitionend', done, { once: true });
-  // Where the fade is not drawn at all, or the page is hidden, the picture goes all the same.
-  setTimeout(done, 2000);
+  // Taken away rather than left unseen, so nothing goes on turning behind the button.
+  setTimeout(() => document.getElementById('loading')?.remove(), 900);
 }
 
-/** The game is played: the drift finishes within a second, so the world stands square on the screen. */
+/**
+ * The game is played: the world fades in over the picture (see style.css), which goes once it has, and the drift
+ * finishes within a second, so the world stands square on the screen.
+ */
 export function leaveTitle() {
+  const done = () => document.querySelector('.view')?.remove();
+  // The browser's own bar goes from the picture's evening sky to the valley's.
+  document.querySelector('meta[name="theme-color"]').content = '#dce5da';
+  document.getElementById('world').addEventListener('transitionend', done, { once: true });
+  // Where the fade is not drawn at all, or the page is hidden, the picture goes all the same.
+  setTimeout(done, 2000);
   const drift = document.querySelector('.stage')?.getAnimations()[0];
   if (!drift || drift.playState === 'finished') return;
   const left = drift.effect.getComputedTiming().endTime - Number(drift.currentTime ?? 0);

@@ -922,8 +922,17 @@ export const FIRE_PICTURE = {
   solid: 'M12 20.4a2.3 2.3 0 0 1-2.3-2.3c0-1.5 1.1-2.5 2.3-3.7 1.2 1.2 2.3 2.2 2.3 3.7a2.3 2.3 0 0 1-2.3 2.3Z',
 };
 
-/** Each fire's place on the maps, shown only while the fire engine is driven and it burns, which the game keeps up to date. */
-export const FIRE_MARKS = FIRE_SPOTS.map(spot => ({ ...FIRE_PICTURE, shown: false, x: spot.x, z: spot.z }));
+/**
+ * Each fire's place on the maps, shown only while the fire engine is driven and it burns, which the game keeps up to
+ * date, with the ring it is put out from, which a fire engine taken there faces (see arrivalAt in world/arrival.js).
+ */
+export const FIRE_MARKS = FIRE_SPOTS.map(spot => ({
+  ...FIRE_PICTURE,
+  shown: false,
+  x: spot.x,
+  z: spot.z,
+  ring: spot.ring,
+}));
 
 /** A lorry with a bonnet and a load on its back, stuck in a drift of snow. */
 export const LORRY_PICTURE = {

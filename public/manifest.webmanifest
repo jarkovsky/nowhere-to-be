@@ -4,8 +4,8 @@
   "description": "A relaxed low-poly driving game.",
   "start_url": "/",
   "display": "fullscreen",
-  "background_color": "#dce5da",
-  "theme_color": "#dce5da",
+  "background_color": "#f39685",
+  "theme_color": "#ed8681",
   "icons": [
     { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }

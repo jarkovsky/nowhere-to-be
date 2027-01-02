@@ -1748,7 +1748,7 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
       // A first responder stopped in the ring at its base parks up there: its engine goes quiet, its
       // blue lamps flash a last time and the place answers. Driving off undoes it.
       const responder = RESPONDERS.includes(driven) ? driven : null;
-      const parking = stepParkUp(parkUp, responder, state, dt, wanted);
+      const parking = stepParkUp(parkUp, responder, state, dt, wanted, landmarks.fireStationOpen());
       if (parking === 'parked') {
         Object.assign(greeting, { flash: LAST_FLASH, toot: TOOT_BACK });
         // The siren stops as it does.
@@ -1765,7 +1765,11 @@ export async function createGame(canvas, { stage = async () => {}, audio = null 
         sound.otherHorn(parkUp.parked.door?.x, parkUp.parked.door?.z);
       }
       baseBay.update(dt, bayShown(parkUp, baseOf(BASES, responder)), Boolean(parkUp.parked));
-      landmarks.setResponder(driven, parkUp.parked, state);
+      landmarks.setResponder(driven, parkUp.parked, state, {
+        pedal: wanted.forward || wanted.backward,
+        front: car.size.front,
+        back: car.size.back + (car.trailer ? car.trailer.spec.length + 1 : towJobs.lifted() ? 6 : 0),
+      });
       for (const mark of BASE_MARKS) mark.shown = mark.vehicles.includes(responder);
       // A tow truck lets its wheel-lift down for a car it tows, and turns its beacons while it does.
       const rescueRig = stranded.rig();
